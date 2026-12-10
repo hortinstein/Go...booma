@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math/rand"
 	"sort"
+	"strconv"
+	"strings"
 
 	"bogoma/internal/protocol"
 	"bogoma/internal/quest"
@@ -89,6 +91,10 @@ func (s *Session) onChat(p protocol.Packet) error {
 	clean := protocol.StripColor(text)
 	if s.player.Room() == nil {
 		return nil
+	}
+	if strings.HasPrefix(clean, "$") {
+		s.chatCommand(clean)
+		return nil // commands are not relayed to the room
 	}
 	s.srv.World.RecordChat(s.player, sanitize(clean))
 	payload := protocol.HeaderText(s.player.GuildCard, s.player.Name()+"\t"+text)
@@ -315,4 +321,44 @@ func padQuestFile(b []byte) []byte {
 		return append(append([]byte(nil), b...), 0)
 	}
 	return b
+}
+
+// chatCommand handles "$" chat commands (newserv's convention). They are not
+// relayed as chat; replies are ticker messages to the sender.
+func (s *Session) chatCommand(text string) {
+	reply := func(msg string) { s.send(protocol.CmdTextMessage, 0, protocol.HeaderText(0, msg)) }
+	fields := strings.Fields(text)
+	switch fields[0] {
+	case "$warp", "$unlock":
+	default:
+		reply("unknown command " + fields[0] + " (try $warp <floor> or $unlock)")
+		return
+	}
+	if !s.srv.Config.Get().Gameplay.AllowCheats {
+		reply(fields[0] + " is disabled (gameplay.allow_cheats)")
+		return
+	}
+	cid, floor, ok := s.srv.World.GameSlot(s.player)
+	if !ok {
+		reply(fields[0] + " only works in a game")
+		return
+	}
+	switch fields[0] {
+	case "$unlock":
+		// Like newserv's $swsetall: the whole game gets the flags, so every
+		// client agrees the fences are open.
+		s.srv.logf("%s $unlock floor %d (%s)", s.name(), floor, protocol.FloorName(floor))
+		payload := protocol.BuildUnlockFloor(uint8(floor))
+		for _, m := range s.srv.World.RoomMembers(s.player, false) {
+			m.Send(protocol.CmdLargeBcast, 0, payload)
+		}
+	case "$warp":
+		to, err := strconv.Atoi(strings.Join(fields[1:], ""))
+		if err != nil || to < 0 || to > 17 {
+			reply("usage: $warp <floor 0-17> (1 = Forest 1)")
+			return
+		}
+		s.srv.logf("%s $warp to floor %d (%s)", s.name(), to, protocol.FloorName(to))
+		s.send(protocol.CmdTargetCommand, byte(cid), protocol.BuildWarp(uint16(to)))
+	}
 }

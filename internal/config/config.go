@@ -71,6 +71,10 @@ type Gameplay struct {
 	EXPRate       float64 `json:"exp_rate"`
 	MesetaRate    float64 `json:"meseta_rate"`
 	RareDropBoost bool    `json:"rare_drop_boost"`
+	// AllowCheats enables the newserv-style debug chat commands in games:
+	// "$warp <floor>" and "$unlock" (open every fence and door on the floor).
+	// Handy for tests that need to reach enemies fast; turn it off for play.
+	AllowCheats bool `json:"allow_cheats"`
 }
 
 // Config is the whole configuration document.
@@ -115,7 +119,7 @@ func Default() Config {
 			{ID: "bogoma-forest-patrol", Enabled: true, Category: "Retrieval"},
 			{ID: "bogoma-booma-hunt", Enabled: true, Category: "Extermination"},
 		},
-		Gameplay:          Gameplay{EXPRate: 1, MesetaRate: 1},
+		Gameplay:          Gameplay{EXPRate: 1, MesetaRate: 1, AllowCheats: true},
 		AllowUnregistered: true,
 		PacketLogSize:     500,
 	}

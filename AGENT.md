@@ -1,0 +1,90 @@
+# AGENT.md: working on BoGoma
+
+Notes for coding agents (and people) changing this repository. Read
+`PROMPT.md` for the goals and `docs/RETROARCH_SETUP.md` for the emulator.
+
+## Use newserv as the protocol reference
+
+[fuzziqersoftware/newserv](https://github.com/fuzziqersoftware/newserv) is the
+most complete open description of the PSO wire protocol. When a field, size or
+offset is unclear, check newserv before guessing, and cite it in the comment.
+
+```sh
+git clone --depth 1 https://github.com/fuzziqersoftware/newserv.git /tmp/newserv
+```
+
+Last checked against commit `000c8adab70d` (2026-12-05).
+
+| Question | newserv file | BoGoma file |
+|----------|--------------|-------------|
+| Packet layouts (`struct C_*` / `S_*`, with offsets and sizes) | `src/CommandFormats.hh` | `internal/protocol/structs.go` |
+| Game subcommands (`6xNN`: `G_*` structs) | `src/CommandFormats.hh`, `src/ReceiveSubcommands.cc` | `internal/protocol/subcommands.go`, `internal/world/telemetry.go` |
+| How the server answers each command | `src/ReceiveCommands.cc` (`on_9A`, `on_9D`, ...) | `internal/server/session.go` |
+| Character data (`0x61`), stats, inventory | `src/PlayerSubordinates.hh`, `src/LevelTable.hh` | `internal/protocol/structs.go` (`ParseCharacter`) |
+| Accounts, serial numbers, guild card numbers | `src/Account.cc`, `src/DCSerialNumbers.hh` | `internal/world/world.go` (`AssignGuildCard`) |
+| Quest `.bin` header and script opcodes | `src/QuestScript.hh` | `internal/quest/bin.go` |
+| PRS compression | `src/Compression.cc` | `internal/prs` |
+
+`TestStructSizes` in `internal/protocol/protocol_test.go` pins our struct
+sizes to newserv's `__packed_ws__` sizes. Keep it in step when adding packets.
+
+newserv covers every PSO version. The `DC_V2` cases are the ones that apply
+here; DCv1 uses `90`/`93` where v2 uses `9A`/`9D`.
+
+## Verified against a real PSO Ver.2 client
+
+These were checked with `roms/IVES_PSOV2_US_R2_EP.cdi` in Flycast. Where the
+real client differs from newserv's comments, the real client wins: keep
+regression tests built from captured bytes (`TestParseRealDCv2Login`).
+
+| Topic | newserv | Real DCv2 client / BoGoma |
+|-------|---------|---------------------------|
+| `9A` bytes 0x40–0x47 | named `player_tag`, `guild_card_number` | contains the 8-byte hardware ID (the same bytes as `9D` 0x08). newserv's `on_9A` ignores the field for `DC_V2`, and BoGoma does too |
+| Client storage of the number | n/a | the client doesn't keep it between boots (each login gate `9D` says unset), but other players' memory cards keep it in saved guild cards, so it must be reproducible |
+| `9D` unset guild card | comment says `0xFFFFFFFF` | a fresh save sends `player_tag = 0xFFFF0000`, `guild_card_number = 0x0000FFFF`. `world.UnsetGuildCard` accepts 0, 0xFFFF and 0xFFFFFFFF |
+| Guild card number | account ID = serial number parsed as hex (the number reveals the serial; everyone on a shared serial collides) | **BoGoma differs on purpose**: HMAC-SHA256 of serial + access key + hardware ID + character name under a per-server secret, mapped to 8 digits; collisions take the next free number. Secret and assignments live in `data/guild_cards.json` (keep it private, back it up: losing it renumbers everyone). Assigned at `9D`; the number the client sends is not trusted. See `internal/world/guildcards.go` |
+| Serial/access key check | `DCSerialNumbers.cc` reimplements Sega's algorithm | the game validates the serial **locally** before connecting, so made-up serials are rejected on screen. Never commit real serial/access keys; ask the user for them |
+| Player max HP | not derived from character data | `0x61` has only the HP *stat* (20 for a level 1 HUmar, whose pool is 40). HP is unknown until `6x4B`/`6x4C` reports `current_hp` |
+| `6x0A`, `6x4B/4C`, `6x4D`, `6x1F/20/21`, `6x3E/3F/40/42` | `G_*` structs | offsets in `subcommands.go` match |
+| `0x61` (DCv2) | `C_CharacterData_DCv2_61_98`, 0x4F0 | matches; name, class, Section ID, stats and items decode correctly |
+| Quest header 0x0C/0x0E/0x11 | `unknown_a1..a3` | still unknown; write 0xFFFF, 0xFFFF, 0 as newserv does |
+
+When newserv itself says "unknown", leave the field named `unknown` with
+newserv's default value rather than inventing a meaning.
+
+## Testing
+
+- `go test ./...` must pass. The server tests use the mock client and need no
+  emulator.
+- Real-client tests run RetroArch + Flycast headless (Xvfb), driven by
+  xdotool. See section 0 of `docs/RETROARCH_SETUP.md`. Points that cost time:
+  - **Turn DCNet off** (`reicast_dcnet = "disabled"`). It is on by default in
+    newer cores and sends the Dreamcast's traffic, including the license
+    check with the serial/access key, to Flycast's cloud service instead of
+    BoGoma.
+  - Flycast maps the `z` key to Dreamcast **A** and `x` to **B**. Hold keys
+    about 0.1 s; longer holds auto-repeat in menus.
+  - Save states don't work with this core setup. Boot from the title screen
+    (about 45 s to the lobby); the VMU and flash persist.
+  - To reach enemies fast, use the newserv-style cheats (on when
+    `gameplay.allow_cheats` is true): `$warp <floor>` (6x94 to the sender)
+    and `$unlock` (newserv's `$swsetall`: 256 6x05 switch flags in one 6C to
+    the game, which opens locked doors and fences, the red ones on the
+    minimap). Blue laser fences are passable without it. On the pad, send them as
+    registered chat shortcuts. A real client sends `$` literally; in the mock
+    write `$$` because its text encoder turns `$` into a colour escape.
+  - Co-op combat test (2026-12): real client "Bogo" plus mock `BotBuddy`
+    (`mockclient -scenario combat -join <game> -stay`) in one game on Forest 1.
+    Telemetry matched the game: hits, HP (10 after hits, 0 on death), deaths,
+    and per-enemy kill dedupe.
+- Codespaces port forwarding probes the listening ports every few seconds.
+  Those show up as short sessions with `unexpected EOF` and fill the
+  dashboard's packet log. They aren't clients.
+
+## Rules
+
+- Disc images (`*.cdi`, `*.gdi`, `*.chd`, `roms/`) and `test_artifacts/` are
+  git-ignored. Keep them that way.
+- No real serial numbers or access keys in code, tests, docs or commits; use
+  dummy values in captured-packet tests (parsers don't validate them). Keep
+  masking access keys in logs (`mask()` in `session.go`).

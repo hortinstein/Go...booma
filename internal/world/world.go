@@ -38,22 +38,27 @@ type Combat struct {
 
 // Player is one connected client.
 type Player struct {
-	SessionID   int                `json:"session_id"`
-	Addr        string             `json:"addr"`
-	ConnectedAt time.Time          `json:"connected_at"`
-	Stage       string             `json:"stage"` // login, ship, block, lobby, game
-	Serial      string             `json:"serial"`
-	GuildCard   uint32             `json:"guild_card"`
-	Ship        int                `json:"ship"`  // index into config ships, -1 none
-	Block       int                `json:"block"` // 1-based, 0 none
-	ClientID    int                `json:"client_id"`
-	Floor       int                `json:"floor"`
-	X, Y, Z     float32            `json:"-"`
-	CurrentHP   int                `json:"current_hp"`
-	HasChar     bool               `json:"has_character"`
-	Char        protocol.Character `json:"-"`
-	Combat      Combat             `json:"combat"`
-	Bot         bool               `json:"bot"` // set for the mock client (by character name prefix)
+	SessionID   int       `json:"session_id"`
+	Addr        string    `json:"addr"`
+	ConnectedAt time.Time `json:"connected_at"`
+	Stage       string    `json:"stage"` // login, ship, block, lobby, game
+	Serial      string    `json:"serial"`
+	GuildCard   uint32    `json:"guild_card"`
+	Ship        int       `json:"ship"`  // index into config ships, -1 none
+	Block       int       `json:"block"` // 1-based, 0 none
+	ClientID    int       `json:"client_id"`
+	Floor       int       `json:"floor"`
+	X, Y, Z     float32   `json:"-"`
+	// CurrentHP is the last HP the client reported (6x4B/6x4C hits, 0 on
+	// death). The character data only carries the HP *stat*, not the HP pool
+	// (a level 1 HUmar has HP stat 20 but 40 max HP), so until the client
+	// reports a hit the value is unknown.
+	CurrentHP int                `json:"current_hp"`
+	HPKnown   bool               `json:"hp_known"`
+	HasChar   bool               `json:"has_character"`
+	Char      protocol.Character `json:"-"`
+	Combat    Combat             `json:"combat"`
+	Bot       bool               `json:"bot"` // set for the mock client (by character name prefix)
 
 	room   *Room
 	sender Sender
@@ -177,9 +182,9 @@ type World struct {
 	mu          sync.RWMutex
 	Broker      *Broker
 	Packets     *PacketLog
+	GuildCards  *GuildCardRegistry // in memory by default; main loads data/guild_cards.json
 	nextSession int
 	nextRoomID  uint32
-	nextGC      uint32
 	players     map[int]*Player
 	rooms       map[uint32]*Room
 	lobbies     map[[3]int]*Room
@@ -207,7 +212,7 @@ func New(packetLogSize int) *World {
 		Packets:     NewPacketLog(packetLogSize, b),
 		nextSession: 1,
 		nextRoomID:  1,
-		nextGC:      42000001,
+		GuildCards:  NewGuildCardRegistry(),
 		players:     map[int]*Player{},
 		rooms:       map[uint32]*Room{},
 		lobbies:     map[[3]int]*Room{},
@@ -230,18 +235,24 @@ func (w *World) AddPlayer(addr string, s Sender) *Player {
 	return p
 }
 
-// AssignGuildCard gives the player a guild card number (stable per serial).
-func (w *World) AssignGuildCard(p *Player, requested uint32, serial string) uint32 {
+// AssignGuildCard gives the player the guild card number for their identity
+// (see guildcards.go). It is the same for the same character on every login.
+// The number the client sent is not trusted: a fresh client sends "unset",
+// and a client within a session sends back what we assigned anyway.
+func (w *World) AssignGuildCard(p *Player, id GuildCardIdentity) (uint32, error) {
+	gc, err := w.GuildCards.Assign(id) // file I/O: outside w.mu
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	p.Serial = serial
-	if requested != 0 && requested != 0xFFFFFFFF {
-		p.GuildCard = requested
-	} else if p.GuildCard == 0 {
-		p.GuildCard = w.nextGC
-		w.nextGC++
-	}
-	return p.GuildCard
+	p.Serial = id.Serial
+	p.GuildCard = gc
+	w.mu.Unlock()
+	return gc, err
+}
+
+// UnsetGuildCard reports whether a guild card number sent by a client means
+// "none yet". A fresh PSO Ver.2 save sends 0x0000FFFF; other versions use 0 or
+// 0xFFFFFFFF.
+func UnsetGuildCard(gc uint32) bool {
+	return gc == 0 || gc == 0xFFFF || gc == 0xFFFFFFFF
 }
 
 // SetStage updates the coarse connection stage shown on the dashboard.
@@ -263,9 +274,6 @@ func (w *World) SetCharacter(p *Player, c protocol.Character) {
 	w.mu.Lock()
 	p.Char = c
 	p.HasChar = true
-	if p.CurrentHP == 0 {
-		p.CurrentHP = int(c.HP)
-	}
 	p.Bot = len(c.Name) >= 3 && c.Name[:3] == "Bot"
 	w.mu.Unlock()
 	w.Broker.Publish(EvCharacter, w.PlayerView(p))
@@ -593,4 +601,15 @@ func className(id byte) string {
 		return protocol.ClassNames[id]
 	}
 	return "?"
+}
+
+// GameSlot returns the player's client ID and floor if they are in a game
+// (not a lobby).
+func (w *World) GameSlot(p *Player) (clientID, floor int, ok bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if p.room == nil || p.room.Kind != KindGame {
+		return 0, 0, false
+	}
+	return p.ClientID, p.Floor, true
 }

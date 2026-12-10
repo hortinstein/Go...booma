@@ -184,7 +184,8 @@ func (s *Session) onLoginCheck(p protocol.Packet) error {
 		s.send(protocol.CmdLoginCheck, protocol.LoginBadSerialNumber, nil)
 		return errors.New("rejected: empty serial and unregistered users disabled")
 	}
-	s.srv.World.AssignGuildCard(s.player, lc.GuildCard, lc.Serial)
+	// 9A has no guild card field and no character name; the number is
+	// assigned at 9D.
 	s.send(protocol.CmdLoginCheck, protocol.LoginOKSave, nil)
 	return nil
 }
@@ -199,7 +200,14 @@ func mask(s string) string {
 // onLogin handles 9D (DCv2) / 93 (DCv1).
 func (s *Session) onLogin(p protocol.Packet) error {
 	l := protocol.ParseLogin(p.Payload)
-	gc := s.srv.World.AssignGuildCard(s.player, l.GuildCard, l.Serial)
+	gc, err := s.srv.World.AssignGuildCard(s.player, world.GuildCardIdentity{
+		Serial: l.Serial, AccessKey: l.AccessKey, Hardware: l.HardwareID, Name: l.CharacterName})
+	if err != nil {
+		s.srv.logf("%s guild card registry: %v", s.name(), err)
+	}
+	if !world.UnsetGuildCard(l.GuildCard) && l.GuildCard != gc {
+		s.srv.logf("%s client sent guild card %d; its identity's number is %d", s.name(), l.GuildCard, gc)
+	}
 	s.srv.logf("%s login: serial=%q gc=%d name=%q sub_version=%02X", s.name(), l.Serial, gc, l.CharacterName, l.SubVersion)
 	// 04 assigns the guild card number; the client stores it and uses it in
 	// every later login.

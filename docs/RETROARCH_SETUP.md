@@ -9,6 +9,64 @@ a BoGoma server on the same machine, then sets up the automated test loop
 > follow the Flycast and newserv documentation but still need to be checked
 > on real hardware. Steps marked **(verify)** are the likely trouble spots.
 
+## 0. Verified headless setup (Ubuntu 24.04, no BIOS, 2026-12)
+
+This exact path took `roms/IVES_PSOV2_US_R2_EP.cdi` (PSO Ver.2 US, "EP"
+build) from boot to the Pioneer 2 lobby on BoGoma:
+
+1. `apt install retroarch xvfb xdotool imagemagick`; Flycast core from
+   `https://buildbot.libretro.com/nightly/linux/x86_64/latest/flycast_libretro.so.zip`
+   into `~/.config/retroarch/cores/`.
+2. `cp scripts/flycast-bba.opt ~/.config/retroarch/config/Flycast/Flycast.opt`.
+   Two options matter:
+   - `reicast_hle_bios = "enabled"`: boots without `dc_boot.bin`/`dc_flash.bin`.
+   - **`reicast_dcnet = "disabled"`**: newer cores turn DCNet on by default,
+     which tunnels *all* Dreamcast traffic to Flycast's cloud service (the log
+     says "Connected to DCNet with Ethernet"). With it on, PSO talks to a
+     public server instead of BoGoma.
+3. `./bogoma -dns <host-ip>:53 -ip <host-ip>` (after
+   `sudo setcap cap_net_bind_service=+ep ./bogoma`).
+4. `Xvfb :99 &` then `DISPLAY=:99 retroarch -L .../flycast_libretro.so
+   --appendconfig scripts/retroarch-bogoma.cfg roms/IVES_PSOV2_US_R2_EP.cdi`.
+5. **Network settings, once.** On the EP disc the title menu's WEBSITE item
+   opens a *Broadband Setup Screen*. Enter IP `192.168.169.2`, mask
+   `255.255.255.0`, gateway `192.168.169.1` (Flycast's virtual BBA network),
+   DNS 1 = the host IP running BoGoma, then SAVE TO FLASH → YES. Fields use a
+   dial: Left/Right turns `. 0-9`, **X** inserts, **B** deletes, **A** submits.
+   Flycast's NAT forwards the DNS query to the host, where BoGoma answers.
+6. NEW GAME asks for a PSO Ver.2 serial number and access key. The game
+   checks their format itself (made-up values are rejected), so use a real
+   pair. BoGoma accepts any pair that gets past the game.
+
+Input with xdotool (`input_driver = "x"`): Flycast maps RetroPad B → **DC A**,
+so the keys are `z` = A (confirm), `x` = B (cancel/backspace), `a` = X,
+`s` = Y, `Return` = Start, arrows = D-pad. Hold each key about 0.1 s: at 0.35 s
+menus auto-repeat. On the soft keyboard, X selects a letter and the bottom row
+holds BS / Space / Enter.
+
+**No save states with this core and options:** RetroArch reports "Core does
+not support save states", so `LOAD_STATE` does nothing. Scenarios have to
+boot from the title screen (about 45 s to the lobby, see
+`test_artifacts/screenshots/` for the screens). The character (VMU) and the
+network settings (`system/dc/dc_nvmem.bin`) persist between runs.
+
+**In game.** Analog stick = keypad `KP_8/2/4/6` (bound in `retroarch.cfg` as
+`input_player1_l_y_minus = "keypad8"` etc.; don't use i/j/k/l, which are
+RetroArch hotkeys: `k` pauses, `l` fast-forwards). `q` (L trigger) puts the
+camera behind the player. The lobby message box needs ~0.3 s presses. The
+D-pad sends chat shortcuts: register them under Start → Chat → Shortcut →
+Register (there is no free-text chat on the pad), e.g. Up = `$warp 1` and
+Right = `$unlock`. Shortcuts are saved on the VMU.
+
+**Reaching enemies (verified 2026-12).** With `gameplay.allow_cheats` on,
+create a team and press Up (`$warp 1`) to land on Forest 1. From the start,
+smash the two crates ahead (A), follow the dirt path forward, then turn right
+to the blue laser fence and walk through it: Boomas are just behind it. Blue
+fences are passable; only locked (red on the minimap) doors and fences block
+you, and Right (`$unlock`) opens those. The minimap is centred on the player and turns
+with the camera. Map variations are always 0, so the layout is the same
+every game.
+
 ## 1. What you need
 
 | Item | Where it goes |
@@ -16,7 +74,7 @@ a BoGoma server on the same machine, then sets up the automated test loop
 | RetroArch 1.15+ | `apt install retroarch` or the Flatpak `org.libretro.RetroArch` |
 | Flycast core | RetroArch → Online Updater → Core Downloader → *Sega - Dreamcast/Naomi (Flycast)* |
 | Dreamcast BIOS | `dc_boot.bin` and `dc_flash.bin` in `~/.config/retroarch/system/dc/` |
-| PSO Ver.2 disc image | `.gdi`/`.cdi`/`.chd` from your own disc |
+| PSO Ver.2 disc image | `.gdi`/`.cdi`/`.chd` from your own disc, in `roms/` (git-ignored). The test image is `roms/IVES_PSOV2_US_R2_EP.cdi` (US, MK-51193); override with `PSO_DISC` |
 
 Then run `./scripts/setup_retroarch.sh` once: it creates `test_artifacts/`,
 sets up `/dev/uinput` access for `padbot`, and lists anything missing.
@@ -115,7 +173,7 @@ The automated tests start from a known state:
 
    ```sh
    retroarch -L ~/.config/retroarch/cores/flycast_libretro.so \
-     --appendconfig scripts/retroarch-bogoma.cfg "PSO Ver.2.gdi"
+     --appendconfig scripts/retroarch-bogoma.cfg roms/IVES_PSOV2_US_R2_EP.cdi
    ```
 
 3. Pass the title screen and go to the main menu so **ONLINE GAME** is

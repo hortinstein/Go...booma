@@ -243,7 +243,7 @@ function renderSnapshot(s) {
   $("charcards").innerHTML = chars.length ? chars.map(p => `
     <div class="card"><h2>${esc(p.name)} ${sec(p.section_id)}</h2>
       <div><b>${esc(p.class)}</b> · Lv ${p.level} · ${p.meseta} meseta · GC ${p.guild_card}</div>
-      <div class="sub">${esc(p.room||"")} ${p.stage==="game" ? "· "+esc(p.floor) : ""} · HP now ${p.current_hp}</div>
+      <div class="sub">${esc(p.room||"")} ${p.stage==="game" ? "· "+esc(p.floor) : ""} · HP ${p.current_hp ?? "— (reported on first hit)"}</div>
       <table style="margin-top:6px">${Object.entries(p.stats||{}).map(([k,v]) => `<tr><td>${k}</td><td class="num">${v}</td><td style="width:60%"><div class="bar"><i style="width:${Math.min(100,v/10)}%"></i></div></td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:6px">Inventory: ${(p.items||[]).map(i => `<span class="pill mono">${esc(i)}</span>`).join(" ") || "-"}</div>
     </div>`).join("") : `<div class="card empty">No characters yet — log in with a Dreamcast or run the mock client.</div>`;

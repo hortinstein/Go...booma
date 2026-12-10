@@ -100,11 +100,13 @@ func (w *World) playerHit(p *Player, h protocol.PlayerHit) {
 	if p.room != nil && h.ClientID >= 0 && h.ClientID < len(p.room.Slots) && p.room.Slots[h.ClientID] != nil {
 		victim = p.room.Slots[h.ClientID]
 	}
-	dmg := victim.CurrentHP - int(h.CurrentHP)
-	if dmg < 0 {
-		dmg = 0
+	// The hit only carries the HP left, so damage is the drop since the last
+	// report. The first report has nothing to compare with.
+	dmg := 0
+	if victim.HPKnown && victim.CurrentHP > int(h.CurrentHP) {
+		dmg = victim.CurrentHP - int(h.CurrentHP)
 	}
-	victim.CurrentHP = int(h.CurrentHP)
+	victim.CurrentHP, victim.HPKnown = int(h.CurrentHP), true
 	victim.Combat.TimesHit++
 	victim.Combat.DamageTaken += dmg
 	room, floor := victim.room.Label(), protocol.FloorName(victim.Floor)
@@ -120,7 +122,7 @@ func (w *World) playerDied(p *Player, cid int) {
 		victim = p.room.Slots[cid]
 	}
 	victim.Combat.Deaths++
-	victim.CurrentHP = 0
+	victim.CurrentHP, victim.HPKnown = 0, true
 	room, floor := victim.room.Label(), protocol.FloorName(victim.Floor)
 	w.mu.Unlock()
 	w.combatEvent(victim, CombatEvent{Kind: "death", Player: victim.Name(), Room: room, Floor: floor})
@@ -289,7 +291,7 @@ type PlayerView struct {
 	EXP       uint32            `json:"exp"`
 	Meseta    uint32            `json:"meseta"`
 	Stats     map[string]uint16 `json:"stats"`
-	HP        int               `json:"current_hp"`
+	HP        *int              `json:"current_hp"` // nil until the client reports HP
 	Items     []string          `json:"items"`
 	Ship      int               `json:"ship"`
 	Block     int               `json:"block"`
@@ -312,11 +314,15 @@ func (w *World) playerViewLocked(p *Player) PlayerView {
 	v := PlayerView{SessionID: p.SessionID, Addr: p.Addr, Connected: time.Since(p.ConnectedAt).Round(time.Second).String(),
 		Stage: p.Stage, GuildCard: p.GuildCard, Name: p.Name(), Ship: p.Ship, Block: p.Block, Room: p.room.Label(),
 		ClientID: p.ClientID, Floor: protocol.FloorName(p.Floor), Position: [3]float32{p.X, p.Y, p.Z}, Combat: p.Combat,
-		HP: p.CurrentHP, Bot: p.Bot}
+		Bot: p.Bot}
+	if p.HPKnown {
+		hp := p.CurrentHP
+		v.HP = &hp
+	}
 	if p.HasChar {
 		c := p.Char
 		v.Class, v.SectionID, v.Level, v.EXP, v.Meseta = c.ClassName(), c.SectionIDName(), c.Level, c.EXP, c.Meseta
-		v.Stats = map[string]uint16{"ATP": c.ATP, "MST": c.MST, "EVP": c.EVP, "HP": c.HP, "DFP": c.DFP, "ATA": c.ATA, "LCK": c.LCK}
+		v.Stats = map[string]uint16{"ATP": c.ATP, "MST": c.MST, "EVP": c.EVP, "HP stat": c.HP, "DFP": c.DFP, "ATA": c.ATA, "LCK": c.LCK}
 		for _, it := range c.Items {
 			s := strings.ToUpper(hex.EncodeToString(it.Data1[:6]))
 			if it.Equipped {

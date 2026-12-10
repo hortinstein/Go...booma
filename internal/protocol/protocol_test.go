@@ -133,3 +133,28 @@ func TestEncryptedConn(t *testing.T) {
 		t.Fatalf("got %+v %v", p, err)
 	}
 }
+
+// Captured from PSO Ver.2 (US) in Flycast logging in for the first time.
+func TestParseRealDCv2Login(t *testing.T) {
+	nineA := make([]byte, 0xDC)
+	copy(nineA[0x20:], "1A2B3C4D")
+	copy(nineA[0x30:], "AbCd1234")
+	copy(nineA[0x40:], []byte{0x00, 0x00, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0x26, 0, 0, 0})
+	copy(nineA[0x4C:], "0F1E2D3C")
+	lc := ParseLoginCheck(nineA)
+	if lc.Serial != "1A2B3C4D" || lc.AccessKey != "AbCd1234" || lc.SubVersion != 0x26 ||
+		lc.Hardware != 0x0000123456789ABC || lc.HardwareID != "0F1E2D3C" {
+		t.Fatalf("9A: %+v", lc)
+	}
+
+	nineD := make([]byte, 0x130)
+	copy(nineD, []byte{0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00,
+		0x00, 0x00, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0x26, 0, 0, 0, 0x00, 0x01})
+	copy(nineD[0x38:], "1A2B3C4D")
+	copy(nineD[0x48:], "AbCd1234")
+	l := ParseLogin(nineD)
+	if l.PlayerTag != 0xFFFF0000 || l.GuildCard != 0xFFFF || l.HardwareID != lc.Hardware ||
+		l.SubVersion != 0x26 || l.Serial != "1A2B3C4D" {
+		t.Fatalf("9D: %+v", l)
+	}
+}

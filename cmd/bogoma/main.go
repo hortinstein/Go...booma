@@ -74,6 +74,9 @@ func main() {
 		log.Printf("quests: %v", e)
 	}
 	w := world.New(cfg.PacketLogSize)
+	if w.GuildCards, err = world.LoadGuildCards(filepath.Join(*dataDir, "guild_cards.json")); err != nil {
+		log.Fatalf("guild cards: %v", err)
+	}
 	srv := server.New(store, w, catalog)
 	srv.Verbose = *verbose
 

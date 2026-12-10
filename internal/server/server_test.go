@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
 	"net"
 	"strings"
@@ -78,7 +79,9 @@ func TestFullLifecycle(t *testing.T) {
 
 	a := mockclient.New("Alice")
 	b := mockclient.New("BotBob")
-	b.Serial = "99887766"
+	// Same serial, access key and hardware ID (like a shared community
+	// license): only the character name tells them apart.
+	b.Serial, b.AccessKey = a.Serial, a.AccessKey
 	for _, c := range []*mockclient.Client{a, b} {
 		c.Logf = t.Logf
 		ship, err := c.LoginGate(loginAddr, 0)
@@ -91,6 +94,9 @@ func TestFullLifecycle(t *testing.T) {
 	}
 	defer a.Close()
 	defer b.Close()
+	if a.GuildCard == b.GuildCard || world.UnsetGuildCard(a.GuildCard) {
+		t.Fatalf("guild cards: Alice %d, Bob %d", a.GuildCard, b.GuildCard)
+	}
 	if !strings.Contains(a.Banner, "Hello from the test") {
 		t.Errorf("banner not received: %q", a.Banner)
 	}
@@ -180,7 +186,17 @@ func TestFullLifecycle(t *testing.T) {
 	}
 
 	// Combat telemetry.
+	// Both players' first target is enemy 0 and only the killing blow counts
+	// as a kill, so let Alice finish before Bob attacks (no race for the kill).
 	a.SimulateCombat(3, false)
+	waitFor(t, "Alice's kills", func() bool {
+		for _, p := range srv.World.Snapshot().Players {
+			if p.Name == "Alice" {
+				return p.Combat.Kills == 3
+			}
+		}
+		return false
+	})
 	b.SimulateCombat(1, true)
 	waitFor(t, "combat telemetry", func() bool {
 		snap := srv.World.Snapshot()
@@ -240,5 +256,55 @@ func TestLiveConfigReachesClients(t *testing.T) {
 	}
 	if c.ShipName != "Renamed" || !strings.Contains(c.Banner, "New MOTD") {
 		t.Fatalf("live config not applied: ship=%q banner=%q", c.ShipName, c.Banner)
+	}
+}
+
+func TestCheatChatCommands(t *testing.T) {
+	_, loginAddr := startServer(t)
+	c := mockclient.New("Warper")
+	c.Logf = t.Logf
+	ship, err := c.LoginGate(loginAddr, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EnterShip(ship, 1); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	// In a lobby: refused with a ticker message, nothing relayed.
+	c.Chat("\tE$$warp 1") // "$$" = literal "$" in the mock's encoder, as a real client sends it
+	for {
+		p, err := c.Expect(protocol.CmdTextMessage) // skips the lobby ticker first
+		if err != nil {
+			t.Fatalf("lobby $warp: no reply: %v", err)
+		}
+		if strings.Contains(string(p.Payload), "only works in a game") {
+			break
+		}
+	}
+
+	if err := c.CreateGame("WarpTest", 0); err != nil {
+		t.Fatal(err)
+	}
+	c.Chat("\tE$$warp 1") // "$$" = literal "$" in the mock's encoder, as a real client sends it
+	p, err := c.Expect(protocol.CmdTargetCommand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{protocol.SubWarp, 0x02, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00}
+	if int(p.Flag) != c.ClientID || !bytes.Equal(p.Payload, want) {
+		t.Fatalf("warp packet flag=%d payload=% x, want flag=%d % x", p.Flag, p.Payload, c.ClientID, want)
+	}
+
+	c.Chat("\tE$$unlock")
+	p, err = c.Expect(protocol.CmdLargeBcast)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 256 entries of {05 03 FFFF, client 0, unused 0, flag n, floor, flags}.
+	first := []byte{protocol.SubWriteSwitchFlag, 0x03, 0xFF, 0xFF, 0, 0, 0, 0, 0x00, 0x00, 0x00, 0x03}
+	if len(p.Payload) != 256*12 || !bytes.Equal(p.Payload[:12], first) || p.Payload[12+8] != 1 {
+		t.Fatalf("unlock packet: %d bytes, starts % x", len(p.Payload), p.Payload[:24])
 	}
 }

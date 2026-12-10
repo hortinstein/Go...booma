@@ -21,6 +21,10 @@ echo "== RetroArch"
 command -v retroarch >/dev/null || echo "retroarch not found: install it (apt install retroarch / flatpak org.libretro.RetroArch)"
 echo "Install the Flycast core from Online Updater > Core Downloader, then put dc_boot.bin/dc_flash.bin in system/dc/."
 
+echo "== PSO Ver.2 disc image"
+DISC="${PSO_DISC:-roms/IVES_PSOV2_US_R2_EP.cdi}"
+if [ -f "$DISC" ]; then echo "found $DISC"; else echo "missing $DISC: put your disc image in roms/ (or set PSO_DISC)"; fi
+
 echo "== xdotool fallback"
 command -v xdotool >/dev/null || echo "optional: apt install xdotool"
 
@@ -28,7 +32,7 @@ cat <<MSG
 
 Next:
   1. go run ./cmd/bogoma
-  2. retroarch -L <flycast core> --appendconfig scripts/retroarch-bogoma.cfg "<PSO Ver.2 disc>"
+  2. retroarch -L <flycast core> --appendconfig scripts/retroarch-bogoma.cfg "$DISC"
   3. In the game, set DNS to this machine (see docs/RETROARCH_SETUP.md),
      get to the main menu with ONLINE GAME highlighted, press F2 (save state slot 1).
   4. go run ./cmd/testrunner

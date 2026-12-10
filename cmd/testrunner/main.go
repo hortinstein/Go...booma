@@ -341,9 +341,16 @@ func findChromium() string {
 			return p
 		}
 	}
-	matches, _ := filepath.Glob("/opt/pw-browsers/chromium-*/chrome-linux/chrome")
-	if len(matches) > 0 {
-		return matches[0]
+	// Playwright installs (npx playwright install chromium-headless-shell).
+	home, _ := os.UserHomeDir()
+	for _, pattern := range []string{
+		"/opt/pw-browsers/chromium-*/chrome-linux/chrome",
+		filepath.Join(home, ".cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell"),
+		filepath.Join(home, ".cache/ms-playwright/chromium-*/chrome-linux*/chrome"),
+	} {
+		if matches, _ := filepath.Glob(pattern); len(matches) > 0 {
+			return matches[len(matches)-1]
+		}
 	}
 	return ""
 }

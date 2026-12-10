@@ -159,3 +159,29 @@ func FloorName(f int) string {
 	}
 	return "Floor ?"
 }
+
+// BuildWarp builds 6x94, which makes the receiving client warp to floor (Forest
+// 1 is 1, Pioneer 2 is 0). Layout from newserv's G_InterLevelWarp_6x94:
+// header {0x94, size 2, 0x0000}, u16 floor, 2 unused bytes. Send it with 62
+// (flag = the client's ID) so only that client moves.
+func BuildWarp(floor uint16) []byte {
+	return (&Builder{}).U8(SubWarp).U8(2).U16(0).U16(floor).U16(0).B
+}
+
+// BuildUnlockFloor builds 256 6x05 "write switch flag" subcommands that set
+// every switch flag on floor, which opens its laser fences and doors (send the
+// result with 6C, as it is over 0x400 bytes). It is newserv's $swsetall: each
+// entry is {0x05, size 3, entity 0xFFFF (no object), client_id u16, unused
+// u16, flag number u16, floor u8, flags u8}; flags 01 = set, 02 = play the room
+// unlock sound (only on the first, so it plays once).
+func BuildUnlockFloor(floor uint8) []byte {
+	b := &Builder{}
+	for n := 0; n < 0x100; n++ {
+		flags := uint8(0x01)
+		if n == 0 {
+			flags = 0x03
+		}
+		b.U8(SubWriteSwitchFlag).U8(3).U16(0xFFFF).U16(0).U16(0).U16(uint16(n)).U8(floor).U8(flags)
+	}
+	return b.B
+}

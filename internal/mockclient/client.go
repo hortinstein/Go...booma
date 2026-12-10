@@ -31,6 +31,7 @@ type Client struct {
 
 	GuildCard uint32
 	ClientID  int
+	Floor     int // current floor: 15 in a lobby, 0 (Pioneer 2) on joining a game
 	LeaderID  int
 	ShipName  string
 	ShipAddr  string
@@ -218,7 +219,7 @@ func (c *Client) LoginGate(addr string, ship int) (string, error) {
 		return "", err
 	}
 	if err := c.Send(protocol.CmdLoginCheck, 0, protocol.BuildLoginCheck(protocol.LoginCheck{Serial: c.Serial, AccessKey: c.AccessKey,
-		GuildCard: c.GuildCard, SubVersion: 0x26, HardwareID: "0000DEADBEEF"})); err != nil {
+		Hardware: 0x0000DEADBEEF, SubVersion: 0x26, HardwareID: "0000DEADBEEF"})); err != nil {
 		return "", err
 	}
 	p, err := c.Expect(protocol.CmdLoginCheck)
@@ -304,6 +305,7 @@ func (c *Client) waitLobby() error {
 	c.mu.Lock()
 	c.ClientID, c.LeaderID, c.Lobby = int(cid), int(leader), players
 	c.mu.Unlock()
+	c.Floor = 15
 	c.logf("joined lobby %d as client %d with %d player(s)", lobby+1, cid, len(players))
 	return nil
 }
@@ -348,6 +350,7 @@ func (c *Client) waitGame() error {
 	c.mu.Lock()
 	c.ClientID, c.LeaderID = int(p.Payload[0x100]), int(p.Payload[0x101])
 	c.mu.Unlock()
+	c.Floor = 0
 	c.logf("joined game as client %d (leader %d, %d players)", p.Payload[0x100], p.Payload[0x101], p.Flag)
 	c.Send(protocol.CmdLobbyName, 0, nil)
 	c.Send(protocol.CmdDoneLoading, 0, nil)
@@ -503,6 +506,7 @@ func complete(files map[string][]byte, sizes map[string]int) bool {
 // (cumulative damage), kill them, get hit, and optionally die.
 func (c *Client) SimulateCombat(enemies int, die bool) {
 	c.Send(protocol.CmdGameCommand, 0, protocol.BuildFloorChange(c.ClientID, 1))
+	c.Floor = 1
 	c.Move(1, 50, 7, 3)
 	for e := 0; e < enemies; e++ {
 		total := uint16(0)

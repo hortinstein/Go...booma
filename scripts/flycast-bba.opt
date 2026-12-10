@@ -3,6 +3,12 @@
 reicast_emulate_bba = "enabled"
 reicast_broadband_adapter = "enabled"
 reicast_network_output = "disabled"
+# DCNet (on by default in newer cores) tunnels all Dreamcast traffic to
+# Flycast's cloud service; BoGoma needs it off so traffic stays on this machine.
+reicast_dcnet = "disabled"
+reicast_upnp = "disabled"
+# No BIOS files? Flycast's HLE BIOS boots PSO Ver.2 fine.
+reicast_hle_bios = "enabled"
 reicast_internal_resolution = "640x480"
 reicast_system = "auto"
 reicast_region = "USA"

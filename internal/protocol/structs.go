@@ -99,11 +99,21 @@ func ParseWelcome(p []byte) (copyright string, serverKey, clientKey uint32, err 
 
 // ---------------------------------------------------------------------------
 // 0x9A (C->S): initial login. Size 0xDC.
+//
+//	0x00 char v1_serial[0x10], v1_access_key[0x10]
+//	0x20 char serial[0x10], access_key[0x10]
+//	0x40 u64  hardware ID (big-endian; the same 8 bytes as 9D's 0x08)
+//	0x48 u32  sub_version
+//	0x4C char serial_number2[0x30] ...
+//
+// 9A carries no guild card number: a real PSO Ver.2 client puts its
+// hardware ID at 0x40 (captured: 00 00 50 61 A4 60 DB 56), so reading a
+// guild card there hands out garbage. The number comes from 9D.
 
 type LoginCheck struct {
 	V1Serial, V1AccessKey string
 	Serial, AccessKey     string
-	GuildCard             uint32
+	Hardware              uint64
 	SubVersion            uint32
 	HardwareID            string // serial_number2 on DCv2
 	Email                 string
@@ -115,7 +125,7 @@ func ParseLoginCheck(p []byte) LoginCheck {
 		V1AccessKey: TextAt(p, 0x10, 0x10),
 		Serial:      TextAt(p, 0x20, 0x10),
 		AccessKey:   TextAt(p, 0x30, 0x10),
-		GuildCard:   U32At(p, 0x44),
+		Hardware:    U64BEAt(p, 0x40),
 		SubVersion:  U32At(p, 0x48),
 		HardwareID:  TextAt(p, 0x4C, 0x30),
 		Email:       TextAt(p, 0xAC, 0x30),
@@ -125,7 +135,8 @@ func ParseLoginCheck(p []byte) LoginCheck {
 func BuildLoginCheck(l LoginCheck) []byte {
 	b := &Builder{}
 	b.Text(l.V1Serial, 0x10).Text(l.V1AccessKey, 0x10).Text(l.Serial, 0x10).Text(l.AccessKey, 0x10)
-	b.U32(0x00010000).U32(l.GuildCard).U32(l.SubVersion)
+	b.B = binary.BigEndian.AppendUint64(b.B, l.Hardware)
+	b.U32(l.SubVersion)
 	b.Text(l.HardwareID, 0x30).Text(l.AccessKey, 0x30).Text(l.Email, 0x30)
 	return b.B
 }
@@ -135,7 +146,7 @@ func BuildLoginCheck(l LoginCheck) []byte {
 
 type Login struct {
 	PlayerTag     uint32
-	GuildCard     uint32 // 0xFFFFFFFF if the client has not been assigned one yet
+	GuildCard     uint32 // 0x0000FFFF from a fresh PSO Ver.2 save (see world.UnsetGuildCard)
 	HardwareID    uint64
 	SubVersion    uint32
 	Extended      bool
@@ -146,10 +157,7 @@ type Login struct {
 }
 
 func ParseLogin(p []byte) Login {
-	var hw uint64
-	if len(p) >= 0x10 {
-		hw = binary.BigEndian.Uint64(p[0x08:])
-	}
+	hw := U64BEAt(p, 0x08)
 	l := Login{
 		PlayerTag:     U32At(p, 0x00),
 		GuildCard:     U32At(p, 0x04),
@@ -654,4 +662,12 @@ func BuildGuildCardSub(gc GuildCard) []byte {
 	b.U32(0x00010000).U32(gc.GuildCard).Text(gc.Name, 0x18).Text(gc.Description, 0x48)
 	b.Zero(0x11).U8(1).U8(1).U8(gc.SectionID).U8(gc.Class).Zero(3)
 	return b.B
+}
+
+// U64BEAt reads a big-endian u64 (hardware IDs), or 0 past the end.
+func U64BEAt(p []byte, off int) uint64 {
+	if off+8 > len(p) {
+		return 0
+	}
+	return binary.BigEndian.Uint64(p[off:])
 }

@@ -103,6 +103,8 @@ const (
 	SubPlayerRevived   = 0x4F
 	SubLobbyAnimation  = 0x58
 	SubWordSelect      = 0x74
+	SubWriteSwitchFlag = 0x05 // both: set/clear a switch flag (opens fences and doors)
+	SubWarp            = 0x94 // server -> client: move to another floor (newserv G_InterLevelWarp_6x94)
 )
 
 // Enemy game_flags bit in 6x0A meaning "enemy is dead".

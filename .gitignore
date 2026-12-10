@@ -40,3 +40,9 @@ go.work.sum
 /mockclient
 /padbot
 /testrunner
+
+# Dreamcast disc images (never commit game data)
+*.cdi
+*.gdi
+*.chd
+/roms/

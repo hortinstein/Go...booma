@@ -33,6 +33,7 @@ var (
 	block    = flag.Int("block", 1, "block number to pick")
 	questArg = flag.String("quest", "", "quest name to start (default: first offered)")
 	stay     = flag.Bool("stay", false, "stay connected (chatting/moving) until Ctrl-C")
+	join     = flag.String("join", "", "join this existing game (e.g. one a Dreamcast created) instead of creating BotGame")
 	quiet    = flag.Bool("q", false, "only print results, not every step")
 )
 
@@ -121,9 +122,17 @@ func run(i int, nm string, stop chan struct{}) error {
 		return idle(c, stop)
 	}
 
-	// Game-based scenarios. Client 0 creates, others join.
+	// Game-based scenarios. Client 0 creates, others join; with -join, all
+	// clients join an existing game.
 	game := "BotGame"
-	if i == 0 {
+	if *join != "" {
+		game = *join
+		time.Sleep(time.Duration(100*i) * time.Millisecond)
+		if err := c.JoinGameByName(game); err != nil {
+			return fmt.Errorf("join game: %w", err)
+		}
+		log.Printf("[%s] joined game %q as client %d", nm, game, c.ClientID)
+	} else if i == 0 {
 		if err := c.CreateGame(game, 0); err != nil {
 			return fmt.Errorf("create game: %w", err)
 		}
@@ -138,7 +147,7 @@ func run(i int, nm string, stop chan struct{}) error {
 	if *scenario == "game" {
 		return idle(c, stop)
 	}
-	if (*scenario == "quest" || *scenario == "full") && i == 0 {
+	if (*scenario == "quest" || *scenario == "full") && i == 0 && *join == "" {
 		// Games in a quest are closed to new players: let the others join first.
 		time.Sleep(time.Duration(400+100**n) * time.Millisecond)
 		quests, err := c.ListQuests()
@@ -190,7 +199,7 @@ func idle(c *mockclient.Client, stop chan struct{}) error {
 			return nil
 		case <-t.C:
 			k++
-			c.Move(15, float32(k%20)*5, 0, float32(k%7)*5)
+			c.Move(int16(c.Floor), float32(k%20)*5, 0, float32(k%7)*5)
 			if k%5 == 0 {
 				c.Chat(fmt.Sprintf("still here (%d)", k))
 			}
