@@ -1,0 +1,11 @@
+# Shared prefix: State Slot 1 (main menu, ONLINE GAME highlighted) -> ship menu.
+# The menu path is a best guess for PSO Ver.2 (US/EU); calibrate the WAITs and
+# presses for your disc once with: go run ./cmd/padbot -script <file>
+LOAD_STATE 1
+WAIT 2000
+A                 # ONLINE GAME
+WAIT 6000         # network check / dial (US/JP: Hunter's License bypass required)
+A                 # character slot 1
+WAIT 1500
+A                 # confirm character
+WAIT 8000         # login gate: S17 -> C9A -> S9A -> C9D -> S04 B1 1A 07

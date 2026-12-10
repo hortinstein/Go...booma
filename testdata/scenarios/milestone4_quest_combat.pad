@@ -1,0 +1,35 @@
+# Milestone 4: create a game, take a quest at the Hunter's Guild and fight in
+# Forest 1. The walking path differs per lobby/spawn: record yours with padbot.
+INCLUDE _to_lobby.pad
+EXPECT stage=lobby
+HOLD UP 1500      # walk to the lobby counter
+A                 # counter -> game menu
+WAIT 1500
+A                 # Create Game
+WAIT 1500
+START             # accept the default name on the software keyboard
+WAIT 1500
+A                 # difficulty: Normal
+WAIT 10000        # S64 join game, Pioneer 2 loads
+EXPECT stage=game
+SCREENSHOT pioneer2
+HOLD LEFT 2500    # walk to the Hunter's Guild clerk
+A                 # S A2 categories
+WAIT 2000
+SCREENSHOT quest_categories
+A                 # first category
+WAIT 1500
+A                 # first quest
+WAIT 1500
+A                 # accept -> S44/S13 download
+WAIT 10000
+EXPECT room~Game
+SCREENSHOT quest_accepted
+# Walk to the telepipe/warp and fight: adjust to your route.
+HOLD UP 4000
+WAIT 8000
+HOLD UP 3000
+A 6               # attack
+WAIT 2000
+SCREENSHOT forest_combat
+DASHBOARD combat combat

@@ -1,0 +1,9 @@
+# Flycast core options for online play (RetroArch > Quick Menu > Core Options,
+# or copy into config/Flycast/Flycast.opt / game-specific .opt file).
+reicast_emulate_bba = "enabled"
+reicast_broadband_adapter = "enabled"
+reicast_network_output = "disabled"
+reicast_internal_resolution = "640x480"
+reicast_system = "auto"
+reicast_region = "USA"
+reicast_language = "English"

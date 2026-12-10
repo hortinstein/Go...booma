@@ -1,0 +1,10 @@
+# Milestone 6: RetroArch plus several mock clients in the same block; check
+# multi-session metrics and memory on the dashboard.
+INCLUDE _to_lobby.pad
+EXPECT stage=lobby
+MOCKBG lobby -n 6
+EXPECT players>=7
+WAIT 4000
+SCREENSHOT crowded_lobby
+DASHBOARD stress sessions
+DASHBOARD memory quests

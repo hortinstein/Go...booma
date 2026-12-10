@@ -1,0 +1,11 @@
+# No emulator needed: go run ./cmd/testrunner -mock testdata/scenarios/mock_only.pad
+# Exercises live config, login, lobby, game, quest download and combat telemetry.
+SET ship Mock Ship
+MOCK full -n 3
+EXPECT kills>=1
+QUEST_TITLE bogoma-forest-patrol Edited By Runner
+MOCKBG lobby -n 4
+EXPECT players>=4
+DASHBOARD sessions sessions
+DASHBOARD combat combat
+DASHBOARD quests quests

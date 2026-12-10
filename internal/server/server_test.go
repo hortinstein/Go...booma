@@ -1,0 +1,244 @@
+package server
+
+import (
+	"fmt"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"bogoma/internal/config"
+	"bogoma/internal/mockclient"
+	"bogoma/internal/protocol"
+	"bogoma/internal/quest"
+	"bogoma/internal/world"
+)
+
+func freePort(t *testing.T, n int) int {
+	t.Helper()
+	// Find n consecutive free ports.
+	for base := 20000 + int(time.Now().UnixNano()%20000); base < 60000; base += 7 {
+		ok := true
+		var ls []net.Listener
+		for i := 0; i < n; i++ {
+			l, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", base+i))
+			if err != nil {
+				ok = false
+				break
+			}
+			ls = append(ls, l)
+		}
+		for _, l := range ls {
+			l.Close()
+		}
+		if ok {
+			return base
+		}
+	}
+	t.Fatal("no free ports")
+	return 0
+}
+
+func startServer(t *testing.T) (*Server, string) {
+	t.Helper()
+	cfg := config.Default()
+	base := freePort(t, 6)
+	cfg.Network.BindAddress = "127.0.0.1"
+	cfg.Network.LoginPorts = []int{base}
+	cfg.Network.ShipPort = base + 1
+	cfg.Ships = []config.Ship{{Name: "TestShip", Blocks: []string{"BLOCK01", "BLOCK02"}}}
+	cfg.Welcome.Banner = "$C6Hello from the test"
+	store := config.NewMemory(cfg)
+	cat, _ := quest.NewCatalog("")
+	srv := New(store, world.New(100), cat)
+	if err := srv.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Shutdown)
+	return srv, fmt.Sprintf("127.0.0.1:%d", base)
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+// TestFullLifecycle drives two mock Dreamcasts through every milestone:
+// handshake, login, ship/block menus, lobby, chat, guild cards, game
+// creation/joining, quest download, and combat telemetry.
+func TestFullLifecycle(t *testing.T) {
+	srv, loginAddr := startServer(t)
+
+	a := mockclient.New("Alice")
+	b := mockclient.New("BotBob")
+	b.Serial = "99887766"
+	for _, c := range []*mockclient.Client{a, b} {
+		c.Logf = t.Logf
+		ship, err := c.LoginGate(loginAddr, 0)
+		if err != nil {
+			t.Fatalf("%s login gate: %v", c.Name, err)
+		}
+		if err := c.EnterShip(ship, 1); err != nil {
+			t.Fatalf("%s enter ship: %v", c.Name, err)
+		}
+	}
+	defer a.Close()
+	defer b.Close()
+	if !strings.Contains(a.Banner, "Hello from the test") {
+		t.Errorf("banner not received: %q", a.Banner)
+	}
+	if a.ShipName != "TestShip" {
+		t.Errorf("ship name %q", a.ShipName)
+	}
+	if len(b.Lobby) != 2 || b.ClientID == a.ClientID {
+		t.Fatalf("expected Bob to see 2 players in lobby, got %+v", b.Lobby)
+	}
+	// Alice must have been told about Bob (68).
+	if _, err := a.Expect(protocol.CmdAddToLobby); err != nil {
+		t.Fatal(err)
+	}
+
+	// Chat is echoed to everyone, including the sender.
+	a.Chat("Hello Ragol!")
+	for _, c := range []*mockclient.Client{a, b} {
+		p, err := c.Expect(protocol.CmdChat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gc, text := protocol.ParseHeaderText(p.Payload)
+		if gc != a.GuildCard || !strings.HasSuffix(text, "Hello Ragol!") || !strings.HasPrefix(text, "Alice\t") {
+			t.Fatalf("bad chat relay: %d %q", gc, text)
+		}
+	}
+
+	// Guild card: Alice -> Bob via 62/6x06.
+	a.SendGuildCard(b.ClientID, "Ranger for hire")
+	p, err := b.Expect(protocol.CmdTargetCommand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gc, ok := protocol.ParseGuildCard(p.Payload); !ok || gc.Name != "Alice" {
+		t.Fatalf("bad guild card forward: %+v", gc)
+	}
+
+	// Movement is relayed to others (not echoed).
+	a.Move(15, 10, 0, 20)
+	if p, err := b.Expect(protocol.CmdGameCommand); err != nil || p.Payload[0] != protocol.SubSetPosition {
+		t.Fatalf("movement not relayed: %v", err)
+	}
+
+	// Game: Alice creates, Bob joins by name.
+	if err := a.CreateGame("Forest Run", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.JoinGameByName("Forest Run"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Expect(protocol.CmdAddToGame); err != nil {
+		t.Fatal(err)
+	}
+
+	// Quest counter lists both built-in quests.
+	quests, err := a.ListQuests()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quests["Retrieval"]) != 1 || len(quests["Extermination"]) != 1 {
+		t.Fatalf("unexpected quest list: %v", quests)
+	}
+	// Disable one quest live; it disappears without a restart.
+	srv.Config.Update(func(c *config.Config) error {
+		for i := range c.Quests {
+			if c.Quests[i].ID == "bogoma-booma-hunt" {
+				c.Quests[i].Enabled = false
+			}
+		}
+		return nil
+	})
+	quests, _ = a.ListQuests()
+	if _, ok := quests["Extermination"]; ok {
+		t.Fatal("disabled quest still offered")
+	}
+
+	// Start the patrol quest: both players receive and can decode it.
+	dl, err := a.StartQuest("Forest 1 Patrol")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dl.Quest.Name != "Forest 1 Patrol" || dl.Quest.EnemyCount() == 0 {
+		t.Fatalf("bad quest download: %+v", dl.Quest)
+	}
+	if dl2, err := b.ReceiveQuest(); err != nil || dl2.Quest.Name != dl.Quest.Name {
+		t.Fatalf("Bob did not get the quest: %v", err)
+	}
+
+	// Combat telemetry.
+	a.SimulateCombat(3, false)
+	b.SimulateCombat(1, true)
+	waitFor(t, "combat telemetry", func() bool {
+		snap := srv.World.Snapshot()
+		var alice, bob world.PlayerView
+		for _, p := range snap.Players {
+			switch p.Name {
+			case "Alice":
+				alice = p
+			case "BotBob":
+				bob = p
+			}
+		}
+		return alice.Combat.Kills == 3 && bob.Combat.Deaths == 1 && alice.Combat.DamageDealt > 0 && bob.Combat.DamageTaken > 0
+	})
+
+	// Dashboard-facing snapshot is coherent.
+	snap := srv.World.Snapshot()
+	if len(snap.Chat) != 1 || len(snap.Exchanges) != 1 || len(snap.GuildCards) < 2 {
+		t.Fatalf("snapshot: chat=%d exchanges=%d cards=%d", len(snap.Chat), len(snap.Exchanges), len(snap.GuildCards))
+	}
+	var game *world.RoomView
+	for i := range snap.Rooms {
+		if snap.Rooms[i].Kind == world.KindGame {
+			game = &snap.Rooms[i]
+		}
+	}
+	if game == nil || len(game.Members) != 2 || game.Quest != "bogoma-forest-patrol" {
+		t.Fatalf("game room not tracked: %+v", snap.Rooms)
+	}
+
+	// Leaving the game puts Bob back in a lobby and Alice is notified.
+	if err := b.LeaveGame(); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := a.Expect(protocol.CmdLeaveGame); err != nil || int(p.Flag) != b.ClientID && p.Flag > 3 {
+		t.Fatalf("leave not notified: %v", err)
+	}
+
+	// Disconnects are cleaned up.
+	a.Close()
+	b.Close()
+	waitFor(t, "disconnect cleanup", func() bool { return len(srv.World.Snapshot().Players) == 0 })
+}
+
+// TestLiveConfigReachesClients checks that ship names edited at runtime show
+// up for the next login without restarting.
+func TestLiveConfigReachesClients(t *testing.T) {
+	srv, loginAddr := startServer(t)
+	srv.Config.Update(func(c *config.Config) error {
+		c.Ships[0].Name = "Renamed"
+		c.Welcome.Banner = "$C2New MOTD"
+		return nil
+	})
+	c := mockclient.New("Carol")
+	if _, err := c.LoginGate(loginAddr, 0); err != nil {
+		t.Fatal(err)
+	}
+	if c.ShipName != "Renamed" || !strings.Contains(c.Banner, "New MOTD") {
+		t.Fatalf("live config not applied: ship=%q banner=%q", c.ShipName, c.Banner)
+	}
+}

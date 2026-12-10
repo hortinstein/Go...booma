@@ -1,0 +1,10 @@
+# Shared prefix: ship menu -> block 1 lobby.
+INCLUDE _to_ship_menu.pad
+A                 # dismiss the welcome banner (0x1A)
+WAIT 1500
+A                 # first ship -> 0x19 redirect to the ship port
+WAIT 6000
+A                 # BLOCK01
+WAIT 8000         # S83 lobby list, S67 join lobby
+A                 # dismiss the lobby greeting (0x01)
+WAIT 1500
