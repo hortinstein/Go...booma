@@ -281,8 +281,15 @@ img.ico.sm{width:22px;height:22px}
         <div><label>EXP rate</label><input id="c-exp" type="number" step="0.1" min="0.1"></div>
         <div><label>Meseta rate</label><input id="c-meseta" type="number" step="0.1" min="0.1"></div>
         <div><label><input type="checkbox" id="c-rare"> Rare drop boost</label></div>
+        <div><label><input type="checkbox" id="c-cheats"> Test cheats ($warp, $unlock)</label></div>
       </div>
       <p class="sub">PSO v2 computes EXP and drops on the client; these values are stored and shown to players, and enforced only where the server controls the result. See docs/PROTOCOL_WALKTHROUGH.md.</p>
+      <h2 style="margin-top:18px">Recordings (data/sessions)</h2>
+      <div class="row">
+        <div><label>Keep for (days, 0 = forever)</label><input id="c-keepdays" type="number" step="1" min="0"></div>
+        <div><label>Size limit (MB, 0 = none)</label><input id="c-maxmb" type="number" step="64" min="0"></div>
+      </div>
+      <p class="sub">Checked at startup and every hour. The oldest recordings go first; games still being recorded are never deleted.</p>
       <button class="btn" onclick="saveConfig()">Apply live</button>
     </div>
     <div class="card">
@@ -534,6 +541,8 @@ function fillConfig() {
   ["banner","shipinfo","greeting"].forEach(k => $("p-"+k).innerHTML = psoPreview($("c-"+k).value));
   $("c-servername").value = CFG.server_name;
   $("c-exp").value = CFG.gameplay.exp_rate; $("c-meseta").value = CFG.gameplay.meseta_rate; $("c-rare").checked = CFG.gameplay.rare_drop_boost;
+  $("c-cheats").checked = CFG.gameplay.allow_cheats;
+  $("c-keepdays").value = CFG.recording.keep_days; $("c-maxmb").value = CFG.recording.max_mb;
   renderShips(); renderOffers();
   const n = CFG.network;
   $("netinfo").innerHTML = `login ports: ${n.login_ports.join(", ")}<br>ship ports: ${n.ship_port}…${n.ship_port + CFG.ships.length + 2}<br>dashboard: ${esc(n.dashboard_addr)}<br>DNS: ${n.dns_enabled ? esc(n.dns_addr) + (n.dns_catch_all ? " (answers every name)" : "") : "disabled"}<br>advertised IP: ${esc(n.advertised_ip || "auto")}`;
@@ -564,7 +573,10 @@ async function saveConfig() {
   w.banner = $("c-banner").value; w.ship_info = $("c-shipinfo").value; w.lobby_greeting = $("c-greeting").value;
   w.ticker_message = $("c-ticker").value; w.show_banner_on_login = $("c-showbanner").checked;
   CFG.server_name = $("c-servername").value;
-  CFG.gameplay = {exp_rate: +$("c-exp").value, meseta_rate: +$("c-meseta").value, rare_drop_boost: $("c-rare").checked};
+  // Keep fields this form doesn't show (spread first), so saving never resets them.
+  CFG.gameplay = {...CFG.gameplay, exp_rate: +$("c-exp").value, meseta_rate: +$("c-meseta").value, rare_drop_boost: $("c-rare").checked,
+    allow_cheats: $("c-cheats").checked};
+  CFG.recording = {...CFG.recording, keep_days: +$("c-keepdays").value, max_mb: +$("c-maxmb").value};
   const r = await fetch("/api/config", {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(CFG)});
   const j = await r.json();
   $("m-config").className = "msg " + (r.ok ? "ok" : "err");
