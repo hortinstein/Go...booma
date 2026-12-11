@@ -10,6 +10,8 @@
 //	maps/maps.json      how each plan sits in world coordinates
 //	maps/sections.json  room sections per layout (for placing quest entities)
 //	models/             character models and textures (internal/avatar)
+//	items/              item catalog (names from the game's text) and pictures
+//	enemies/            enemy names, per-layout enemy lists and pictures
 //	disc.json           which disc and extractor version produced the above
 //
 // Nothing extracted is part of the source tree: a fresh checkout plus a
@@ -33,7 +35,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 1
+const Version = 2
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {
@@ -55,6 +57,7 @@ type Options struct {
 // Result says what Extract wrote.
 type Result struct {
 	Maps, KeptFits, Models int
+	Items, Images, Enemies int
 	Failed                 []string // per-map or per-step errors, not fatal
 }
 
@@ -127,6 +130,18 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 	if err := extractModels(img, filepath.Join(dataDir, "models"), &res); err != nil {
 		res.Failed = append(res.Failed, "character models: "+err.Error())
 	}
+	if raw, err := img.ReadFile("PSO/TEXTENGLISH.PR2"); err != nil {
+		res.Failed = append(res.Failed, "game text: "+err.Error())
+	} else if text, err := parseText(raw); err != nil {
+		res.Failed = append(res.Failed, "game text: "+err.Error())
+	} else {
+		if err := extractItems(img, text, filepath.Join(dataDir, "items"), &res); err != nil {
+			res.Failed = append(res.Failed, "items: "+err.Error())
+		}
+		if err := extractEnemies(img, text, filepath.Join(dataDir, "enemies"), &res); err != nil {
+			res.Failed = append(res.Failed, "enemies: "+err.Error())
+		}
+	}
 	if res.Maps == 0 && res.Models == 0 {
 		return res, fmt.Errorf("nothing extracted: %s", strings.Join(res.Failed, "; "))
 	}
@@ -138,7 +153,8 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 	for _, f := range res.Failed {
 		logf("game data: %s", f)
 	}
-	logf("game data: %d floor plans (%d hand fits kept), %d model files in %.1fs", res.Maps, res.KeptFits, res.Models, time.Since(t0).Seconds())
+	logf("game data: %d floor plans (%d hand fits kept), %d model files, %d items, %d enemies, %d pictures in %.1fs",
+		res.Maps, res.KeptFits, res.Models, res.Items, res.Enemies, res.Images, time.Since(t0).Seconds())
 	return res, nil
 }
 

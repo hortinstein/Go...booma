@@ -162,9 +162,10 @@ type MemberDetail struct {
 
 // EnemyState is what the room's 6x0A reports say about one enemy.
 type EnemyState struct {
-	Index  int  `json:"index"`
-	Damage int  `json:"damage"`
-	Dead   bool `json:"dead"`
+	Index  int    `json:"index"`
+	Name   string `json:"name,omitempty"` // from the disc's enemy lists
+	Damage int    `json:"damage"`
+	Dead   bool   `json:"dead"`
 }
 
 // FloorMap holds the samples and events on one floor newer than ?since.
@@ -213,7 +214,7 @@ func (w *World) RoomDetail(id uint32, since int64) (RoomDetail, bool) {
 		d.Members = append(d.Members, md)
 	}
 	for idx, dmg := range r.enemyDamage {
-		d.Enemies = append(d.Enemies, EnemyState{Index: int(idx), Damage: dmg, Dead: r.enemyDead[idx]})
+		d.Enemies = append(d.Enemies, EnemyState{Index: int(idx), Name: w.enemyNameLocked(r, int(idx)), Damage: dmg, Dead: r.enemyDead[idx]})
 	}
 	sort.Slice(d.Enemies, func(i, j int) bool { return d.Enemies[i].Index < d.Enemies[j].Index })
 	for floor, ft := range r.tracks {

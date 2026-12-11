@@ -49,14 +49,30 @@ happened. Start the server with `-disc` pointing at your own disc image
 every area and layout and the character models into the git-ignored
 `data/`. The plans line up with player positions with no calibration, and
 the Network map shows each player's actual character, rendered by the
-server; without the disc it draws a sketch from the appearance data. Hovering a client shows a live window of
-its traffic, and
-clicking opens everything captured for that player. See section 11 of the
-walkthrough.
+server; without the disc it draws a sketch from the appearance data. The
+same extraction names every item and enemy from the game's own text and
+tables and draws weapons, mags and enemies from their models (**Items** and
+**Enemies** tabs). Hits name the enemy, inventories show item names and
+pictures, and every character gets a lifetime record in `data/players`
+(**Player stats** tab): time online and in games, time and distance per
+floor, enemies fought and defeated by kind, damage, deaths, levels,
+inventory, and a log of what happened. Hovering a client shows a live window
+of its traffic, and clicking opens everything captured for that player.
+
+Every game is also recorded, packet by packet, to `data/sessions`. Access
+keys, serials and e-mail addresses are masked before anything is written.
+The **Session history** tab rebuilds any recorded game from those packets.
+You get a timeline you can scrub or play back on the floor map: where each
+player was, their trails, enemy waves, hits, kills, deaths, broken boxes,
+drops and who picked them up. Each game also gets a summary per player and
+a table of every packet type seen, marked by whether it is decoded yet.
+Because the rebuild reads the raw packets, a better decoder improves the
+recordings already on disk. See sections 8, 11 and 12 of the walkthrough.
 
 Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 `-verbose` (log every packet), `-dns :53`, `-no-dns`, `-ip 192.168.1.20`
-(address sent to clients), `-dashboard :8080`, `-data data`.
+(address sent to clients), `-dashboard :8080`, `-data data`, `-record=false`
+(stop saving games to `data/sessions`).
 
 ## 📦 Directory Structure
 
@@ -74,15 +90,20 @@ Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 │   ├── config/         # Hot-reloadable data/server_config.json (MOTD, ships, quests, rates)
 │   ├── quest/          # .bin/.dat parser, serializer, script assembler, built-in Forest 1 quests
 │   ├── world/          # Thread-safe players/lobbies/games, pub/sub broker, telemetry, packet log
+│   ├── stats/          # Persistent per-character stats and event logs (data/players)
+│   ├── recording/      # Every packet saved to data/sessions, one JSON-lines file per game
+│   ├── history/        # Rebuilds a recorded game: timeline, paths, drops, kills, packet coverage
+│   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies
+│   ├── disc/ mapgeo/ ninja/ pvr/ arc/ avatar/  # disc image, floor plans, models, textures, archives, portraits
 │   ├── server/         # Login gate and ship sessions: menus, lobbies, games, quests
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
-│   └── dashboard/      # Embedded web UI (7 tabs), SSE, config/quest APIs, live packet stream
+│   └── dashboard/      # Embedded web UI (11 tabs), SSE, config/quest APIs, live packet stream
 ├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
 ├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
 ├── docs/               # Protocol walkthrough and emulator setup
-└── data/               # Created at first run: server_config.json, quests/ (JSON, no database)
+└── data/               # Created at first run: server_config.json, quests/, players/ (JSON, no database); maps/ models/ items/ enemies/ from your disc
 ```
 
 ## ✅ Status

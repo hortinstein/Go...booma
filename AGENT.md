@@ -102,6 +102,24 @@ newserv's default value rather than inventing a meaning.
   - The flash stores the DNS address entered at setup. If the host's IP has
     changed, add the old one to `lo` (`sudo ip addr add <old>/32 dev lo`) and
     run `bogoma -dns <old>:53 -ip <old>`; remove it afterwards.
+- Recordings (2026-12): every game is saved to `data/sessions` (git-ignored).
+  To check a new decoder against real traffic, grep the JSON lines for the
+  subcommand (`grep -oE '"p":"6[02]00[0-9a-f]{4}5f[0-9a-f]*'`) and open the
+  game in Session history; the packet table there lists what isn't decoded
+  yet. Login packets are redacted on disk; keep it that way (and never quote
+  `connections.jsonl` lines from a real console anywhere else).
+- Finding a route on a real client: render `data/maps/<key>.svg` (origin in
+  `data/maps/maps.json`'s fit, scale 1) with a world grid, pick waypoints,
+  then walk them with the step-and-measure loop below.
+- Enemy index check (2026-12): with the match view's position samples
+  and `data/maps/sections.json`, set entries can be placed in world
+  coordinates (rotate the entry's position by its section's Y angle, then
+  add the section's position). Comparing the player's position at a hit
+  with that is how Pioneer 2's NPCs were shown to take indexes. Steering a
+  real client to a spot works best as a loop: step forward, read the
+  position from `/api/players/{session}`, pick the keypad direction
+  relative to the measured heading. The camera follows the player, so fixed
+  directions drift.
 - Codespaces port forwarding probes the listening ports every few seconds.
   Those show up as short sessions with `unexpected EOF` and fill the
   dashboard's packet log. They aren't clients.

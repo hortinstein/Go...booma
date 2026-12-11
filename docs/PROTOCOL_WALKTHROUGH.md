@@ -256,6 +256,39 @@ Each event becomes a `CombatEvent` on the dashboard and updates the per-player
 `Combat` totals. Totals of players who disconnect are kept by name for the
 leaderboard.
 
+**Which enemy was hit.** `6x0A` carries only an index. Every client builds
+the same enemy list when a game starts: each floor's enemy set file
+(`SET/MAP_<AREA>[_LL][_EE]E.DAT`, picked by the layouts in the 64 command),
+floors back to back in floor order. Each 0x48-byte entry becomes one or
+more indexes. A Monest brings 30 Mothmants, a Canane 8 Canadines, a
+Bulclaw 4 Claws, a Pan Arms its Hidoom and Migium, a Chaos Sorcerer two
+Bees, a slime 4 more (counts and variant fields as in newserv's map code).
+Pioneer 2's 20 NPC entries take indexes too. A real client showed this:
+its first Forest 1 hit (entity set 4) was index 34, which is set entry 14
+after the NPCs, a Booma from the first wave where the player stood, and
+the game's own target label said Booma. Without the NPCs, index 34 would
+be a Mothmant on the far side of the map. `gamedata.Bestiary.Locate` does
+this lookup. The Sinow Beat's 4 clones are newserv's default and haven't
+been checked against a client.
+
+**Lifetime player stats** (`internal/stats`). The world reports to a
+`stats.Store` at each event point (character data, join/leave, floor
+change, position, enemy hit, damage, death, disconnect). The store keeps
+one profile per guild card in `data/players/<gc>.json` and appends events
+to `data/players/<gc>.jsonl`. It tracks:
+
+- time online and in games, and time per floor;
+- distance moved per floor: steps between position reports, ignoring jumps
+  over 150 units (warps);
+- enemies fought (each enemy once per game) and defeated, by name;
+- damage dealt and taken, deaths, levels gained;
+- the last inventory, with items gained and lost.
+
+Gains and losses come from comparing the inventory in each 61/98 against
+the last one as a multiset, because clients renumber item ids between
+games. Item pickup subcommands aren't parsed. Open sessions are credited
+on disconnect and on shutdown. Mock-client bots aren't recorded.
+
 ## 9. Live configuration — `internal/config`, `internal/dashboard`
 
 `config.Store` holds the configuration behind a mutex. `Update` validates,
@@ -418,6 +451,31 @@ draws a sketch from the appearance data instead (`static/avatar.js`).
   copied). Its indices come from the PC archives; the Dreamcast archives
   differ for FOnewearl.
 
+**Items and enemies from your disc.** Extraction also reads:
+
+- `TEXTENGLISH.PR2`: the game's string table. It holds the cipher seed and
+  then PRS data encrypted with the same stream cipher as the network. It
+  supplies item, enemy (normal and Ultimate) and technique names.
+- `ITEMPMT.PRS`: the item tables (weapon classes, armor, shields, units,
+  mags, tools). Each entry starts with its name's index.
+- `ITEMMODEL.AFS` and `ITEMTEXTURE.AFS`: weapon class *c*'s model is entry
+  *c*−1 and mag *m*'s is entry 151+*m*. Textures are matched by name across
+  the PVM sets.
+- `ITEM.BML`: the four boxes dropped items appear as (weapon; armor,
+  shield, unit or mag; tool; meseta).
+- Enemy models from the per-area `GSL_*.GSL` bundles (BML archives inside)
+  and the bosses' own BMLs, drawn in bind pose.
+
+The results go to `data/items/` (`items.json`, `w<class>.png`, `m<mag>.png`,
+`box1-4.png`) and `data/enemies/` (`enemies.json`, with the per-layout enemy
+lists, and `e<kind>.png`). Archive formats are in `internal/arc` (GSL, BML)
+and `internal/pvr` (AFS, PVM). The dashboard's **Items** and **Enemies** tabs
+show them with how many characters have held each item and how many of
+each enemy have been defeated. Inventories in the player window and the
+**Player stats** tab are named and drawn from the same data
+(`gamedata.Catalog.Describe`: grind, special, percentages, stack size,
+technique disks).
+
 Hovering a client shows who and where it is, with a live window of the
 packets to, from and relayed for it. Clicking opens everything captured
 (`GET /api/players/{session}`): character, look, stats, decoded inventory
@@ -426,6 +484,63 @@ slots, location, combat and the full live traffic with annotated hex.
 Nothing is decoded for the stream unless a Packets or Network tab is open
 (`PacketLog.Watch`). Capture into the ring buffer can be turned off in the
 Packets tab; 30 mock clients stay under 18 MB RSS with it on.
+
+## 12. Recordings and session history — `internal/recording`, `internal/history`
+
+`World.RecordPacket` hands every packet to a `recording.Recorder` as well as
+to the live log. Games get one JSON-lines file each,
+`data/sessions/<date>/<time>-<room id>-<name>.jsonl`, from creation until the
+last player leaves. Everything else (login, menus, lobbies) goes to that
+day's `connections.jsonl`. A game file starts with an `open` line holding the
+room's settings and map variations. Then come `join`, `leave` and `quest`
+lines and one line per packet:
+
+```json
+{"t":1797026879051,"s":2,"d":"C","p":"62001c006006000001307a00..."}
+```
+
+Every packet a client sends is kept. Of what the server sends, only its own
+packets are kept: the copies it forwards between clients are already there
+as the sender's lines. Login packets go through `protocol.Redact`, which
+blanks access keys, serial numbers, hardware IDs and e-mail addresses
+before they reach the disk. Lines are buffered and written every two
+seconds, and on shutdown open games get a `close` line saying so. Recording
+is on by default; `-record=false` turns it off.
+
+`history.Load` replays a file and builds the game: players with their time
+per floor, distance, swings, hits, damage, deaths and boxes broken; a
+timeline; position paths (four samples a second, split at warps); drops and
+who picked them up; enemies hit, named from the disc's enemy lists; and a
+count of every command and subcommand, marked by whether it is decoded. The
+dashboard's **Session history** tab lists the recordings and plays them back
+on the floor map (`GET /api/sessions`, `/api/sessions/view?file=`,
+`/api/sessions/raw?file=`). A live game's match view links to its recording.
+
+What a real client showed (Bogo, solo, Forest 1, 12 minutes, 879 packets):
+
+- **Drops are made by the game leader's client.** Breaking a box sends
+  6x0B (object destroyed: entity 0x4000 + object) to everyone and 6x60
+  (drop request: floor, rare table, entity, x, z) as a 62 to the leader.
+  This happens even when the sender is the leader, so the server must
+  deliver 62s addressed to the sender back to it, which BoGoma does. The
+  leader answers with 6x5F to everyone. On Ver.2, 6x5F is 0x2C bytes: floor,
+  source (2 = box, 1 = enemy), entity, x, z, two u16s, the 20-byte item
+  (data1, id, data2; Meseta's amount is in data2), then a u32. Boxes often
+  drop nothing.
+- **Picking up** is 6x5A (item id, floor) to the leader, then the leader's
+  6x59 (client, floor, item id) to everyone.
+- **Dying** sends 6x89 (the killer: 0x1000 + enemy index), then 6x4D, then
+  6x5D (the Meseta dropped on death, same item layout at +0x10), then 6x29
+  (item 0xFFFFFFFF, the amount removed). 6x4E follows when the player can be
+  revived. The history uses 6x89 to say what killed the player.
+- **Enemy waves** start with 6x67 (an event number).
+- 6x4B/4C carry only the HP left. The character data's HP field (20 for a
+  level 1 HUmar) is a stat, not maximum HP (40), so the first hit after
+  joining or respawning can't be given a damage figure, and the timeline
+  says so.
+- Still undecoded, from that game: 6x22/23 (visibility around warps),
+  6x2C (talking to an NPC), 6x2D, 6x31/32 (medical centre), 6x3A, 6x3B,
+  6x46 (what an attack touched), 6x4A, 6x52 and 6x75 (quest flags).
 
 ## Corrections to the prompt
 

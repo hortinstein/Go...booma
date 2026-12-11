@@ -753,3 +753,41 @@ func describeSub(a *annotator, base int, s Subcommand) string {
 // HexDump formats b as lowercase hex without separators (the JSON form the
 // dashboard expects).
 func HexDump(b []byte) string { return hex.EncodeToString(b) }
+
+// identityFields are fields that identify a console or a licence without
+// being credentials. Saved recordings blank them too (see Redact).
+var identityFields = map[string]bool{"serial": true, "v1_serial": true, "serial_number2": true, "email": true, "hardware_id": true}
+
+// Redact returns the framed packet (header + payload) with credentials
+// overwritten by '*'. With identity set it also blanks serial numbers,
+// hardware IDs and e-mail addresses, for copies kept on disk. Only the
+// login-gate commands carry these, so other packets are copied without
+// being decoded.
+func Redact(dir Direction, p Packet, identity bool) []byte {
+	raw := RawPacket(p)
+	if dir != ClientToServer {
+		return raw
+	}
+	switch p.Command {
+	case CmdLoginCheck, CmdLogin, CmdLoginV1, CmdRegister:
+	default:
+		return raw
+	}
+	d := Describe(dir, p)
+	spans := d.Secret
+	if identity {
+		for _, f := range d.Fields {
+			if identityFields[f.Name] {
+				spans = append(spans, Span{f.Off, f.Len})
+			}
+		}
+	}
+	for _, s := range spans {
+		for i := s.Off; i < s.Off+s.Len && i < len(raw); i++ {
+			if raw[i] != 0 {
+				raw[i] = '*'
+			}
+		}
+	}
+	return raw
+}

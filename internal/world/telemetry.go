@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"bogoma/internal/gamedata"
 	"bogoma/internal/protocol"
 )
 
@@ -83,14 +84,22 @@ func (w *World) enemyHit(p *Player, h protocol.EnemyHit) {
 		p.Combat.Hits++
 	}
 	room, floor := r.Label(), protocol.FloorName(p.Floor)
+	name := w.enemyNameLocked(r, int(h.EnemyIndex))
+	if w.Stats != nil && !p.Bot && (dmg > 0 || killed) {
+		w.Stats.EnemyHit(p.GuildCard, r.ID, int(h.EnemyIndex), name, floor, dmg, killed)
+	}
 	w.mu.Unlock()
+	label := fmt.Sprintf("enemy #%d", h.EnemyIndex)
+	if name != "" {
+		label = fmt.Sprintf("%s (#%d)", name, h.EnemyIndex)
+	}
 	if dmg > 0 {
-		w.combatEvent(p, CombatEvent{Kind: "damage", Player: p.Name(), Room: room, Amount: dmg, Enemy: int(h.EnemyIndex), Floor: floor,
-			Details: fmt.Sprintf("enemy #%d total %d", h.EnemyIndex, h.TotalDamage)})
+		w.combatEvent(p, CombatEvent{Kind: "damage", Player: p.Name(), Room: room, Amount: dmg, Enemy: int(h.EnemyIndex), EnemyName: name, Floor: floor,
+			Details: fmt.Sprintf("%s total %d", label, h.TotalDamage)})
 	}
 	if killed {
-		w.combatEvent(p, CombatEvent{Kind: "kill", Player: p.Name(), Room: room, Enemy: int(h.EnemyIndex), Floor: floor,
-			Details: fmt.Sprintf("enemy #%d defeated", h.EnemyIndex)})
+		w.combatEvent(p, CombatEvent{Kind: "kill", Player: p.Name(), Room: room, Enemy: int(h.EnemyIndex), EnemyName: name, Floor: floor,
+			Details: label + " defeated"})
 	}
 }
 
@@ -109,6 +118,9 @@ func (w *World) playerHit(p *Player, h protocol.PlayerHit) {
 	victim.CurrentHP, victim.HPKnown = int(h.CurrentHP), true
 	victim.Combat.TimesHit++
 	victim.Combat.DamageTaken += dmg
+	if w.Stats != nil && !victim.Bot {
+		w.Stats.Hurt(victim.GuildCard, dmg)
+	}
 	room, floor := victim.room.Label(), protocol.FloorName(victim.Floor)
 	w.mu.Unlock()
 	w.combatEvent(victim, CombatEvent{Kind: "hit", Player: victim.Name(), Room: room, Amount: dmg, Floor: floor,
@@ -123,6 +135,9 @@ func (w *World) playerDied(p *Player, cid int) {
 	}
 	victim.Combat.Deaths++
 	victim.CurrentHP, victim.HPKnown = 0, true
+	if w.Stats != nil && !victim.Bot {
+		w.Stats.Died(victim.GuildCard, protocol.FloorName(victim.Floor))
+	}
 	room, floor := victim.room.Label(), protocol.FloorName(victim.Floor)
 	w.mu.Unlock()
 	w.combatEvent(victim, CombatEvent{Kind: "death", Player: victim.Name(), Room: room, Floor: floor})
@@ -137,6 +152,12 @@ func (w *World) setFloor(p *Player, cid, floor int) {
 	changed := target.Floor != floor
 	if target.room != nil && target.room.Kind == KindGame {
 		target.Floor = floor
+		if changed {
+			target.posKnown = false
+			if w.Stats != nil && !target.Bot {
+				w.Stats.Floor(target.GuildCard, protocol.FloorName(floor))
+			}
+		}
 	}
 	w.mu.Unlock()
 	if changed {
@@ -147,16 +168,51 @@ func (w *World) setFloor(p *Player, cid, floor int) {
 func (w *World) setPosition(p *Player, pos protocol.Position) {
 	w.mu.Lock()
 	if pos.ClientID == p.ClientID {
-		p.X, p.Z = pos.X, pos.Z
+		inGame := p.room != nil && p.room.Kind == KindGame
+		if pos.Floor >= 0 && inGame && pos.Floor != p.Floor {
+			p.Floor, p.posKnown = pos.Floor, false
+			if w.Stats != nil && !p.Bot {
+				w.Stats.Floor(p.GuildCard, protocol.FloorName(p.Floor))
+			}
+		}
+		// Distance moved: steps between position reports on one floor.
+		// Bigger jumps are warps and floor changes, not movement.
+		if inGame && p.posKnown && w.Stats != nil && !p.Bot {
+			dx, dz := float64(pos.X-p.X), float64(pos.Z-p.Z)
+			if d := math.Hypot(dx, dz); d > 0 && d < maxStep {
+				w.Stats.Moved(p.GuildCard, protocol.FloorName(p.Floor), d)
+			}
+		}
+		p.X, p.Z, p.posKnown = pos.X, pos.Z, true
 		if !math.IsNaN(float64(pos.Y)) {
 			p.Y = pos.Y
-		}
-		if pos.Floor >= 0 && p.room != nil && p.room.Kind == KindGame {
-			p.Floor = pos.Floor
 		}
 		w.recordTrackLocked(p)
 	}
 	w.mu.Unlock()
+}
+
+// maxStep is the largest move between two position reports counted as
+// walking or running (a run report comes every few frames; telepipes and
+// warps jump much further).
+const maxStep = 150
+
+// enemyNameLocked names enemy index in game r from the disc's enemy lists,
+// or "" when unknown (no disc data, or a quest's own enemies).
+func (w *World) enemyNameLocked(r *Room, index int) string {
+	b := w.enemies.Load()
+	if b == nil || r.QuestID != "" {
+		return ""
+	}
+	var sets []gamedata.FloorSet
+	for _, fl := range r.floorLayouts() {
+		sets = append(sets, gamedata.FloorSet{Floor: fl.Floor, Area: fl.Area, Layout: fl.Layout, Entities: fl.Entities})
+	}
+	_, kind, ok := b.Locate(sets, index)
+	if !ok {
+		return ""
+	}
+	return b.Name(kind, r.Difficulty == 3)
 }
 
 func (w *World) combatEvent(p *Player, e CombatEvent) {
@@ -322,6 +378,16 @@ func (l *PacketLog) RecordContext(session int, dir protocol.Direction, p protoco
 // RecordPacket logs a packet that crossed p's connection. relayedFrom is the
 // session ID of the client whose data the server forwarded, or 0.
 func (w *World) RecordPacket(p *Player, dir protocol.Direction, pkt protocol.Packet, relayedFrom int) {
+	if w.Recorder != nil && relayedFrom == 0 {
+		// Forwarded packets are on disk already, as their sender's.
+		w.mu.RLock()
+		var room uint32
+		if p.room != nil && p.room.Kind == KindGame {
+			room = p.room.ID
+		}
+		w.mu.RUnlock()
+		w.Recorder.Packet(room, p.SessionID, dir, pkt)
+	}
 	if !w.Packets.Enabled() {
 		w.Packets.RecordContext(p.SessionID, dir, pkt, PacketContext{})
 		return

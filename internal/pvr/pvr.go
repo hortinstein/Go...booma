@@ -267,3 +267,81 @@ func AFS(d []byte) ([][]byte, error) {
 	}
 	return out, nil
 }
+
+// Named is one texture of a PVM set.
+type Named struct {
+	Name string
+	*Texture
+}
+
+// PVM reads a texture set: a "PVMH" header listing the entries (with names
+// when flag 0x8 is set) followed by each texture as GBIX/PVRT chunks. An
+// entry that fails to decode is returned with a nil Texture.
+func PVM(d []byte) ([]Named, error) {
+	if len(d) < 12 || !bytes.HasPrefix(d, []byte("PVMH")) {
+		return nil, errors.New("not a PVM texture set")
+	}
+	hsize := int(binary.LittleEndian.Uint32(d[4:]))
+	flags := binary.LittleEndian.Uint16(d[8:])
+	n := int(binary.LittleEndian.Uint16(d[10:]))
+	if 8+hsize > len(d) {
+		return nil, errors.New("bad PVMH size")
+	}
+	esize := 2
+	if flags&0x8 != 0 {
+		esize += 28
+	}
+	if flags&0x4 != 0 {
+		esize += 2
+	}
+	if flags&0x2 != 0 {
+		esize += 2
+	}
+	if flags&0x1 != 0 {
+		esize += 4
+	}
+	if 12+n*esize > 8+hsize {
+		return nil, fmt.Errorf("PVMH lists %d entries in %d bytes", n, hsize)
+	}
+	out := make([]Named, n)
+	for i := range out {
+		if flags&0x8 != 0 {
+			e := d[12+i*esize+2 : 12+i*esize+30]
+			if z := bytes.IndexByte(e, 0); z >= 0 {
+				e = e[:z]
+			}
+			out[i].Name = string(e)
+		}
+	}
+	o, i := 8+hsize, 0
+	for i < n && o+8 <= len(d) {
+		tag := string(d[o : o+4])
+		size := int(binary.LittleEndian.Uint32(d[o+4:]))
+		if size < 0 || o+8+size > len(d) {
+			break
+		}
+		switch tag {
+		case "GBIX":
+			// belongs to the PVRT that follows
+			next := o + 8 + size
+			if next+8 <= len(d) && string(d[next:next+4]) == "PVRT" {
+				psize := int(binary.LittleEndian.Uint32(d[next+4:]))
+				end := min(next+8+psize, len(d))
+				out[i].Texture, _ = Decode(d[o:end])
+				o, i = end, i+1
+				continue
+			}
+			o = next
+		case "PVRT":
+			out[i].Texture, _ = Decode(d[o : o+8+size])
+			o, i = o+8+size, i+1
+		default:
+			o += 8 + size
+		}
+		// chunks are padded to 4 bytes in some sets
+		for o < len(d) && o%4 != 0 {
+			o++
+		}
+	}
+	return out, nil
+}

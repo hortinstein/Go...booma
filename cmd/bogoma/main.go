@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -26,7 +27,9 @@ import (
 	"bogoma/internal/dashboard"
 	"bogoma/internal/dns"
 	"bogoma/internal/quest"
+	"bogoma/internal/recording"
 	"bogoma/internal/server"
+	"bogoma/internal/stats"
 	"bogoma/internal/world"
 )
 
@@ -35,6 +38,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "log every decoded packet (command, flag, size, hex)")
 	dnsAddr := flag.String("dns", "", "override DNS listen address (e.g. :53); empty uses config")
 	noDNS := flag.Bool("no-dns", false, "disable the built-in DNS server")
+	record := flag.Bool("record", true, "save every packet to <data>/sessions, one file per game (the Session history tab replays them)")
 	dashAddr := flag.String("dashboard", "", "override dashboard listen address (e.g. :8080)")
 	advertise := flag.String("ip", "", "override the IP address sent to clients and returned by DNS")
 	discPath := flag.String("disc", "", "your PSO disc image (.cdi/.gdi/.iso): builds floor plans and character portraits into -data (default: the only image in roms/, when -data has none yet)")
@@ -79,6 +83,15 @@ func main() {
 	w := world.New(cfg.PacketLogSize)
 	if w.GuildCards, err = world.LoadGuildCards(filepath.Join(*dataDir, "guild_cards.json")); err != nil {
 		log.Fatalf("guild cards: %v", err)
+	}
+	var items atomic.Pointer[gamedata.Catalog]
+	if w.Stats, err = stats.Open(filepath.Join(*dataDir, "players"), items.Load, 30*time.Second); err != nil {
+		log.Fatalf("player stats: %v", err)
+	}
+	if *record {
+		if w.Recorder, err = recording.Open(filepath.Join(*dataDir, "sessions"), 2*time.Second); err != nil {
+			log.Fatalf("recordings: %v", err)
+		}
 	}
 	srv := server.New(store, w, catalog)
 	srv.Verbose = *verbose
@@ -126,6 +139,7 @@ func main() {
 	// Dashboard
 	dash := dashboard.New(store, w, catalog)
 	dash.SetMapsDir(filepath.Join(*dataDir, "maps"))
+	dash.SetStats(w.Stats, *dataDir)
 	// A first extraction reads the whole disc image (seconds, or a minute on
 	// a slow disk), so it runs alongside the servers starting up.
 	go func() {
@@ -133,6 +147,15 @@ func main() {
 		if set, err := avatar.Open(os.DirFS(filepath.Join(*dataDir, "models"))); err == nil {
 			dash.SetAvatars(set)
 			log.Printf("character models loaded from %s", filepath.Join(*dataDir, "models"))
+		}
+		if c, err := gamedata.LoadCatalog(*dataDir); err == nil {
+			items.Store(c)
+			dash.SetCatalog(c)
+		}
+		if b, err := gamedata.LoadBestiary(*dataDir); err == nil {
+			w.SetBestiary(b)
+			dash.SetBestiary(b)
+			log.Printf("item and enemy names loaded (%d enemy layouts)", len(b.Sets))
 		}
 	}()
 	httpSrv := &http.Server{Addr: cfg.Network.DashboardAddr, Handler: dash, ReadHeaderTimeout: 10 * time.Second}
@@ -164,6 +187,10 @@ func main() {
 	case <-time.After(5 * time.Second):
 		log.Print("shutdown timed out")
 	}
+	w.Recorder.Close()
+	if err := w.Stats.Close(); err != nil {
+		log.Printf("player stats: %v", err)
+	}
 	log.Print("bye")
 }
 
@@ -186,9 +213,21 @@ func printBanner(srv *server.Server, cfg config.Config, ip net.IP) {
 func loadGameData(discPath, dataDir string) {
 	if discPath == "" {
 		if st, ok := gamedata.ReadStamp(dataDir); ok {
-			log.Printf("game data from %s (volume %q)", st.Disc, st.Volume)
-			return
+			// An older extractor's data: redo it if the same image is
+			// still in roms/.
+			again := filepath.Join("roms", st.Disc)
+			if _, err := os.Stat(again); st.Version >= gamedata.Version || err != nil {
+				log.Printf("game data from %s (volume %q)", st.Disc, st.Volume)
+				if st.Version < gamedata.Version {
+					log.Printf("game data is from an older BoGoma: start with -disc path/to/%s to add item and enemy data", st.Disc)
+				}
+				return
+			}
+			log.Printf("updating game data from %s", again)
+			discPath = again
 		}
+	}
+	if discPath == "" {
 		if discPath = gamedata.FindDisc("roms"); discPath == "" {
 			log.Printf("no game data: start with -disc path/to/your/pso.cdi for floor plans and character portraits")
 			return

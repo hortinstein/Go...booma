@@ -260,7 +260,7 @@ func TestPacketStream(t *testing.T) {
 
 func TestStaticScripts(t *testing.T) {
 	srv, _, _ := setup(t)
-	for _, f := range []string{"packets.js", "network.js", "match.js", "avatar.js", "player.js"} {
+	for _, f := range []string{"packets.js", "network.js", "match.js", "avatar.js", "player.js", "gamedata.js", "history.js"} {
 		r, err := http.Get(srv.URL + "/static/" + f)
 		if err != nil {
 			t.Fatal(err)

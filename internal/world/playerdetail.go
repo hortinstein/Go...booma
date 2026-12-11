@@ -17,14 +17,17 @@ type PlayerDetail struct {
 	RoomMembers []string      `json:"room_members,omitempty"`
 }
 
-// InvItem is one inventory slot. Names need the game's item tables, which
-// BoGoma doesn't ship; Data is the raw 12-byte item code.
+// InvItem is one inventory slot. Data is the raw 12-byte item code; the
+// dashboard fills in Name, Detail and Image from the disc's item tables.
 type InvItem struct {
 	Slot     int    `json:"slot"`
 	Category string `json:"category"`
 	Data     string `json:"data"`
 	ID       string `json:"id"`
 	Equipped bool   `json:"equipped"`
+	Name     string `json:"name,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+	Image    string `json:"image,omitempty"`
 }
 
 // PlayerDetail returns the detail for a connected session.

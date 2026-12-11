@@ -18,6 +18,7 @@ package dashboard
 import (
 	"bogoma/internal/avatar"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -32,8 +33,10 @@ import (
 	"time"
 
 	"bogoma/internal/config"
+	"bogoma/internal/gamedata"
 	"bogoma/internal/protocol"
 	"bogoma/internal/quest"
+	"bogoma/internal/stats"
 	"bogoma/internal/world"
 )
 
@@ -42,17 +45,23 @@ var static embed.FS
 
 // Dashboard is the HTTP handler.
 type Dashboard struct {
-	Config *config.Store
-	World  *world.World
-	Quests *quest.Catalog
-	mux    *http.ServeMux
-	page   *template.Template
+	Config   *config.Store
+	World    *world.World
+	Quests   *quest.Catalog
+	sessions sessionCache // summaries of recordings, see sessions.go
+	mux      *http.ServeMux
+	page     *template.Template
 
 	logMu   sync.Mutex
 	logTail []world.Event // recent log lines, replayed to new SSE clients
 
 	maps    mapStore                   // match view backgrounds (maps.go)
 	avatars atomic.Pointer[avatar.Set] // character renders (avatars.go); nil without disc models
+
+	stats    *stats.Store                      // persistent player statistics (gamedata.go)
+	dataDir  string                            // extracted pictures live in dataDir/items, dataDir/enemies
+	catalog  atomic.Pointer[gamedata.Catalog]  // item names and pictures; nil without disc data
+	bestiary atomic.Pointer[gamedata.Bestiary] // enemy names and pictures; nil without disc data
 }
 
 // SetMapsDir sets the directory holding map images and maps.json.
@@ -102,6 +111,14 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /maps/{file}", d.mapImage)
 	d.mux.HandleFunc("POST /api/packets", d.setPackets)
 	d.mux.HandleFunc("GET /api/meta", d.meta)
+	d.mux.HandleFunc("GET /api/items", d.itemCatalog)
+	d.mux.HandleFunc("GET /api/enemies", d.enemyList)
+	d.mux.HandleFunc("GET /api/stats", d.statsList)
+	d.mux.HandleFunc("GET /api/stats/{gc}", d.statsDetail)
+	d.mux.HandleFunc("GET /gamedata/{dir}/{file}", d.gameImage)
+	d.mux.HandleFunc("GET /api/sessions", d.sessionList)
+	d.mux.HandleFunc("GET /api/sessions/view", d.sessionView)
+	d.mux.HandleFunc("GET /api/sessions/raw", d.sessionRaw)
 	d.mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {
 		d.logMu.Lock()
 		defer d.logMu.Unlock()
@@ -506,7 +523,7 @@ func (d *Dashboard) roomDetail(w http.ResponseWriter, r *http.Request) {
 		Name   string       `json:"name"`
 		Floors []questFloor `json:"floors"`
 	}
-	out := map[string]any{"room": room}
+	out := map[string]any{"room": room, "recording": d.World.Recorder.RoomFile(uint32(id))}
 	if room.Quest != "" {
 		if q, ok := d.Quests.Get(room.Quest); ok {
 			qi := questInfo{ID: q.ID, Name: q.Name}
@@ -541,6 +558,16 @@ func (d *Dashboard) playerDetail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeErr(w, http.StatusNotFound, fmt.Errorf("session %d is not connected", id))
 		return
+	}
+	if c := d.catalog.Load(); c != nil {
+		for i := range p.Inventory {
+			var raw [12]byte
+			if b, err := hex.DecodeString(p.Inventory[i].Data); err == nil && len(b) == 12 {
+				copy(raw[:], b)
+				it := c.Describe(raw)
+				p.Inventory[i].Name, p.Inventory[i].Detail, p.Inventory[i].Image = it.Name, it.Detail, it.Image
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, p)
 }

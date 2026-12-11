@@ -128,6 +128,24 @@ input[type=checkbox]{width:auto}
 #pv-body td.mono{white-space:nowrap}.pv-row .who{color:var(--dim);font-size:11px}
 #player{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:21;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
 #player[hidden]{display:none}
+#stats{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:22;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#stats[hidden]{display:none}
+.gd-tools{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.gd-tools input[type=text],.gd-tools #it-q{width:260px}.gd-tools select{width:auto}
+.gd-tools label{display:flex;gap:5px;align-items:center;margin:0}.gd-tools label input{width:auto}
+.gd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.gd-grid.big{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.gd-cell{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px;text-align:center;font-size:12px}
+.gd-cell img,.gd-cell .noimg{width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 4px}
+.gd-grid.big .gd-cell img{width:170px;height:170px}
+.gd-cell .noimg{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:28px}
+.gd-cell.held{border-color:var(--acc)}
+tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--panel2)}
+.gd-cell b{display:block}.gd-cell .sub{font-size:11px}
+img.ico{width:36px;height:36px;object-fit:contain;vertical-align:middle;background:var(--panel2);border-radius:4px}
+.bar{height:8px;background:var(--acc);border-radius:4px;min-width:2px}
+.sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.log-k{display:inline-block;min-width:58px}
 .pv-grid{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}
 @media (max-width:1250px){.pv-grid{grid-template-columns:200px 1fr}.pv-traffic{grid-column:1/-1}}
 .pv-figure{display:flex;flex-direction:column;align-items:center;gap:6px;position:sticky;top:0}
@@ -160,6 +178,23 @@ svg.av{display:block;flex:none}
 .mv-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--dim);margin-top:6px}
 .mv-enemies .pill{margin:2px 0}.mv-enemies .pill.dead{text-decoration:line-through;color:var(--dim)}
 a.roomlink{color:var(--blue);cursor:pointer;text-decoration:none}a.roomlink:hover{text-decoration:underline}
+/* ---- session history ---- */
+#hist{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:21;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#hist[hidden]{display:none}
+#hist .mv-svg{height:min(calc(100vh - 300px),820px)}
+.hv-play{display:flex;gap:8px;align-items:center;margin-top:8px}.hv-play input[type=range]{flex:1;margin:0}.hv-play select{width:auto}
+.hv-lower{display:grid;grid-template-columns:minmax(0,3fr) minmax(360px,2fr);gap:14px;margin-top:14px;align-items:start}
+@media (max-width:1100px){.hv-lower{grid-template-columns:1fr}}
+.hv-chips{display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px}.hv-chips label{display:inline-flex;gap:4px;align-items:center;margin:0;color:var(--fg)}
+.hv-events{max-height:460px;overflow:auto}
+.hv-ev{display:flex;gap:8px;align-items:center;padding:3px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
+.hv-ev:hover{background:var(--panel2)}.hv-ev.future{opacity:.38}
+.hv-traffic{max-height:460px;overflow:auto}.hv-traffic td:first-child{white-space:nowrap}.hv-hex{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hv-drops td{vertical-align:middle}
+img.ico.sm{width:22px;height:22px}
+.m-drop path{fill:#e3b341;stroke:#0d1117;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.m-drop.taken path{fill:none;stroke:#e3b341;stroke-opacity:.6}
+.m-drop text{fill:#e3b341;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
 .plabel.recv{fill:#56d364}.plabel.send{fill:#79c0ff}.plabel.relay{fill:#ffa657}
 </style>
 </head>
@@ -182,6 +217,10 @@ a.roomlink{color:var(--blue);cursor:pointer;text-decoration:none}a.roomlink:hove
   <button data-tab="quests">Quest Editor &amp; Runtime</button>
   <button data-tab="packets">Packets (live)</button>
   <button data-tab="network">Network map</button>
+  <button data-tab="players">Player stats</button>
+  <button data-tab="items">Items</button>
+  <button data-tab="enemies">Enemies</button>
+  <button data-tab="history">Session history</button>
 </nav>
 <main>
 
@@ -322,11 +361,41 @@ a.roomlink{color:var(--blue);cursor:pointer;text-decoration:none}a.roomlink:hove
     <div class="card" id="net-side"><div id="net-info"></div><h2 style="margin-top:14px">Traffic</h2><div class="sub">Click a packet for its annotated hex.</div><div id="net-traffic"></div></div>
   </div>
 </section>
+<!-- ============ player stats, items, enemies (gamedata.js) ============ -->
+<section class="tab" id="tab-players">
+  <div class="card"><h2>Every character seen <span class="sub">lifetime, saved in data/players · click one for its profile and log</span></h2><div id="st-list"></div></div>
+</section>
+<section class="tab" id="tab-items">
+  <div class="card">
+    <div class="gd-tools"><input id="it-q" placeholder="filter items…"><select id="it-kind"><option value="">all kinds</option></select>
+      <label><input type="checkbox" id="it-held"> only items players have had</label><span class="sub" id="it-count"></span></div>
+    <div id="it-boxes"></div>
+    <div id="it-grid" class="gd-grid"></div>
+  </div>
+</section>
+<section class="tab" id="tab-history">
+  <div class="card"><h2>Recorded games <span class="sub">every packet of every game, saved in data/sessions · click one to replay it</span></h2><div id="hs-list"></div></div>
+</section>
+<section class="tab" id="tab-enemies">
+  <div class="card"><div class="gd-tools"><span class="sub" id="en-note"></span></div><div id="en-grid" class="gd-grid big"></div></div>
+</section>
 </main>
+<div id="stats" hidden onclick="if (event.target === this) closeStats()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="sv-title">Player</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeStats()">✕ Close</button></div>
+    <div id="sv-body"></div>
+  </div>
+</div>
 <div id="player" hidden onclick="if (event.target === this) closePlayer()">
   <div class="mv-box">
     <div class="mv-head"><h1 id="pv-title">Player</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closePlayer()">✕ Close</button></div>
     <div id="pv-body"></div>
+  </div>
+</div>
+<div id="hist" hidden onclick="if (event.target === this) closeHistory()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="hv-title">Session</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeHistory()">✕ Close</button></div>
+    <div id="hv-body"></div>
   </div>
 </div>
 <div id="match" hidden onclick="if (event.target === this) closeMatch()">
@@ -582,5 +651,7 @@ async function importQuest() {
 <script src="/static/match.js"></script>
 <script src="/static/avatar.js"></script>
 <script src="/static/player.js"></script>
+<script src="/static/gamedata.js"></script>
+<script src="/static/history.js"></script>
 </body>
 </html>

@@ -40,7 +40,11 @@ function mvSize(name) {
   if (!name || MV.sizes[name]) return MV.sizes[name];
   MV.sizes[name] = null;
   const img = new Image();
-  img.onload = () => { MV.sizes[name] = {w: img.naturalWidth, h: img.naturalHeight}; if (MV.room) mvRender(true); };
+  img.onload = () => {
+    MV.sizes[name] = {w: img.naturalWidth, h: img.naturalHeight};
+    if (MV.room && !$("match").hidden) mvRender(true);
+    if (typeof HV !== "undefined" && HV.h && !$("hist").hidden) hvDraw();
+  };
   img.src = "/maps/" + encodeURIComponent(name);
   return null;
 }
@@ -188,7 +192,7 @@ async function mvPoll() {
     return;
   }
   const j = await r.json();
-  MV.room = j.room; MV.quest = j.quest || null; MV.since = j.room.clock;
+  MV.room = j.room; MV.quest = j.quest || null; MV.since = j.room.clock; MV.recording = j.recording || "";
   for (const f of j.room.floors || []) {
     const cur = MV.floors.get(f.floor) || {floor: f.floor, name: f.name, points: [], events: []};
     cur.points.push(...f.points); cur.events.push(...f.events);
@@ -223,6 +227,7 @@ function mvRender(force) {
     ["Section ID", r.section_id ? sec(r.section_id) : ""], ["Random seed", r.seed ? `<span class="mono">${r.seed}</span>` : ""],
     ["Password", r.kind === "game" ? (r.locked ? "yes" : "no") : ""],
     ["Quest", MV.quest ? esc(MV.quest.name) : esc(r.quest)], ["Running for", esc(r.age)],
+    ["Recording", MV.recording ? `<a class="roomlink" onclick="closeMatch();openHistory('${esc(MV.recording)}')">history and replay</a>` : ""],
     ["Damage dealt", r.totals.damage_dealt], ["Kills", r.totals.kills], ["Deaths", r.totals.deaths],
   ]);
   const members = (r.members || []).map(m => `<tr>
@@ -249,9 +254,9 @@ function mvRender(force) {
         <div class="card"><h2>Match</h2>${meta}</div>
         <div class="card"><h2>Players</h2>${members ? `<table><tr><th>Slot</th><th>Player</th><th>Floor / x, z</th><th class="num">HP</th><th class="num">Dmg</th><th class="num">Kills</th><th class="num">Deaths</th></tr>${members}</table>` : `<div class="empty">nobody left</div>`}</div>
         ${r.kind === "game" ? `<div class="card"><h2>Enemies</h2>
-          <div class="sub">${enemies.length} hit, ${killed} killed (reported by 6x0A; ${MV.quest ? "the quest's spawn points are relative to map sections, so they are listed, not drawn" : "free play: the map's own enemy list isn't known to the server"})</div>
+          <div class="sub">${enemies.length} hit, ${killed} killed (reported by 6x0A; ${MV.quest ? "the quest's spawn points are relative to map sections, so they are listed, not drawn" : (enemies.some(e => e.name) ? "free play: named from your disc's enemy lists" : "free play: start the server with -disc to name them")})</div>
           ${qfloors ? `<div style="margin:6px 0">${qfloors}</div>` : ""}
-          <div class="mv-enemies">${enemies.map(e => `<span class="pill${e.dead ? " dead" : ""}" title="total damage ${e.damage}">#${e.index} · ${e.damage}${e.dead ? " ✝" : ""}</span>`).join(" ") || `<span class="sub">none hit yet</span>`}</div></div>` : ""}
+          <div class="mv-enemies">${enemies.map(e => `<span class="pill${e.dead ? " dead" : ""}" title="enemy #${e.index}, total damage ${e.damage}">${e.name ? esc(e.name) : "#" + e.index} · ${e.damage}${e.dead ? " ✝" : ""}</span>`).join(" ") || `<span class="sub">none hit yet</span>`}</div></div>` : ""}
       </div>
     </div>`;
   mvBindCal();

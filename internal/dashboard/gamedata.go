@@ -1,0 +1,162 @@
+package dashboard
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+
+	"bogoma/internal/gamedata"
+	"bogoma/internal/stats"
+)
+
+// SetStats gives the dashboard the persistent player statistics and the
+// data directory holding extracted pictures (items/, enemies/).
+func (d *Dashboard) SetStats(s *stats.Store, dataDir string) { d.stats, d.dataDir = s, dataDir }
+
+// SetCatalog and SetBestiary supply the disc's item and enemy data; safe to
+// call while serving.
+func (d *Dashboard) SetCatalog(c *gamedata.Catalog)   { d.catalog.Store(c) }
+func (d *Dashboard) SetBestiary(b *gamedata.Bestiary) { d.bestiary.Store(b) }
+
+// GET /api/items: the item catalog, with how many characters have held each.
+func (d *Dashboard) itemCatalog(w http.ResponseWriter, r *http.Request) {
+	c := d.catalog.Load()
+	out := map[string]any{"available": c != nil, "items": []gamedata.Item{}, "holders": map[string]int{}}
+	if c != nil {
+		out["items"], out["boxes"] = c.Items, c.Boxes
+	}
+	if d.stats != nil {
+		out["holders"] = d.stats.Totals().ItemHolders
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// EnemyEntry is one bestiary row.
+type EnemyEntry struct {
+	Kind        int      `json:"kind"`
+	Name        string   `json:"name"`
+	Ultimate    string   `json:"ultimate_name"`
+	Image       string   `json:"image,omitempty"`
+	Areas       []string `json:"areas"`
+	Kills       int      `json:"kills"`
+	Encountered int      `json:"encountered"`
+}
+
+// GET /api/enemies: every enemy kind on the disc's maps, with kill counts
+// across all characters.
+func (d *Dashboard) enemyList(w http.ResponseWriter, r *http.Request) {
+	b := d.bestiary.Load()
+	out := map[string]any{"available": b != nil, "enemies": []EnemyEntry{}}
+	if b == nil {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	var t stats.Totals
+	if d.stats != nil {
+		t = d.stats.Totals()
+	}
+	var list []EnemyEntry
+	for k := 1; k < len(b.Names); k++ {
+		if len(b.Areas[k]) == 0 && b.Images[k] == "" {
+			continue // not placed on any map and nothing to show
+		}
+		e := EnemyEntry{Kind: k, Name: b.Names[k], Ultimate: b.Name(k, true), Image: b.Images[k], Areas: b.Areas[k]}
+		if e.Areas == nil {
+			e.Areas = []string{}
+		}
+		e.Kills = t.Kills[e.Name] + t.Kills[e.Ultimate]
+		e.Encountered = t.Encountered[e.Name] + t.Encountered[e.Ultimate]
+		if e.Ultimate == e.Name {
+			e.Kills, e.Encountered = t.Kills[e.Name], t.Encountered[e.Name]
+		}
+		list = append(list, e)
+	}
+	out["enemies"] = list
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GET /api/stats: every character's profile (without inventories).
+func (d *Dashboard) statsList(w http.ResponseWriter, r *http.Request) {
+	if d.stats == nil {
+		writeJSON(w, http.StatusOK, []stats.Profile{})
+		return
+	}
+	ps := d.stats.Profiles()
+	for i := range ps {
+		ps[i].Inventory = nil
+	}
+	writeJSON(w, http.StatusOK, ps)
+}
+
+// GET /api/stats/{gc}?log=N: one profile with its last N log events.
+func (d *Dashboard) statsDetail(w http.ResponseWriter, r *http.Request) {
+	gc, err := strconv.ParseUint(r.PathValue("gc"), 10, 32)
+	if err != nil || d.stats == nil {
+		writeErr(w, http.StatusNotFound, fmt.Errorf("no such character"))
+		return
+	}
+	p, ok := d.stats.Profile(uint32(gc))
+	if !ok {
+		writeErr(w, http.StatusNotFound, fmt.Errorf("no stats for guild card %d", gc))
+		return
+	}
+	n, _ := strconv.Atoi(r.URL.Query().Get("log"))
+	if n <= 0 || n > 5000 {
+		n = 200
+	}
+	log, err := d.stats.Log(uint32(gc), n)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	type kv struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+	}
+	kills := []kv{}
+	for k, v := range p.Kills {
+		kills = append(kills, kv{k, v})
+	}
+	sort.Slice(kills, func(i, j int) bool {
+		return kills[i].Count > kills[j].Count || kills[i].Count == kills[j].Count && kills[i].Name < kills[j].Name
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"profile": p, "log": log, "kills": kills})
+}
+
+// GET /gamedata/{dir}/{file}: an extracted picture (items/ or enemies/).
+func (d *Dashboard) gameImage(w http.ResponseWriter, r *http.Request) {
+	dir, name := r.PathValue("dir"), r.PathValue("file")
+	if (dir != "items" && dir != "enemies") || d.dataDir == "" || filepath.Ext(name) != ".png" {
+		http.NotFound(w, r)
+		return
+	}
+	if _, ok := imageName(name); !ok {
+		http.NotFound(w, r)
+		return
+	}
+	root, err := os.OpenRoot(filepath.Join(d.dataDir, dir))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer root.Close()
+	f, err := root.Open(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 4<<20))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "max-age=3600")
+	w.Write(b)
+}

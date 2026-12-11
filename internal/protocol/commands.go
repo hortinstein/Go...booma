@@ -151,8 +151,31 @@ func SubcommandName(sub byte) string {
 		return "LobbyAnimation"
 	case SubWordSelect:
 		return "WordSelect"
+	case SubPlayerRevivable:
+		return "PlayerRevivable"
+	case SubWriteSwitchFlag:
+		return "SwitchFlag"
+	case SubWarp:
+		return "Warp"
+	}
+	// Names from newserv's CommandFormats.hh, seen from a real PSO Ver.2
+	// client (internal/history decodes the item ones).
+	if n, ok := moreSubNames[sub]; ok {
+		return n
 	}
 	return ""
+}
+
+var moreSubNames = map[byte]string{
+	0x0B: "DestroyObject", // a box or other breakable: u16 entity (0x4000 + object), u32, u32 object
+	0x22: "SetInvisible", 0x23: "SetVisible",
+	0x25: "EquipItem", 0x26: "UnequipItem", 0x27: "UseItem", 0x28: "FeedMag", 0x29: "DeleteItem",
+	0x2A: "PlayerDropItem", 0x2C: "TalkToNPC", 0x31: "MedicalCenter",
+	0x46: "AttackTargets", // what an attack connected with: u32 count, then u16 entity + u16 per target
+	0x59: "PickUpItem", 0x5A: "PickUpRequest", 0x5D: "DropStackedItem", 0x5F: "DropItem", 0x60: "DropRequest",
+	0x67: "TriggerSetEvent", // an enemy wave starts
+	0x70: "SyncPlayer", 0x75: "SetQuestFlag",
+	0x89: "SetKiller", // u16 entity that killed the sender (0x1000 + enemy index), sent just before 6x4D
 }
 
 // CommandName returns a short human-readable name for the packet log.

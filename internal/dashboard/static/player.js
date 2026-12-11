@@ -116,7 +116,8 @@ function pvRender() {
   const pct = f => f == null ? "" : `${Math.round(f * 100)}%`;
   $("pv-title").innerHTML = `${esc(d.name || "Session " + s)} ${sec(d.section_id)}${PV.gone ? ` <span class="pill" style="color:var(--bad)">disconnected</span>` : ""}`;
   const stats = d.stats ? Object.entries(d.stats).map(([k, v]) => `<span class="pill">${esc(k)} ${v}</span>`).join(" ") : "";
-  const inv = (d.inventory || []).map(i => `<tr><td class="num">${i.slot}</td><td>${esc(i.category)}${i.equipped ? ' <span class="pill">equipped</span>' : ""}</td>
+  const inv = (d.inventory || []).map(i => `<tr><td class="num">${i.slot}</td><td>${itemIcon(i)}</td>
+      <td>${i.name ? `<b>${esc(i.name)}</b> ${esc(i.detail || "")}` : ""}${i.equipped ? ' <span class="pill">equipped</span>' : ""}<div class="sub">${esc(i.category)}</div></td>
       <td class="mono">${i.data.replace(/(..)/g, "$1 ")}</td><td class="mono">${i.id}</td></tr>`).join("");
   const ev = (d.events || []).slice(-30).reverse().map(e => `<tr><td>${tm(e.time)}</td><td>${esc(e.kind)}</td><td>${esc(e.floor)}</td><td class="num">${e.amount || ""}</td><td>${esc(e.details)}</td></tr>`).join("");
   // Keep an expanded packet expanded (and the list still) while it's open.
@@ -143,8 +144,9 @@ function pvRender() {
       <div class="card"><h2>Combat</h2>${kv([["Damage dealt", d.combat.damage_dealt], ["Hits", d.combat.hits], ["Kills", d.combat.kills],
         ["Damage taken", d.combat.damage_taken], ["Times hit", d.combat.times_hit], ["Deaths", d.combat.deaths]])}
         ${ev ? `<table><tr><th>Time</th><th>Event</th><th>Floor</th><th class="num">Amount</th><th>Details</th></tr>${ev}</table>` : ""}</div>
-      <div class="card"><h2>Inventory <span class="sub">(${(d.inventory || []).length} items; names need the game's item tables)</span></h2>
-        ${inv ? `<table><tr><th class="num">Slot</th><th>Kind</th><th>Item code</th><th>ID</th></tr>${inv}</table>` : `<div class="sub">empty</div>`}</div>
+      <div class="card"><h2>Inventory <span class="sub">(${(d.inventory || []).length} items${(d.inventory || []).some(i => i.name) ? "; names and pictures from your disc" : "; start the server with -disc for names"})</span></h2>
+        ${inv ? `<table><tr><th class="num">Slot</th><th></th><th>Item</th><th>Item code</th><th>ID</th></tr>${inv}</table>` : `<div class="sub">empty</div>`}
+        ${d.guild_card ? `<div class="sub"><a class="roomlink" onclick="closePlayer();openStats(${d.guild_card})">lifetime stats and log</a></div>` : ""}</div>
     </div>
     <div class="pv-traffic card"><h2>Live traffic <span class="sub">to, from and relayed for this player · click a packet for its hex</span></h2>
       <div id="pv-traffic"></div></div>

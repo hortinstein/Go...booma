@@ -3,6 +3,7 @@ package gamedata
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -87,6 +88,39 @@ func TestRealDisc(t *testing.T) {
 	}
 	if ran, err := Ensure(path, data, nil); ran || err != nil {
 		t.Errorf("second Ensure: ran %v err %v, want a no-op", ran, err)
+	}
+	cat, err := LoadCatalog(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cat.Items) < 500 || cat.byCode["000100"].Name != "Saber" || cat.byCode["000100"].Image == "" || len(cat.Boxes) != 4 {
+		t.Errorf("catalog: %d items, saber %+v, boxes %v", len(cat.Items), cat.byCode["000100"], cat.Boxes)
+	}
+	if d := cat.Describe([12]byte{3, 2, 0, 0, 0}); d.Name != "Disk:Foie" {
+		t.Errorf("disk: %+v", d)
+	}
+	b, err := LoadBestiary(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Names[9] != "Booma" || b.UltimateNames[9] != "Bartle" || len(b.Images) < 40 {
+		t.Errorf("bestiary: %q %q, %d images", b.Names[9], b.UltimateNames[9], len(b.Images))
+	}
+	// Forest 1's first entity set opens with a wolf pack; every enemy on
+	// every free-play layout has a known kind.
+	if f1 := b.Sets[SetKey(1, 0, 0)]; len(f1) < 50 || f1[1] != 7 {
+		t.Errorf("Forest 1 set 0: %v", f1)
+	}
+	// The real client's first Forest 1 hit (entity set 4) was index 34: a
+	// Booma, after Pioneer 2's 20 NPCs.
+	sets := []FloorSet{{0, 0, 0, 0}, {1, 1, 0, 4}}
+	if f, k, ok := b.Locate(sets, 34); !ok || f != 1 || b.Name(k, false) != "Booma" {
+		t.Errorf("index 34 = floor %d %q", f, b.Name(k, false))
+	}
+	for k, kinds := range b.Sets {
+		if slices.Contains(kinds, kindUnknown) {
+			t.Errorf("set %s has unknown enemies", k)
+		}
 	}
 	if lines == 0 {
 		t.Error("no progress logged")

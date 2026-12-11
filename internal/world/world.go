@@ -15,9 +15,13 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"bogoma/internal/gamedata"
 	"bogoma/internal/protocol"
+	"bogoma/internal/recording"
+	"bogoma/internal/stats"
 )
 
 // Sender is implemented by a client session; the world uses it only to hand
@@ -59,6 +63,8 @@ type Player struct {
 	Char      protocol.Character `json:"-"`
 	Combat    Combat             `json:"combat"`
 	Bot       bool               `json:"bot"` // set for the mock client (by character name prefix)
+
+	posKnown bool // X/Z hold a position on Floor (for distance moved)
 
 	room   *Room
 	sender Sender
@@ -195,14 +201,16 @@ type GuildCardExchange struct {
 
 // CombatEvent is one telemetry item.
 type CombatEvent struct {
-	Time    time.Time `json:"time"`
-	Kind    string    `json:"kind"` // damage, kill, hit, death, revive
-	Player  string    `json:"player"`
-	Room    string    `json:"room"`
-	Amount  int       `json:"amount"`
-	Enemy   int       `json:"enemy"`
-	Floor   string    `json:"floor"`
-	Details string    `json:"details"`
+	Time   time.Time `json:"time"`
+	Kind   string    `json:"kind"` // damage, kill, hit, death, revive
+	Player string    `json:"player"`
+	Room   string    `json:"room"`
+	Amount int       `json:"amount"`
+	Enemy  int       `json:"enemy"`
+	// EnemyName is the enemy's kind from the disc's enemy lists ("" unknown).
+	EnemyName string `json:"enemy_name,omitempty"`
+	Floor     string `json:"floor"`
+	Details   string `json:"details"`
 }
 
 // World is the shared state.
@@ -222,7 +230,18 @@ type World struct {
 	cards       map[uint32]*GuildCardRecord
 	retired     map[string]Combat // combat totals of disconnected characters, by name
 	started     time.Time
+
+	// Stats keeps persistent per-character statistics; nil keeps none.
+	// It is called with w.mu held (it never calls back into the world).
+	Stats *stats.Store
+	// Recorder saves every packet to data/sessions; nil saves nothing.
+	Recorder *recording.Recorder
+	enemies  atomic.Pointer[gamedata.Bestiary] // enemy names by index; nil without disc data
 }
+
+// SetBestiary supplies the enemy lists extracted from the disc, which name
+// the enemies players hit. Safe to call while serving.
+func (w *World) SetBestiary(b *gamedata.Bestiary) { w.enemies.Store(b) }
 
 const (
 	maxChat     = 300
@@ -303,13 +322,20 @@ func (w *World) SetCharacter(p *Player, c protocol.Character) {
 	p.Char = c
 	p.HasChar = true
 	p.Bot = len(c.Name) >= 3 && c.Name[:3] == "Bot"
+	gc := p.GuildCard
 	w.mu.Unlock()
+	if w.Stats != nil && !p.Bot {
+		w.Stats.Character(gc, c)
+	}
 	w.Broker.Publish(EvCharacter, w.PlayerView(p))
 }
 
 // RemovePlayer drops a disconnected client and returns its leave notification.
 func (w *World) RemovePlayer(p *Player) LeaveResult {
 	res := w.LeaveRoom(p)
+	if w.Stats != nil {
+		w.Stats.Logout(p.GuildCard)
+	}
 	w.mu.Lock()
 	delete(w.players, p.SessionID)
 	if p.HasChar && p.Combat != (Combat{}) {
@@ -350,6 +376,13 @@ func (w *World) LeaveRoom(p *Player) LeaveResult {
 	res := LeaveResult{Room: r, ClientID: p.ClientID}
 	r.Slots[p.ClientID] = nil
 	p.room = nil
+	p.posKnown = false
+	if w.Stats != nil {
+		w.Stats.Left(p.GuildCard)
+	}
+	if r.Kind == KindGame {
+		w.Recorder.Event(r.ID, "leave", recPlayer(p, res.ClientID), "")
+	}
 	members := r.Members()
 	if r.Leader == p.ClientID && len(members) > 0 {
 		r.Leader = members[0].ClientID
@@ -358,6 +391,7 @@ func (w *World) LeaveRoom(p *Player) LeaveResult {
 	res.Remaining = members
 	if r.Kind == KindGame && len(members) == 0 {
 		delete(w.rooms, r.ID)
+		w.Recorder.CloseRoom(r.ID)
 	}
 	w.mu.Unlock()
 	w.Broker.Publish(EvRoom, map[string]any{"action": "leave", "session": p.SessionID, "room": r.Label()})
@@ -442,6 +476,13 @@ func (w *World) joinLocked(p *Player, r *Room, stage string) (JoinResult, error)
 	} else {
 		p.Floor = 0
 	}
+	p.posKnown = false
+	if r.Kind == KindGame {
+		w.Recorder.Event(r.ID, "join", recPlayer(p, slot), "")
+	}
+	if w.Stats != nil {
+		w.Stats.Joined(p.GuildCard, r.Label(), r.Kind == KindGame, len(members) == 1 && r.Kind == KindGame, protocol.FloorName(p.Floor))
+	}
 	var others []*Player
 	for _, m := range members {
 		if m != p {
@@ -472,6 +513,8 @@ func (w *World) CreateGame(p *Player, name, password string, difficulty byte, se
 		enemyDamage: map[uint16]int{}, enemyDead: map[uint16]bool{}}
 	w.nextRoomID++
 	w.rooms[r.ID] = r
+	w.Recorder.OpenRoom(recording.Room{ID: r.ID, Name: name, Ship: r.Ship, Block: r.Block, Difficulty: difficulty,
+		SectionID: sec, Seed: seed, Variations: r.Variations, Created: r.Created})
 	return w.joinLocked(p, r, "game")
 }
 
@@ -542,6 +585,7 @@ func (w *World) SetQuest(p *Player, questID string) {
 	w.mu.Lock()
 	if p.room != nil {
 		p.room.QuestID = questID
+		w.Recorder.Event(p.room.ID, "quest", recPlayer(p, p.ClientID), questID)
 	}
 	w.mu.Unlock()
 	w.Broker.Publish(EvQuest, map[string]any{"action": "start", "quest": questID, "player": p.Name()})
@@ -640,4 +684,13 @@ func (w *World) GameSlot(p *Player) (clientID, floor int, ok bool) {
 		return 0, 0, false
 	}
 	return p.ClientID, p.Floor, true
+}
+
+// recPlayer describes p for a recording. The caller holds w.mu.
+func recPlayer(p *Player, slot int) *recording.Player {
+	rp := &recording.Player{Session: p.SessionID, Slot: slot, GuildCard: p.GuildCard, Name: p.Name(), Bot: p.Bot}
+	if p.HasChar {
+		rp.Class, rp.SectionID, rp.Level = p.Char.ClassName(), p.Char.SectionIDName(), int(p.Char.Level)
+	}
+	return rp
 }
