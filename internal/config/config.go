@@ -77,6 +77,16 @@ type Gameplay struct {
 	AllowCheats bool `json:"allow_cheats"`
 }
 
+// Recording limits how much of data/sessions is kept. Old recordings are
+// deleted at startup and every hour; games still being recorded never are.
+type Recording struct {
+	// KeepDays deletes recordings older than this many days (0: keep forever).
+	KeepDays int `json:"keep_days"`
+	// MaxMB deletes the oldest recordings while they take more than this many
+	// megabytes in total (0: no limit).
+	MaxMB int `json:"max_mb"`
+}
+
 // Config is the whole configuration document.
 type Config struct {
 	ServerName        string       `json:"server_name"`
@@ -86,6 +96,7 @@ type Config struct {
 	LobbiesPerBlock   int          `json:"lobbies_per_block"`
 	Quests            []QuestOffer `json:"quests"`
 	Gameplay          Gameplay     `json:"gameplay"`
+	Recording         Recording    `json:"recording"`
 	AllowUnregistered bool         `json:"allow_unregistered"`
 	PacketLogSize     int          `json:"packet_log_size"`
 }
@@ -120,6 +131,7 @@ func Default() Config {
 			{ID: "bogoma-booma-hunt", Enabled: true, Category: "Extermination"},
 		},
 		Gameplay:          Gameplay{EXPRate: 1, MesetaRate: 1, AllowCheats: true},
+		Recording:         Recording{KeepDays: 30, MaxMB: 1024},
 		AllowUnregistered: true,
 		PacketLogSize:     500,
 	}
@@ -154,6 +166,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Gameplay.MesetaRate <= 0 {
 		c.Gameplay.MesetaRate = 1
+	}
+	if c.Recording.KeepDays < 0 {
+		c.Recording.KeepDays = 0
+	}
+	if c.Recording.MaxMB < 0 {
+		c.Recording.MaxMB = 0
 	}
 	if c.PacketLogSize <= 0 {
 		c.PacketLogSize = 500
