@@ -1,0 +1,190 @@
+package world
+
+import (
+	"fmt"
+	"time"
+
+	"bogoma/internal/gamedata"
+	"bogoma/internal/protocol"
+)
+
+// Items on the floor and who picked them up.
+//
+// In PSO Ver.2 the leader's client decides every drop and announces it with
+// 6x5F; a player putting something down sends 6x2A (or 6x5D for part of a
+// stack); whoever picks an item up is announced with 6x59. The server just
+// forwards all of these, so here it only watches: each game keeps the items
+// on its floors by item ID, and a pickup looks the ID up to learn what the
+// item was and where it came from.
+//
+// That is what ties pickups to inventory changes. The inventory itself is
+// only sent in full as character data (61 at login, 98 when leaving a
+// game). The stats store diffs those, and with the pickups noted here it
+// can say "gained Monomate, picked up from a Booma on Forest 1" instead of
+// just "gained Monomate".
+
+// FloorDrop is an item lying on a floor in a game.
+type FloorDrop struct {
+	Item   gamedata.Described `json:"item"`
+	Amount int                `json:"amount,omitempty"` // meseta
+	Source string             `json:"source"`           // "Booma", "box", "enemy", or the player who put it down
+	Floor  string             `json:"floor"`
+	X      float32            `json:"x"`
+	Z      float32            `json:"z"`
+	Time   time.Time          `json:"time"`
+}
+
+// PickedItem is an item a player picked up this connection.
+type PickedItem struct {
+	FloorDrop
+	Room string `json:"room"`
+}
+
+// maxDrops bounds the items remembered per game (a long game drops a few
+// hundred; anything older than this was surely picked up or left behind).
+const maxDrops = 1000
+
+// maxPicked bounds the pickups shown per player.
+const maxPicked = 200
+
+// SetCatalog supplies the item tables extracted from the disc, which name
+// items players drop and pick up. Safe to call while serving.
+func (w *World) SetCatalog(c *gamedata.Catalog) { w.items.Store(c) }
+
+func (w *World) describe(d [12]byte) gamedata.Described { return w.items.Load().Describe(d) }
+
+// itemDropped records 6x5F/6x5D.
+func (w *World) itemDropped(p *Player, s protocol.Subcommand) {
+	dr, ok := s.ItemDrop()
+	if !ok {
+		return
+	}
+	item := w.describe(dr.Item.Data1)
+	w.mu.Lock()
+	r := p.room
+	if r == nil || r.Kind != KindGame {
+		w.mu.Unlock()
+		return
+	}
+	src := p.Name()
+	if s.Num == protocol.SubDropItem {
+		switch dr.Source {
+		case protocol.DropFromEnemy:
+			src = "enemy"
+			if n := w.enemyNameLocked(r, dr.Entity); n != "" {
+				src = n
+			}
+		case protocol.DropFromBox:
+			src = "box"
+		default:
+			src = fmt.Sprintf("source %d", dr.Source)
+		}
+	}
+	w.putDropLocked(r, dr.Item.ID, &FloorDrop{Item: item, Amount: dr.Item.Amount, Source: src,
+		Floor: protocol.FloorName(dr.Floor), X: dr.X, Z: dr.Z, Time: time.Now()})
+	w.mu.Unlock()
+}
+
+// playerDropped records 6x2A: the item is looked up in the player's
+// inventory, as only its ID is sent.
+func (w *World) playerDropped(p *Player, s protocol.Subcommand) {
+	pd, ok := s.PlayerDrop()
+	if !ok {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	r := p.room
+	if r == nil || r.Kind != KindGame {
+		return
+	}
+	owner := p
+	if pd.ClientID >= 0 && pd.ClientID < len(r.Slots) && r.Slots[pd.ClientID] != nil {
+		owner = r.Slots[pd.ClientID]
+	}
+	item := gamedata.Described{Name: fmt.Sprintf("item %08X", pd.ItemID)}
+	for _, it := range owner.Char.Items {
+		if it.ID == pd.ItemID {
+			item = w.describe(it.Data1)
+			break
+		}
+	}
+	w.putDropLocked(r, pd.ItemID, &FloorDrop{Item: item, Source: owner.Name(), Floor: protocol.FloorName(pd.Floor),
+		X: pd.X, Z: pd.Z, Time: time.Now()})
+}
+
+func (w *World) putDropLocked(r *Room, id uint32, d *FloorDrop) {
+	if r.drops == nil {
+		r.drops = map[uint32]*FloorDrop{}
+	}
+	if len(r.drops) >= maxDrops {
+		var oldID uint32
+		var old time.Time
+		for k, v := range r.drops {
+			if old.IsZero() || v.Time.Before(old) {
+				oldID, old = k, v.Time
+			}
+		}
+		delete(r.drops, oldID)
+	}
+	r.drops[id] = d
+}
+
+// pickedUp records 6x59.
+func (w *World) pickedUp(p *Player, s protocol.Subcommand) {
+	pu, ok := s.PickUp()
+	if !ok {
+		return
+	}
+	w.mu.Lock()
+	r := p.room
+	if r == nil || r.Kind != KindGame {
+		w.mu.Unlock()
+		return
+	}
+	who := p
+	if pu.ClientID >= 0 && pu.ClientID < len(r.Slots) && r.Slots[pu.ClientID] != nil {
+		who = r.Slots[pu.ClientID]
+	}
+	d := r.drops[pu.ItemID]
+	delete(r.drops, pu.ItemID)
+	if d == nil {
+		// Dropped before the server started watching (or a quest item).
+		d = &FloorDrop{Item: gamedata.Described{Name: fmt.Sprintf("item %08X", pu.ItemID)}, Source: "unknown", Floor: protocol.FloorName(pu.Floor)}
+	}
+	pick := PickedItem{FloorDrop: *d, Room: r.Label()}
+	pick.Time = time.Now()
+	who.PickedUp = append(who.PickedUp, pick)
+	if len(who.PickedUp) > maxPicked {
+		who.PickedUp = who.PickedUp[len(who.PickedUp)-maxPicked:]
+	}
+	if w.Stats != nil && !who.Bot {
+		w.Stats.PickedUp(who.GuildCard, d.Item, d.Amount, d.Source, d.Floor)
+	}
+	w.mu.Unlock()
+	what := d.Item.Name
+	if d.Item.Kind == "Meseta" {
+		what = fmt.Sprintf("%d Meseta", d.Amount)
+	} else if d.Item.Detail != "" {
+		what += " " + d.Item.Detail
+	}
+	w.combatEvent(who, CombatEvent{Kind: "pickup", Player: who.Name(), Room: pick.Room, Amount: d.Amount, Floor: d.Floor,
+		Item: what, Details: fmt.Sprintf("picked up %s (from %s)", what, d.Source)})
+}
+
+// playerSynced reads 6x70: a player in the game describing itself to a
+// newcomer. It carries current HP, which character data lacks, so hits
+// after it count their damage.
+func (w *World) playerSynced(p *Player, s protocol.Subcommand) {
+	ps, ok := s.PlayerSync()
+	if !ok || ps.CurrentHP <= 0 {
+		return
+	}
+	w.mu.Lock()
+	who := p
+	if r := p.room; r != nil && ps.ClientID >= 0 && ps.ClientID < len(r.Slots) && r.Slots[ps.ClientID] != nil {
+		who = r.Slots[ps.ClientID]
+	}
+	who.CurrentHP, who.HPKnown = ps.CurrentHP, true
+	w.mu.Unlock()
+}

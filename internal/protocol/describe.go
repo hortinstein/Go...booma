@@ -621,6 +621,8 @@ var subcommandNames = map[byte]string{
 	SubCastTech: "CastTech", SubHitMinor: "HitByEnemy", SubHitMajor: "HitByEnemy (heavy)", SubPlayerDied: "PlayerDied",
 	SubPlayerRevivable: "PlayerRevivable", SubPlayerRevived: "PlayerRevived", SubLobbyAnimation: "LobbyAnimation",
 	SubWordSelect: "WordSelect", SubWarp: "Warp",
+	SubDeleteItem: "DeleteItem", SubPlayerDrop: "PlayerDropItem", SubPickUp: "PickUpItem", SubPickUpRequest: "PickUpRequest",
+	SubDropStacked: "DropStackedItem", SubDropItem: "DropItem", SubDropRequest: "DropRequest", SubSyncPlayer: "SyncPlayer",
 }
 
 func describeSubcommands(a *annotator, p Packet) {
@@ -735,6 +737,64 @@ func describeSub(a *annotator, base int, s Subcommand) string {
 		a.u8(base+0x7F, "section_id", "")
 		a.u8(base+0x80, "class", "")
 		return fmt.Sprintf("Guild card %d (%s)", gc, name)
+	case SubDropItem, SubDropStacked:
+		dr, ok := s.ItemDrop()
+		if !ok {
+			break
+		}
+		off := 0x10
+		if s.Num == SubDropItem {
+			a.u8(base+4, "floor", "")
+			a.u8(base+5, "source", "1 = enemy, 2 = box")
+			a.u16(base+6, "entity", "enemy index or object number")
+			off = 0x14
+		} else {
+			a.u16(base+4, "floor", "")
+		}
+		a.f32(base+8, "x", "")
+		a.f32(base+12, "z", "")
+		a.raw(base+off, 12, "item_data1", "item code: type, kind, index, then grind/special/stack")
+		a.x32(base+off+12, "item_id", "")
+		a.u32(base+off+16, "item_data2", "meseta amount for meseta")
+		what := "an item"
+		if dr.Item.Meseta() {
+			what = fmt.Sprintf("%d Meseta", dr.Item.Amount)
+		}
+		from := map[int]string{DropFromEnemy: " from an enemy", DropFromBox: " from a box"}[dr.Source]
+		return fmt.Sprintf("%s (id %08X) dropped%s on %s", what, dr.Item.ID, from, FloorName(dr.Floor))
+	case SubPlayerDrop:
+		pd, ok := s.PlayerDrop()
+		if !ok {
+			break
+		}
+		a.u16(base+2, "client_id", "")
+		a.u16(base+6, "floor", "")
+		a.x32(base+8, "item_id", "")
+		a.f32(base+12, "x", "")
+		a.f32(base+16, "y", "")
+		a.f32(base+20, "z", "")
+		return fmt.Sprintf("Client %d put item %08X down on %s", pd.ClientID, pd.ItemID, FloorName(pd.Floor))
+	case SubPickUp:
+		pu, ok := s.PickUp()
+		if !ok {
+			break
+		}
+		a.u16(base+4, "client_id", "who picked it up")
+		a.u16(base+6, "floor", "")
+		a.x32(base+8, "item_id", "")
+		return fmt.Sprintf("Client %d picked up item %08X", pu.ClientID, pu.ItemID)
+	case SubSyncPlayer:
+		ps, ok := s.PlayerSync()
+		if !ok {
+			break
+		}
+		a.u16(base+2, "client_id", "")
+		a.u32(base+4, "size", "extended header: size in bytes")
+		a.f32(base+0x10, "x", "")
+		a.f32(base+0x14, "y", "")
+		a.f32(base+0x18, "z", "")
+		a.u16(base+0x2A, "current_hp", "HP right now (character data has only the HP stat)")
+		return fmt.Sprintf("Client %d describes itself to a newcomer: %d HP", ps.ClientID, ps.CurrentHP)
 	case SubChangeLevel:
 		cid := a.u16(base+2, "client_id", "")
 		a.raw(base+4, len(d)-4, "stats", "new stats and level")
@@ -748,6 +808,11 @@ func describeSub(a *annotator, base int, s Subcommand) string {
 		}
 		return ""
 	}
+	// A known subcommand too short to decode.
+	if len(d) > 4 {
+		a.raw(base+4, len(d)-4, "data", "too short for its layout")
+	}
+	return ""
 }
 
 // HexDump formats b as lowercase hex without separators (the JSON form the

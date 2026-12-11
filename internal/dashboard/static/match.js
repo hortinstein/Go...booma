@@ -317,12 +317,13 @@ function mvMap(f) {
   const marks = f.events.filter(e => MV.dmg || e.kind !== "damage").map(e => {
     const who = esc(e.player || names[e.s] || "s" + e.s);
     const tip = {kill: `${who} killed enemy #${e.enemy}`, death: `${who} died`, hit: `${who} was hit${e.amount ? " for " + e.amount : ""}`,
-      damage: `${who} hit enemy #${e.enemy} for ${e.amount}`, revive: `${who} revived`}[e.kind] || e.kind;
+      damage: `${who} hit enemy #${e.enemy} for ${e.amount}`, revive: `${who} revived`, pickup: `${who} picked something up`}[e.kind] || e.kind;
     const t = `<title>${tip} · ${(e.t / 1000).toFixed(0)} s into the match</title>`;
     switch (e.kind) {
       case "kill": return `<path class="m-kill" d="M${e.x - u} ${e.z - u}L${e.x + u} ${e.z + u}M${e.x + u} ${e.z - u}L${e.x - u} ${e.z + u}">${t}</path>`;
       case "death": return `<g class="m-death">${t}<circle cx="${e.x}" cy="${e.z}" r="${u * 1.6}"/><path d="M${e.x - u} ${e.z}L${e.x + u} ${e.z}M${e.x} ${e.z - u}L${e.x} ${e.z + u}"/></g>`;
       case "hit": return `<circle class="m-hit" cx="${e.x}" cy="${e.z}" r="${u * 0.7}">${t}</circle>`;
+      case "pickup": return `<rect class="m-pick" x="${e.x - u * 0.5}" y="${e.z - u * 0.5}" width="${u}" height="${u}">${t}</rect>`;
       case "damage": return `<circle class="m-dmg" cx="${e.x}" cy="${e.z}" r="${u * 0.45}">${t}</circle>`;
       default: return `<circle class="m-hit" cx="${e.x}" cy="${e.z}" r="${u * 0.7}">${t}</circle>`;
     }
