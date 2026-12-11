@@ -314,6 +314,8 @@ img.ico.sm{width:22px;height:22px}
         <div style="flex:0"><button class="btn sec2" onclick="document.getElementById('q-import').style.display='block'">Import…</button></div>
       </div>
       <div id="q-import" style="display:none" class="card">
+        <label>.qst (DC, PC or GC quest file)</label><input type="file" id="q-qst" accept=".qst">
+        <p class="sub">or a pair of PRS-compressed files:</p>
         <label>.bin (PRS)</label><input type="file" id="q-bin"><label>.dat (PRS)</label><input type="file" id="q-dat">
         <button class="btn" onclick="importQuest()">Import</button>
       </div>
@@ -607,6 +609,7 @@ function renderQuest() {
     <button class="btn" onclick="saveQuest()">Save &amp; compile (PRS)</button>
     <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/bin">⬇ .bin</a>
     <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/dat">⬇ .dat</a>
+    <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/qst" title="DC v2 .qst for other servers and tools">⬇ .qst</a>
     <button class="btn sec2" onclick="resetQuest()">Reset built-in</button>
     <span class="msg" id="m-quest"></span>`;
   renderEnemies();
@@ -639,7 +642,9 @@ async function saveQuest() {
 }
 async function resetQuest() { const r = await fetch(`/api/quests/${encodeURIComponent(QUEST.id)}/reset`, {method:"POST"}); if (r.ok) loadQuest(QUEST.id); else $("m-quest").textContent = (await r.json()).error; }
 async function importQuest() {
-  const fd = new FormData(); fd.append("bin", $("q-bin").files[0]); fd.append("dat", $("q-dat").files[0]);
+  const fd = new FormData();
+  if ($("q-qst").files[0]) fd.append("qst", $("q-qst").files[0]);
+  else { fd.append("bin", $("q-bin").files[0]); fd.append("dat", $("q-dat").files[0]); }
   const r = await fetch("/api/quests/import", {method:"POST", body: fd}); const j = await r.json();
   if (r.ok) { $("q-import").style.display = "none"; await loadQuestList(); loadQuest(j.id); } else alert(j.error);
 }

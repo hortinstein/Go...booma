@@ -375,8 +375,11 @@ func (d *Dashboard) downloadQuest(w http.ResponseWriter, r *http.Request) {
 		data = f.Bin
 	case "dat":
 		data = f.Dat
+	case "qst":
+		q, _ := d.Quests.Get(id)
+		data = quest.EncodeQST(q.Name, map[string][]byte{q.BinFilename(): f.Bin, q.DatFilename(): f.Dat})
 	default:
-		writeErr(w, http.StatusNotFound, fmt.Errorf("file must be bin or dat"))
+		writeErr(w, http.StatusNotFound, fmt.Errorf("file must be bin, dat or qst"))
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -384,7 +387,8 @@ func (d *Dashboard) downloadQuest(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
-// importQuest accepts a multipart form with "bin" and "dat" files.
+// importQuest accepts a multipart form with either a "qst" file or "bin"
+// and "dat" files.
 func (d *Dashboard) importQuest(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
@@ -399,27 +403,42 @@ func (d *Dashboard) importQuest(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(io.LimitReader(f, 4<<20))
 		return b, h.Filename, err
 	}
-	bin, name, err := read("bin")
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
+	idFrom := func(name, ext string) string {
+		return strings.Map(func(r rune) rune {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+				return r
+			}
+			return '-'
+		}, strings.TrimSuffix(strings.ToLower(name), ext))
 	}
-	dat, _, err := read("dat")
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	id := strings.TrimSuffix(strings.ToLower(name), ".bin")
-	id = strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
-			return r
+	var q *quest.Quest
+	if len(r.MultipartForm.File["qst"]) > 0 {
+		data, name, err := read("qst")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
 		}
-		return '-'
-	}, id)
-	q, err := quest.Import(id, bin, dat)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
+		q, err = quest.ImportQST(idFrom(name, ".qst"), data)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+	} else {
+		bin, name, err := read("bin")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		dat, _, err := read("dat")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		q, err = quest.Import(idFrom(name, ".bin"), bin, dat)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
 	}
 	if _, err := d.Quests.Save(q); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
