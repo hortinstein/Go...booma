@@ -73,6 +73,18 @@ floor, enemies fought and defeated by kind, damage, deaths, levels,
 inventory, and a log of what happened. Hovering a client shows a live window
 of its traffic, and clicking opens everything captured for that player.
 
+Pickups are tracked live: each game remembers what dropped where (and from
+which enemy or box), so when a player picks something up, the combat feed,
+the match map and the player view say what it was and where it came from.
+The player's lifetime log ties it to the inventory: "gained Monomate
+(picked up from Booma on Forest 1)".
+
+Quests can be imported and exported as `.qst`, the format quest packs are
+shared in (DC, PC and GC framings, online and download quests). Drop
+`.qst` files into `data/quests`, or use the API while the quest editor tab
+is parked: `POST /api/quests/import` (form field `qst`) and
+`GET /api/quests/{id}/qst`.
+
 Every game is also recorded, packet by packet, to `data/sessions`. Access
 keys, serials and e-mail addresses are masked before anything is written.
 The **History** section rebuilds any recorded game from those packets.
@@ -81,7 +93,9 @@ player was, their trails, enemy waves, hits, kills, deaths, broken boxes,
 drops and who picked them up. Each game also gets a summary per player and
 a table of every packet type seen, marked by whether it is decoded yet.
 Because the rebuild reads the raw packets, a better decoder improves the
-recordings already on disk. See sections 8, 11 and 12 of the walkthrough.
+recordings already on disk. Old recordings are deleted after 30 days or
+once they pass 1 GB, oldest first (both limits are under Server controls).
+See sections 7, 8, 11 and 12 of the walkthrough.
 
 Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 `-verbose` (log every packet), `-dns :53`, `-no-dns`, `-ip 192.168.1.20`
@@ -103,10 +117,10 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── protocol/       # Packet framing, encrypted Conn, commands, structs, subcommands, colour codes
 │   ├── dns/            # UDP DNS responder for Sega's PSO hostnames
 │   ├── config/         # Hot-reloadable data/server_config.json (MOTD, ships, quests, rates)
-│   ├── quest/          # .bin/.dat parser, serializer, script assembler, built-in Forest 1 quests
+│   ├── quest/          # .bin/.dat parser, serializer, script assembler, .qst import/export, built-in Forest 1 quests
 │   ├── world/          # Thread-safe players/lobbies/games, pub/sub broker, telemetry, packet log
 │   ├── stats/          # Persistent per-character stats and event logs (data/players)
-│   ├── recording/      # Every packet saved to data/sessions, one JSON-lines file per game
+│   ├── recording/      # Every packet saved to data/sessions, one JSON-lines file per game; retention
 │   ├── history/        # Rebuilds a recorded game: timeline, paths, drops, kills, packet coverage
 │   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies, drop tables
 │   ├── disc/ mapgeo/ ninja/ pvr/ arc/ avatar/  # disc image, floor plans, models, textures, archives, portraits
@@ -128,12 +142,13 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 | 1. DNS + encrypted handshake | cipher test vectors, DNS tests, mock login | ✅ verified (US Ver.2 disc, Flycast) |
 | 2. Login, live config, ship/block menus, character data | integration test; live banner/ship edits reach the next login | ✅ verified: custom banner, ship menu, character data |
 | 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement, chat bubbles, guild card exchange both ways (real client ↔ `mockclient -card-to`) |
-| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | ✅ games, Hunter's Guild counter (categories, quest list, download), Forest 1 combat telemetry |
-| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | ✅ title, description and dialogue edited through the dashboard show up at the counter and in the quest (the editor tab is parked for now; `/api/quests` still edits) |
+| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths/pickups tracked | ✅ games, Hunter's Guild counter (categories, quest list, download), Forest 1 combat telemetry, the drop/pickup layouts |
+| 5. Quest editor + PRS + `.qst` | edit → compile → download → re-parse round trip; `.qst` round trip and other formats; PRS and `.qst` fuzzed | ✅ title, description and dialogue edited through the dashboard show up at the counter and in the quest (the editor tab is parked for now; `/api/quests` still edits); `.qst` import/export to verify |
 | 6. Multi-client + docs | 30-client stress, ~18 MB RSS | ✅ real client + mock client in one lobby, 13 MB of Go runtime memory |
 
 What still needs a real disc: the menu timings in the `.pad` scripts, the
-built-in quests' Forest 1 enemy waves on hardware, and the
+built-in quests' Forest 1 enemy waves on hardware, the 6x70 layout that
+gives a joining player's companions' HP, and the
 emulator-network details flagged **(verify)** in the setup guide. EXP/Meseta/rare
 multipliers are stored and editable but PSO Ver.2 calculates those on the
 client, so the server can't apply them.
@@ -145,6 +160,10 @@ go test -race ./...                                           # unit + integrati
 go run ./cmd/testrunner -mock testdata/scenarios/mock_only.pad   # full stack, no emulator
 go run ./cmd/testrunner                                       # milestones with RetroArch
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs gofmt, vet, the race
+tests, the mock-client full-stack run, and a short fuzz pass over every
+parser that reads untrusted bytes, on each push.
 
 `internal/server/server_test.go` drives two mock clients through the whole
 lifecycle (login → lobby → chat → guild card → game → quest download → combat
