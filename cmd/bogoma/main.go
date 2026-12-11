@@ -9,6 +9,7 @@ package main
 
 import (
 	"bogoma/internal/avatar"
+	"bogoma/internal/gamedata"
 	"errors"
 	"flag"
 	"fmt"
@@ -36,6 +37,7 @@ func main() {
 	noDNS := flag.Bool("no-dns", false, "disable the built-in DNS server")
 	dashAddr := flag.String("dashboard", "", "override dashboard listen address (e.g. :8080)")
 	advertise := flag.String("ip", "", "override the IP address sent to clients and returned by DNS")
+	discPath := flag.String("disc", "", "your PSO disc image (.cdi/.gdi/.iso): builds floor plans and character portraits into -data (default: the only image in roms/, when -data has none yet)")
 	flag.Parse()
 
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
@@ -124,10 +126,15 @@ func main() {
 	// Dashboard
 	dash := dashboard.New(store, w, catalog)
 	dash.SetMapsDir(filepath.Join(*dataDir, "maps"))
-	if set, err := avatar.Open(os.DirFS(filepath.Join(*dataDir, "models"))); err == nil {
-		dash.SetAvatars(set)
-		log.Printf("character models loaded from %s", filepath.Join(*dataDir, "models"))
-	}
+	// A first extraction reads the whole disc image (seconds, or a minute on
+	// a slow disk), so it runs alongside the servers starting up.
+	go func() {
+		loadGameData(*discPath, *dataDir)
+		if set, err := avatar.Open(os.DirFS(filepath.Join(*dataDir, "models"))); err == nil {
+			dash.SetAvatars(set)
+			log.Printf("character models loaded from %s", filepath.Join(*dataDir, "models"))
+		}
+	}()
 	httpSrv := &http.Server{Addr: cfg.Network.DashboardAddr, Handler: dash, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -167,6 +174,40 @@ func printBanner(srv *server.Server, cfg config.Config, ip net.IP) {
 		fmt.Printf("   listening %s\n", a)
 	}
 	fmt.Printf("   advertised IP for Dreamcast: %v\n", ip)
-	fmt.Printf("   dashboard:  http://localhost%s\n", cfg.Network.DashboardAddr)
+	fmt.Printf("   dashboard:  %s\n", dashboardURL(cfg.Network.DashboardAddr))
 	fmt.Println("─────────────────────────────────────────────")
+}
+
+// loadGameData extracts floor plans and character models from the user's
+// disc image into dataDir when needed: with -disc, unless dataDir already
+// holds this disc's data; without, from the only image in roms/ when
+// dataDir has none yet. Failure is not fatal: the dashboard then draws
+// sketches and asks for calibration.
+func loadGameData(discPath, dataDir string) {
+	if discPath == "" {
+		if st, ok := gamedata.ReadStamp(dataDir); ok {
+			log.Printf("game data from %s (volume %q)", st.Disc, st.Volume)
+			return
+		}
+		if discPath = gamedata.FindDisc("roms"); discPath == "" {
+			log.Printf("no game data: start with -disc path/to/your/pso.cdi for floor plans and character portraits")
+			return
+		}
+		log.Printf("found disc image %s, extracting game data", discPath)
+	}
+	if _, err := gamedata.Ensure(discPath, dataDir, log.Printf); err != nil {
+		log.Printf("game data: %v", err)
+	}
+}
+
+// dashboardURL turns a listen address (":8080", "127.0.0.1:8080") into a URL.
+func dashboardURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "http://" + addr
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }

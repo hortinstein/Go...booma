@@ -189,10 +189,15 @@ const NET = (() => {
   }
 
   // -------------------------------------------------------------------------
-  // Layout: a radial tree. Each subtree gets an angular sector proportional
-  // to its number of leaves, so busy lobbies get more room.
+  // Layout. "tree" (default): top-down rows, server / gate and ships / rooms
+  // / clients, each subtree as wide as its leaves; a room's clients wrap
+  // into rows of TREE.cols. "radial": each subtree gets an angular sector
+  // proportional to its leaves. The choice is kept in localStorage.
 
-  function layout() {
+  const TREE = {col: 96, row: 165, clientRow: 84, cols: 6};
+  let mode = localStorage.getItem("net-layout") === "radial" ? "radial" : "tree";
+
+  function children() {
     const kids = new Map();
     nodes.forEach(n => {
       if (n.dead || !n.parent) return;
@@ -200,6 +205,10 @@ const NET = (() => {
       kids.get(n.parent).push(n);
     });
     kids.forEach(list => list.sort((a, b) => a.id.localeCompare(b.id, undefined, {numeric: true})));
+    return kids;
+  }
+
+  function layoutRadial(kids, srv) {
     const weight = n => { const k = kids.get(n.id) || []; return k.length ? Math.max(1, k.reduce((s, c) => s + weight(c), 0)) : 1; };
     const place = (n, a0, a1, depth) => {
       const k = kids.get(n.id) || [];
@@ -214,16 +223,58 @@ const NET = (() => {
         a += span;
       }
     };
-    const srv = nodes.get("srv");
-    if (!srv) return;
     srv.tx = 0; srv.ty = 0;
     place(srv, -Math.PI / 2 - Math.PI / 4, Math.PI * 1.5 - Math.PI / 4, 0);
+  }
+
+  function layoutTree(kids, srv) {
+    // A node's width in columns: clients under one parent form a grid.
+    const split = n => {
+      const k = kids.get(n.id) || [];
+      return {clients: k.filter(c => c.kind === "client"), others: k.filter(c => c.kind !== "client")};
+    };
+    const width = n => {
+      const {clients, others} = split(n);
+      const w = Math.min(clients.length, TREE.cols) + others.reduce((s, c) => s + width(c), 0);
+      return Math.max(1, w);
+    };
+    const place = (n, x0, y) => {
+      const w = width(n);
+      n.tx = (x0 + w / 2) * TREE.col; n.ty = y;
+      const {clients, others} = split(n);
+      let x = x0;
+      if (clients.length) {
+        const cols = Math.min(clients.length, TREE.cols);
+        clients.forEach((c, i) => {
+          c.tx = (x + (i % cols) + 0.5) * TREE.col;
+          c.ty = y + TREE.row + Math.floor(i / cols) * TREE.clientRow;
+        });
+        x += cols;
+      }
+      for (const c of others) { place(c, x, y + TREE.row); x += width(c); }
+    };
+    place(srv, 0, 0);
+    const shift = srv.tx; // centre the server on x = 0
+    nodes.forEach(n => { if (!n.dead) n.tx -= shift; });
+  }
+
+  function layout() {
+    const srv = nodes.get("srv");
+    if (!srv) return;
+    const kids = children();
+    if (mode === "tree") layoutTree(kids, srv); else layoutRadial(kids, srv);
     // Fit the view to what is visible.
-    let x0 = -250, y0 = -250, x1 = 250, y1 = 250;
+    let x0 = -250, y0 = mode === "tree" ? -60 : -250, x1 = 250, y1 = 250;
     nodes.forEach(n => { if (!n.dead) { x0 = Math.min(x0, n.tx); y0 = Math.min(y0, n.ty); x1 = Math.max(x1, n.tx); y1 = Math.max(y1, n.ty); } });
-    const pad = 110;
-    view = {x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad + 20};
+    const pad = mode === "tree" ? 80 : 110, padX = mode === "tree" ? 150 : pad; // wide labels at the sides
+    view = {x: x0 - padX, y: y0 - pad, w: x1 - x0 + 2 * padX, h: y1 - y0 + 2 * pad + 20};
     svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+  }
+
+  function setMode(m) {
+    mode = m === "radial" ? "radial" : "tree";
+    localStorage.setItem("net-layout", mode);
+    layout(); loop();
   }
 
   // -------------------------------------------------------------------------
@@ -362,7 +413,7 @@ const NET = (() => {
 
   function info(n) {
     const kv = rows => `<table class="kv">${rows.filter(r => r[1] !== undefined && r[1] !== "").map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}</table>`;
-    if (!n) return `<h2>Network map</h2><p class="sub">The server in the middle, its login gate and ships around it, the rooms on each ship, and the clients in each room. Click a node to see what it is and the packets crossing it.</p>
+    if (!n) return `<h2>Network map</h2><p class="sub">${mode === "tree" ? "The server at the top, then its login gate and ships, the rooms on each ship, and the clients in each room." : "The server in the middle, its login gate and ships around it, the rooms on each ship, and the clients in each room."} Click a node to see what it is and the packets crossing it.</p>
       <div class="legend"><span><i class="lg recv"></i>RECV: client → server</span><span><i class="lg send"></i>SEND: server → client</span><span><i class="lg relay"></i>Relay: the server forwards one client's data to another</span></div>`;
     const s = n.kind === "client" ? PK.sessions.get(+n.id.slice(1)) : null;
     const d = n.data || {};
@@ -402,7 +453,7 @@ const NET = (() => {
   }
 
   return {
-    init, rebuild, select, selected: () => selected,
+    init, rebuild, select, selected: () => selected, setMode, mode: () => mode,
     // disconnected is called from the main event stream's "session" events.
     disconnected(session) {
       gone.add(session);
@@ -422,6 +473,8 @@ const NET = (() => {
 window.NET = NET;
 NET.init();
 $("net-noise").addEventListener("change", () => NET.select(NET.selected()));
+$("net-mode").value = NET.mode();
+$("net-mode").addEventListener("change", e => NET.setMode(e.target.value));
 $("net-traffic").addEventListener("click", e => {
   if (e.target.closest(".pd")) return;
   const row = e.target.closest(".nt-row");

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image/png"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -35,10 +36,10 @@ func TestBrokenFilesError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PNG("HUmar", 0, nil, Face, 64); err == nil {
+	if _, err := s.PNG(Character{Class: "HUmar"}, Face, 64); err == nil {
 		t.Error("render from broken files succeeded")
 	}
-	if _, err := s.PNG("Nobody", 0, nil, Face, 64); err == nil {
+	if _, err := s.PNG(Character{Class: "Nobody"}, Face, 64); err == nil {
 		t.Error("unknown class rendered")
 	}
 }
@@ -74,7 +75,7 @@ func TestRealDisc(t *testing.T) {
 	for i, cn := range protocol.ClassNames {
 		look := &protocol.Appearance{Hair: uint16(i % 4), Head: uint16(i % 3), HairRGB: [3]uint16{200, 50, 50}}
 		for _, kind := range []string{Face, Body} {
-			b, err := s.PNG(cn, i, look, kind, 128)
+			b, err := s.PNG(Character{Class: cn, Section: i, Look: look}, kind, 128)
 			if err != nil {
 				t.Errorf("%s %s: %v", cn, kind, err)
 				continue
@@ -96,5 +97,31 @@ func TestRealDisc(t *testing.T) {
 				t.Errorf("%s %s: only %.0f%% covered", cn, kind, frac*100)
 			}
 		}
+	}
+}
+
+// TestCheckedLooks pins the texture slots checked against the real client.
+func TestCheckedLooks(t *testing.T) {
+	idx := func(slots []tex, v variant) []int {
+		var out []int
+		for _, s := range slots {
+			out = append(out, s.index(v))
+		}
+		return out
+	}
+	fo := classByName("FOnewearl")
+	nova := variant{costume: 4, skin: 1, face: 0} // "Nova": purple costume, red face paint
+	if got := idx(fo.Body[1:], nova); !slices.Equal(got, []int{107, 108, 109, 118}) {
+		t.Errorf("FOnewearl body %v", got)
+	}
+	if got := idx(fo.Head, nova); !slices.Equal(got, []int{239, 235}) {
+		t.Errorf("FOnewearl head %v", got)
+	}
+	if got := idx(fo.Cap, nova); !slices.Equal(got, []int{116, 116, 117}) {
+		t.Errorf("FOnewearl cap %v", got)
+	}
+	hu := classByName("HUmar") // "Bogo": costume 0
+	if got := idx(hu.Body[1:], variant{}); !slices.Equal(got, []int{0, 1, 2, 77}) {
+		t.Errorf("HUmar body %v", got)
 	}
 }

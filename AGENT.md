@@ -84,6 +84,24 @@ newserv's default value rather than inventing a meaning.
     (`mockclient -scenario combat -join <game> -stay`) in one game on Forest 1.
     Telemetry matched the game: hits, HP (10 after hits, 0 on death), deaths,
     and per-enemy kill dedupe.
+- Two real clients at once (2026-12): a second RetroArch with its own
+  `--config` (copy of `retroarch.cfg` with `system_directory`,
+  `savefile_directory`, `rgui_config_directory` pointing at a copy under
+  `test_artifacts/`), its own `network_cmd_port`, on its own Xvfb display.
+  Each memory card port holds one character; create the second one with NEW
+  GAME on Port B. Notes:
+  - On the second display the keypad sends `KP_Up/KP_Down/KP_Left/KP_Right`,
+    not `KP_8` etc.
+  - A new character's first online login asks for the serial and access
+    key, pre-filled from flash, then shows both on a confirm screen. Don't
+    keep or share screenshots of those screens.
+  - Prompts default to "No" (connect, server terms): press Up, then A. Wait
+    for the text to finish typing before pressing A, or it starts over.
+  - Two copies of the *same* character share a guild card number (the
+    identity includes the name), so use two characters.
+  - The flash stores the DNS address entered at setup. If the host's IP has
+    changed, add the old one to `lo` (`sudo ip addr add <old>/32 dev lo`) and
+    run `bogoma -dns <old>:53 -ip <old>`; remove it afterwards.
 - Codespaces port forwarding probes the listening ports every few seconds.
   Those show up as short sessions with `unexpected EOF` and fill the
   dashboard's packet log. They aren't clients.

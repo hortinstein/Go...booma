@@ -119,10 +119,11 @@ func (s *Set) load(c *class) (*classData, error) {
 	return d, nil
 }
 
-func pick(tex []*image.NRGBA, ix []int) []*image.NRGBA {
-	out := make([]*image.NRGBA, len(ix))
-	for i, k := range ix {
-		if k >= 0 && k < len(tex) {
+// pick resolves a part's texture slots for a costume and skin.
+func pick(tex []*image.NRGBA, slots []tex, l variant) []*image.NRGBA {
+	out := make([]*image.NRGBA, len(slots))
+	for i, t := range slots {
+		if k := t.index(l); k >= 0 && k < len(tex) {
 			out[i] = tex[k]
 		}
 	}
@@ -142,14 +143,21 @@ func choose(ms []*ninja.Model, i int) *ninja.Model {
 	return nil
 }
 
-// PNG renders className, wearing section ID emblem section (-1 for the
-// default), with look (nil for the default) as a square face
-// portrait or a 1:2 full-body image, size pixels high.
-func (s *Set) PNG(className string, section int, look *protocol.Appearance, kind string, size int) ([]byte, error) {
-	c := classByName(className)
+// Character says who to draw.
+type Character struct {
+	Class   string               // protocol.ClassNames, e.g. "HUmar"
+	Section int                  // section ID index (emblem); -1 for the default
+	Look    *protocol.Appearance // nil for the default look
+}
+
+// PNG renders ch as a square face portrait (kind Face) or a 1:2 full-body
+// image (Body), size pixels high (32-512).
+func (s *Set) PNG(ch Character, kind string, size int) ([]byte, error) {
+	c := classByName(ch.Class)
 	if c == nil {
-		return nil, fmt.Errorf("unknown class %q", className)
+		return nil, fmt.Errorf("unknown class %q", ch.Class)
 	}
+	section, look := ch.Section, ch.Look
 	if kind != Face {
 		kind = Body
 	}
@@ -158,7 +166,18 @@ func (s *Set) PNG(className string, section int, look *protocol.Appearance, kind
 	if look != nil {
 		lk = *look
 	}
-	key := fmt.Sprintf("%s/%d/%s/%d/%d/%d/%d/%v", c.Name, section, kind, size, lk.Head, lk.Hair, lk.Face, lk.HairRGB)
+	// Costume, skin and face only count where the class has them mapped.
+	var l variant
+	if c.Costumes > 0 {
+		l.costume = int(lk.Costume) % c.Costumes
+	}
+	if c.Skins > 0 {
+		l.skin = int(lk.Skin) % c.Skins
+	}
+	if c.Faces > 0 {
+		l.face = int(lk.Face) % c.Faces
+	}
+	key := fmt.Sprintf("%s/%d/%s/%d/%d/%d/%v/%v", c.Name, section, kind, size, lk.Head, lk.Hair, lk.HairRGB, l)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if b, ok := s.cache[key]; ok {
@@ -169,17 +188,17 @@ func (s *Set) PNG(className string, section int, look *protocol.Appearance, kind
 		return nil, fmt.Errorf("%s models not available", c.Name)
 	}
 	at := d.body.Bones[headBone]
-	bodyTex := append([]int(nil), c.Body...)
+	bodyTex := append([]tex(nil), c.Body...)
 	if section >= 0 && section < 10 && len(d.tex) > 11 {
-		bodyTex[0] = emblem(len(d.tex), section)
+		bodyTex[0] = tex{Base: emblem(len(d.tex), section)}
 	}
-	parts := []ninja.Part{{Model: d.body, Tex: pick(d.tex, bodyTex)}}
+	parts := []ninja.Part{{Model: d.body, Tex: pick(d.tex, bodyTex, l)}}
 	headIx := 0
 	if c.Android {
 		headIx = int(lk.Head)
 	}
 	if m := choose(d.head, headIx); m != nil {
-		parts = append(parts, ninja.Part{Model: m, Tex: pick(d.tex, c.Head), At: at})
+		parts = append(parts, ninja.Part{Model: m, Tex: pick(d.tex, c.Head, l), At: at})
 	}
 	tint := color.NRGBA{}
 	if lk.HairRGB != [3]uint16{} {
@@ -187,11 +206,11 @@ func (s *Set) PNG(className string, section int, look *protocol.Appearance, kind
 	}
 	if c.Hair != nil {
 		if m := choose(d.hair, int(lk.Hair)); m != nil {
-			parts = append(parts, ninja.Part{Model: m, Tex: pick(d.tex, c.Hair), At: at, Tint: tint})
+			parts = append(parts, ninja.Part{Model: m, Tex: pick(d.tex, c.Hair, l), At: at, Tint: tint})
 		}
 	}
 	if c.Cap != nil && int(lk.Hair) < len(d.cap) && d.cap[lk.Hair] != nil {
-		parts = append(parts, ninja.Part{Model: d.cap[lk.Hair], Tex: pick(d.tex, c.Cap), At: at})
+		parts = append(parts, ninja.Part{Model: d.cap[lk.Hair], Tex: pick(d.tex, c.Cap, l), At: at})
 	}
 	lo, hi := bounds(parts)
 	var img *image.NRGBA

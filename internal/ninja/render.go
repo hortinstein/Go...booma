@@ -40,44 +40,51 @@ func Render(parts []Part, v View, w, h int) *image.NRGBA {
 		y, zz = y*cp-zz*sp, y*sp+zz*cp
 		return [3]float32{float32(w)/2 + x*s, float32(h)/2 - y*s, -zz}
 	}
-	for _, part := range parts {
-		at := part.At
-		if at == (Mat{}) {
-			at = ident()
-		}
-		for _, g := range part.Model.Groups {
-			var tex *image.NRGBA
-			if g.Tex >= 0 && g.Tex < len(part.Tex) {
-				tex = part.Tex[g.Tex]
+	// Pass 0 draws opaque texels and writes depth; pass 1 blends the
+	// translucent ones (soft fur, glows) over them, depth-tested.
+	for pass := 0; pass < 2; pass++ {
+		for _, part := range parts {
+			at := part.At
+			if at == (Mat{}) {
+				at = Identity()
 			}
-			for t := 0; t+8 < len(g.Pos); t += 9 {
-				var wp, sc [3][3]float32
-				for k := 0; k < 3; k++ {
-					wp[k] = at.Apply([3]float32{g.Pos[t+k*3], g.Pos[t+k*3+1], g.Pos[t+k*3+2]})
-					sc[k] = proj(wp[k])
+			for _, g := range part.Model.Groups {
+				var tex *image.NRGBA
+				if g.Tex >= 0 && g.Tex < len(part.Tex) {
+					tex = part.Tex[g.Tex]
 				}
-				// light from the face normal (camera space), two-sided
-				ax, ay, az := wp[1][0]-wp[0][0], wp[1][1]-wp[0][1], wp[1][2]-wp[0][2]
-				bx, by, bz := wp[2][0]-wp[0][0], wp[2][1]-wp[0][1], wp[2][2]-wp[0][2]
-				nx, ny, nz := ay*bz-az*by, az*bx-ax*bz, ax*by-ay*bx
-				nl := float32(math.Sqrt(float64(nx*nx + ny*ny + nz*nz)))
-				light := float32(1)
-				if nl > 0 {
-					d := (nx*0.3 + ny*0.6 + nz*0.75) / nl
-					light = 0.55 + 0.45*float32(math.Abs(float64(d)))
+				for t := 0; t+8 < len(g.Pos); t += 9 {
+					var wp, sc [3][3]float32
+					for k := 0; k < 3; k++ {
+						wp[k] = at.Apply([3]float32{g.Pos[t+k*3], g.Pos[t+k*3+1], g.Pos[t+k*3+2]})
+						sc[k] = proj(wp[k])
+					}
+					// light from the face normal (camera space), two-sided
+					ax, ay, az := wp[1][0]-wp[0][0], wp[1][1]-wp[0][1], wp[1][2]-wp[0][2]
+					bx, by, bz := wp[2][0]-wp[0][0], wp[2][1]-wp[0][1], wp[2][2]-wp[0][2]
+					nx, ny, nz := ay*bz-az*by, az*bx-ax*bz, ax*by-ay*bx
+					nl := float32(math.Sqrt(float64(nx*nx + ny*ny + nz*nz)))
+					light := float32(1)
+					if nl > 0 {
+						d := (nx*0.3 + ny*0.6 + nz*0.75) / nl
+						light = 0.55 + 0.45*float32(math.Abs(float64(d)))
+					}
+					uv := [3][2]float32{}
+					for k := 0; k < 3; k++ {
+						uv[k] = [2]float32{g.UV[t/3*2+k*2], g.UV[t/3*2+k*2+1]}
+					}
+					raster(img, z, sc, uv, tex, light, part.Tint, pass == 1)
 				}
-				uv := [3][2]float32{}
-				for k := 0; k < 3; k++ {
-					uv[k] = [2]float32{g.UV[t/3*2+k*2], g.UV[t/3*2+k*2+1]}
-				}
-				raster(img, z, sc, uv, tex, light, part.Tint)
 			}
 		}
 	}
 	return img
 }
 
-func raster(img *image.NRGBA, zb []float32, p [3][3]float32, uv [3][2]float32, tex *image.NRGBA, light float32, tint color.NRGBA) {
+// raster fills one triangle. The opaque pass draws texels with alpha >= 248
+// and writes depth; the blend pass composites texels with alpha between 8
+// and 247 over what is there, without writing depth.
+func raster(img *image.NRGBA, zb []float32, p [3][3]float32, uv [3][2]float32, tex *image.NRGBA, light float32, tint color.NRGBA, blend bool) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	minX := int(math.Max(0, math.Floor(float64(min(p[0][0], p[1][0], p[2][0])))))
 	maxX := int(math.Min(float64(w-1), math.Ceil(float64(max(p[0][0], p[1][0], p[2][0])))))
@@ -102,6 +109,9 @@ func raster(img *image.NRGBA, zb []float32, p [3][3]float32, uv [3][2]float32, t
 				continue
 			}
 			c := color.NRGBA{200, 200, 200, 255}
+			if tex == nil && blend {
+				continue // untextured is opaque: drawn in the first pass
+			}
 			if tex != nil {
 				u := w0*uv[0][0] + w1*uv[1][0] + w2*uv[2][0]
 				v := w0*uv[0][1] + w1*uv[1][1] + w2*uv[2][1]
@@ -115,14 +125,19 @@ func raster(img *image.NRGBA, zb []float32, p [3][3]float32, uv [3][2]float32, t
 					ty += th
 				}
 				c = tex.NRGBAAt(tx, ty)
-				if c.A < 128 {
+				if opaque := c.A >= 248; opaque == blend || c.A < 8 {
 					continue
 				}
 			}
 			if tint.A != 0 {
 				c.R, c.G, c.B = mul(c.R, tint.R), mul(c.G, tint.G), mul(c.B, tint.B)
 			}
-			img.SetNRGBA(x, y, color.NRGBA{shade(c.R, light), shade(c.G, light), shade(c.B, light), 255})
+			out := color.NRGBA{shade(c.R, light), shade(c.G, light), shade(c.B, light), 255}
+			if blend {
+				img.SetNRGBA(x, y, over(img.NRGBAAt(x, y), out, c.A))
+				continue
+			}
+			img.SetNRGBA(x, y, out)
 			zb[i] = zz
 		}
 	}
@@ -135,4 +150,15 @@ func shade(c uint8, l float32) uint8 {
 		v = 255
 	}
 	return uint8(v)
+}
+
+// over composites src with alpha a onto dst (which may be transparent).
+func over(dst, src color.NRGBA, a uint8) color.NRGBA {
+	sa, da := float32(a)/255, float32(dst.A)/255
+	oa := sa + da*(1-sa)
+	if oa == 0 {
+		return color.NRGBA{}
+	}
+	mix := func(s, d uint8) uint8 { return uint8((float32(s)*sa + float32(d)*da*(1-sa)) / oa) }
+	return color.NRGBA{mix(src.R, dst.R), mix(src.G, dst.G), mix(src.B, dst.B), uint8(oa * 255)}
 }

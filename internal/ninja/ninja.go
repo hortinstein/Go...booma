@@ -28,7 +28,8 @@ import (
 // Mat is a column-major 4x4 matrix.
 type Mat [16]float32
 
-func ident() Mat { return Mat{0: 1, 5: 1, 10: 1, 15: 1} }
+// Identity is the identity matrix.
+func Identity() Mat { return Mat{0: 1, 5: 1, 10: 1, 15: 1} }
 
 func (a Mat) Mul(b Mat) Mat {
 	var r Mat
@@ -52,12 +53,12 @@ func (a Mat) Apply(v [3]float32) [3]float32 {
 	}
 }
 
-func translate(x, y, z float32) Mat { m := ident(); m[12], m[13], m[14] = x, y, z; return m }
-func scale(x, y, z float32) Mat     { m := ident(); m[0], m[5], m[10] = x, y, z; return m }
+func translate(x, y, z float32) Mat { m := Identity(); m[12], m[13], m[14] = x, y, z; return m }
+func scale(x, y, z float32) Mat     { m := Identity(); m[0], m[5], m[10] = x, y, z; return m }
 func rot(axis int, bams int32) Mat {
 	a := float64(bams) * 2 * math.Pi / 65536
 	c, s := float32(math.Cos(a)), float32(math.Sin(a))
-	m := ident()
+	m := Identity()
 	switch axis {
 	case 0:
 		m[5], m[6], m[9], m[10] = c, s, -s, c
@@ -69,11 +70,11 @@ func rot(axis int, bams int32) Mat {
 	return m
 }
 
-// Group is a run of triangles sharing a texture and material.
+// Group is a run of triangles sharing a texture. Transparency comes from
+// the texture's alpha: every PSO material uses source-alpha blending.
 type Group struct {
 	Tex         int       // index into the model's texture list, -1 for none
 	DoubleSided bool      `json:"double_sided,omitempty"`
-	Blend       bool      `json:"blend,omitempty"` // alpha blending
 	Pos         []float32 // x, y, z per vertex, 3 vertices per triangle
 	UV          []float32 // u, v per vertex
 }
@@ -89,7 +90,7 @@ type parser struct {
 	d      []byte
 	cache  map[int][3]float32
 	saved  map[int]int // polygon list cache: index -> chunk offset
-	groups map[[3]int]*Group
+	groups map[[2]int]*Group
 	model  *Model
 	bone   Mat
 	depth  int
@@ -113,8 +114,8 @@ func Parse(file []byte) (*Model, error) {
 	if n < 0x34 || 8+n > len(d) {
 		return nil, errors.New("bad NJCM size")
 	}
-	p := &parser{d: d[8 : 8+n], cache: map[int][3]float32{}, saved: map[int]int{}, groups: map[[3]int]*Group{}, model: &Model{}}
-	if err := p.object(0, ident()); err != nil {
+	p := &parser{d: d[8 : 8+n], cache: map[int][3]float32{}, saved: map[int]int{}, groups: map[[2]int]*Group{}, model: &Model{}}
+	if err := p.object(0, Identity()); err != nil {
 		return nil, err
 	}
 	return p.model, nil
@@ -147,7 +148,7 @@ func (p *parser) object(o int, parent Mat) error {
 		}
 		flags, _ := p.u32(o)
 		model, _ := p.u32(o + 4)
-		local := ident()
+		local := Identity()
 		if flags&0x01 == 0 {
 			local = local.Mul(translate(p.f32(o+8), p.f32(o+12), p.f32(o+16)))
 		}
@@ -205,7 +206,6 @@ func (p *parser) object(o int, parent Mat) error {
 type state struct {
 	tex         int
 	doubleSided bool
-	blend       bool
 }
 
 func (p *parser) chunks(o int) error {
@@ -225,8 +225,6 @@ func (p *parser) chunks(o int) error {
 			o += 2
 		case typ <= 0x07: // bits
 			switch typ {
-			case 0x01: // blend alpha: src/dst factors
-				st.blend = blends(flag)
 			case 0x04: // cache this polygon list for a later bone
 				p.saved[flag] = o + 2
 				return nil
@@ -251,7 +249,6 @@ func (p *parser) chunks(o int) error {
 			if err != nil {
 				return err
 			}
-			st.blend = blends(flag)
 			o += 4 + n*2
 		case typ <= 0x37: // vertex
 			n, err := p.vertices(o, typ, flag)
@@ -400,22 +397,14 @@ func (p *parser) strips(o, typ, flag int, st state) (int, error) {
 }
 
 func (p *parser) group(st state, double bool) *Group {
-	k := [3]int{st.tex, b2i(double), b2i(st.blend)}
+	k := [2]int{st.tex, b2i(double)}
 	g := p.groups[k]
 	if g == nil {
-		g = &Group{Tex: st.tex, DoubleSided: double, Blend: st.blend}
+		g = &Group{Tex: st.tex, DoubleSided: double}
 		p.groups[k] = g
 		p.model.Groups = append(p.model.Groups, g)
 	}
 	return g
-}
-
-// blends: source factor in bits 3-5, destination in 0-2 (4 = source alpha,
-// 5 = inverse source alpha, 1 = one). SA/ISA is ordinary transparency, SA/ONE
-// additive glow; anything else is drawn opaque (alpha-tested).
-func blends(flag int) bool {
-	src, dst := flag>>3&7, flag&7
-	return src == 4 && (dst == 5 || dst == 1)
 }
 
 func b2i(b bool) int {
@@ -424,6 +413,3 @@ func b2i(b bool) int {
 	}
 	return 0
 }
-
-// Identity is the identity matrix.
-func Identity() Mat { return ident() }

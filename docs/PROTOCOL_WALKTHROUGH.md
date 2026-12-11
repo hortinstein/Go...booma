@@ -312,9 +312,11 @@ packet its hex dump next to the field list. Pointing at a byte highlights its
 field and the reverse. RECV = the server read it (shown after decryption),
 SEND = the server wrote it (shown before encryption).
 
-**Network map** (`static/network.js`): the server in the middle, the login
-gate and each ship around it, the lobbies and games on each ship, and the
-clients in each room. Packets travel as dots: green client → room → ship
+**Network map** (`static/network.js`): a top-down tree by default, with
+the server at the top, then the login gate and each ship, the lobbies and
+games on each ship, and the clients in each room (wrapped into rows of six);
+the layout menu switches to a radial view with the server in the middle,
+and the choice is remembered. Packets travel as dots: green client → room → ship
 (RECV), blue ship → room → client (SEND), orange client → room → client
 (relayed). Clicking a node lists its traffic, each packet expandable to the
 same annotated hex.
@@ -341,13 +343,24 @@ and Blue Burst; the disc's `SetDataTableOn.rel` lists them. A quest picks its
 own layouts in its script (`map_designate`), so in a quest the match view
 assumes layout 0, which is what BoGoma's built-in quests use.
 
-**Map backgrounds from your disc.** BoGoma ships no map art. `cmd/extract`
-reads your own disc image (`.cdi`, `.gdi` or `.iso`; convert CHD with
-`chdman extractcd`) and renders every area layout from the game's collision
-mesh:
+**Game data from your disc.** BoGoma ships no game art. Give the server
+your own disc image (`.cdi`, `.gdi` or `.iso`; convert CHD with
+`chdman extractcd`) and it builds floor plans and character models into the
+git-ignored `data/` directory:
 
-    go run ./cmd/extract -disc roms/pso.cdi
+    go run ./cmd/bogoma -disc roms/pso.cdi
 
+On a fresh checkout that's the only step: the first start extracts in the
+background (a few seconds once the image is in the page cache; reading a
+cold 800 MB image can take a minute) while the servers come up, and
+`data/disc.json` records which disc and extractor version produced the
+data, so later starts skip it. Without `-disc`, the server uses the only
+image in `roms/` when `data/` has no game data yet. `go run ./cmd/extract
+-disc roms/pso.cdi` does the same by hand (`-force` also replaces hand-made
+map fits). Both call `internal/gamedata`, the one entry point to the
+parsers (`disc`, `mapgeo`, `ninja`, `pvr`, `avatar`).
+
+Floor plans are rendered from the game's collision mesh.
 It writes `data/maps/AA-LL.svg` (area, layout: `03-02` is Cave 1 layout 2),
 exact fits in `data/maps/maps.json` and the map sections in
 `data/maps/sections.json`, all under the git-ignored `data/`. Where things
@@ -362,11 +375,14 @@ lines up with player positions with no calibration.
 Any other image can still be used: put it in `data/maps/`, open a match on
 that floor, press **Add map**, then drag, scale, rotate or mirror it until
 the trails follow its paths, and **Save**. Hand fits are saved under the
-room's area layout, and `cmd/extract` won't overwrite them unless you pass
-`-force`.
+room's area layout, and extraction won't overwrite them unless you pass
+`-force` to `cmd/extract`.
+
+Checked with two real clients (Flycast, December 2026): their positions on
+Pioneer 2 and Forest 1 fall on the walkable areas of the extracted plans.
 
 **Players on the Network map.** Client nodes show the player's character.
-`cmd/extract` also copies the character models from your disc to the
+Extraction also copies the character models from your disc to the
 git-ignored `data/models/`: per class (letters A–I in class order) a body
 `PL?BDY00.NJ`, heads `PL?HED*.NJ`, hair `PL?HAI*.NJ`, caps `PL?CAP*.NJ` and
 the textures `PL?TEX.AFS`. When that directory exists the server renders
@@ -386,13 +402,21 @@ draws a sketch from the appearance data instead (`static/avatar.js`).
   body texture slot 0 is the emblem.
 - From the appearance (61/98): android head number, hair style (cap with the
   same number where the class has caps), hair colour as a tint over the
-  grey hair texture, and the section ID emblem. Costume and skin colour
-  variants still use the default textures: which archive textures each
-  costume uses differs per class and isn't mapped yet.
+  grey hair texture and the section ID emblem for every class. Costume,
+  skin and face are mapped for the classes checked against the real client:
+  each texture slot is `base + costume*a + skin*b + face*c` in
+  `internal/avatar/classes.go`. FOnewearl: 26 textures per costume (4 skins x
+  torso, skirt, limbs; gloves; cap), faces `238 + 4*face + skin`. HUmar: 3
+  per costume plus a panel at `77 + costume`. The other classes still show
+  their default costume until someone checks them the same way.
+- Translucency comes from texture alpha (every material uses source-alpha
+  blending): opaque texels first, soft ones (fur, glows) blended over them.
+- Caps with their own bones (FOnewearl's hat) are posed by animation data
+  in the game; in bind pose they sit askew.
 - The default texture slots per class follow the layout documented by the
   dashgl/psov2 viewer (GPLv3, read as a format reference only; no code
   copied). Its indices come from the PC archives; the Dreamcast archives
-  differ for FOnewearl (hair texture 258, not 160).
+  differ for FOnewearl.
 
 Hovering a client shows who and where it is, with a live window of the
 packets to, from and relayed for it. Clicking opens everything captured

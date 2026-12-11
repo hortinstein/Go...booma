@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bogoma/internal/config"
@@ -50,8 +51,8 @@ type Dashboard struct {
 	logMu   sync.Mutex
 	logTail []world.Event // recent log lines, replayed to new SSE clients
 
-	maps    mapStore    // match view backgrounds (maps.go)
-	avatars *avatar.Set // character renders (avatars.go); nil without disc models
+	maps    mapStore                   // match view backgrounds (maps.go)
+	avatars atomic.Pointer[avatar.Set] // character renders (avatars.go); nil without disc models
 }
 
 // SetMapsDir sets the directory holding map images and maps.json.
@@ -466,7 +467,7 @@ func (d *Dashboard) meta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enemies": enemies, "objects": objects, "floors": protocol.FloorNames, "colors": colorTable(),
 		"classes": protocol.ClassNames, "section_ids": protocol.SectionIDNames, "commands": commands,
-		"avatars": d.avatars != nil,
+		"avatars": d.avatars.Load() != nil,
 	})
 }
 

@@ -25,6 +25,7 @@ Needs Go 1.24+. No other dependencies.
 
 ```sh
 go run ./cmd/bogoma                 # login gate 9000/9001/9100/9200/9201, ships 5110+, DNS :5353
+go run ./cmd/bogoma -disc roms/pso.cdi   # same, plus floor plans and character portraits from your disc
 open http://localhost:8080          # dashboard
 go run ./cmd/mockclient             # a headless Dreamcast logs in, chats, takes a quest, fights
 go run ./cmd/mockclient -scenario stress -n 30
@@ -43,20 +44,19 @@ between them: RECV, SEND and client-to-client relays). Clicking a room (in
 Live Sessions, or double-clicking it on the map) opens its **match view**: the
 game's settings, players, enemies hit and killed, and a top-down plot per
 floor of where everyone has walked and where kills, hits and deaths
-happened. Map plans for every area and layout can be extracted from your own
-disc image (`go run ./cmd/extract -disc roms/pso.cdi`, written to the
-git-ignored `data/maps/`); they line up with player positions with no
-calibration. The same command copies the character models to `data/models/`,
-and the Network map then shows each player's actual character (head, hair
-style and colour, section ID), rendered by the server; without them it draws
-a sketch from the appearance data. Hovering a client shows a live window of
+happened. Start the server with `-disc` pointing at your own disc image
+(or put the image in `roms/`) and it extracts, once, the floor plans for
+every area and layout and the character models into the git-ignored
+`data/`. The plans line up with player positions with no calibration, and
+the Network map shows each player's actual character, rendered by the
+server; without the disc it draws a sketch from the appearance data. Hovering a client shows a live window of
 its traffic, and
 clicking opens everything captured for that player. See section 11 of the
 walkthrough.
 
-Useful flags for `bogoma`: `-verbose` (log every packet), `-dns :53`,
-`-no-dns`, `-ip 192.168.1.20` (address sent to clients), `-dashboard :8080`,
-`-data data`.
+Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
+`-verbose` (log every packet), `-dns :53`, `-no-dns`, `-ip 192.168.1.20`
+(address sent to clients), `-dashboard :8080`, `-data data`.
 
 ## 📦 Directory Structure
 

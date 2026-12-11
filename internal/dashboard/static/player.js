@@ -122,7 +122,7 @@ function pvRender() {
   // Keep an expanded packet expanded (and the list still) while it's open.
   const traffic = PV.open && $("pv-traffic") ? null : pvTraffic(s, 150);
   $("pv-body").innerHTML = `<div class="pv-grid">
-    <div class="pv-figure card">${avatarHTML(d, "body", 300)}<div class="sub" style="text-align:center">${avatarURL(d, "body", 300) ? "model from your disc: head, hair, hair colour and emblem from the appearance data (costume and skin colours not yet)" : "sketch from the character's appearance data"}</div></div>
+    <div class="pv-figure card">${avatarHTML(d, "body", 300)}<div class="sub" style="text-align:center">${avatarURL(d, "body", 300) ? "model from your disc, dressed from the appearance data" : "sketch from the character's appearance data"}</div></div>
     <div class="pv-meta">
       <div class="card"><h2>Who</h2>${kv([
         ["Session", "s" + d.session_id], ["Address", d.addr ? `<span class="mono">${esc(d.addr)}</span>` : ""], ["Connected for", esc(d.connected)],

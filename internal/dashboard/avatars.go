@@ -11,13 +11,15 @@ import (
 )
 
 // SetAvatars enables character renders from disc models (nil disables).
-func (d *Dashboard) SetAvatars(s *avatar.Set) { d.avatars = s }
+// It may be called while serving (models extracted in the background).
+func (d *Dashboard) SetAvatars(s *avatar.Set) { d.avatars.Store(s) }
 
 // avatarImage renders a connected player's character:
 // GET /api/avatar/{session}?kind=face|body&size=N. 404 when no disc models
 // were extracted, so the page falls back to its drawn sketch.
 func (d *Dashboard) avatarImage(w http.ResponseWriter, r *http.Request) {
-	if d.avatars == nil {
+	set := d.avatars.Load()
+	if set == nil {
 		writeErr(w, http.StatusNotFound, fmt.Errorf("no character models: run extract with your disc"))
 		return
 	}
@@ -35,7 +37,7 @@ func (d *Dashboard) avatarImage(w http.ResponseWriter, r *http.Request) {
 	if size == 0 {
 		size = 128
 	}
-	png, err := d.avatars.PNG(p.Class, slices.Index(protocol.SectionIDNames, p.SectionID), p.Look, r.URL.Query().Get("kind"), size)
+	png, err := set.PNG(avatar.Character{Class: p.Class, Section: slices.Index(protocol.SectionIDNames, p.SectionID), Look: p.Look}, r.URL.Query().Get("kind"), size)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, err)
 		return
