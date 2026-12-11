@@ -76,6 +76,20 @@ func (p *Player) Send(cmd, flag byte, payload []byte) error {
 	return p.sender.Send(cmd, flag, payload)
 }
 
+// RelaySender is implemented by senders that can tag forwarded data with its
+// origin for the packet inspector (see protocol.PacketHook).
+type RelaySender interface {
+	SendFrom(from int, cmd, flag byte, payload []byte) error
+}
+
+// Relay sends data that originated with another player (from may be nil).
+func (p *Player) Relay(from *Player, cmd, flag byte, payload []byte) error {
+	if rs, ok := p.sender.(RelaySender); ok && from != nil {
+		return rs.SendFrom(from.SessionID, cmd, flag, payload)
+	}
+	return p.Send(cmd, flag, payload)
+}
+
 // Name returns the character name or a placeholder.
 func (p *Player) Name() string {
 	if p.HasChar && p.Char.Name != "" {
@@ -114,6 +128,7 @@ type Room struct {
 	Difficulty byte
 	SectionID  byte
 	Seed       uint32
+	Variations protocol.Variations // map layouts per floor, sent in 64
 	Leader     int
 	QuestID    string
 	Created    time.Time
@@ -122,6 +137,19 @@ type Room struct {
 	// enemy damage bookkeeping for telemetry: enemy index -> last total damage
 	enemyDamage map[uint16]int
 	enemyDead   map[uint16]bool
+
+	// match map (roommap.go): per-floor position samples and combat events,
+	// and the names of every session that has been in the room
+	tracks map[int]*floorTrack
+	names  map[int]string
+	seq    int64 // last sample number handed out
+}
+
+func (r *Room) id() uint32 {
+	if r == nil {
+		return 0
+	}
+	return r.ID
 }
 
 // Members returns non-nil slots.
@@ -440,7 +468,7 @@ func (w *World) CreateGame(p *Player, name, password string, difficulty byte, se
 		sec = p.Char.SectionID
 	}
 	r := &Room{ID: w.nextRoomID, Kind: KindGame, Ship: p.Ship, Block: p.Block, Name: name, Password: password,
-		Difficulty: difficulty, SectionID: sec, Seed: seed, Slots: make([]*Player, GameSlots), Created: time.Now(),
+		Difficulty: difficulty, SectionID: sec, Seed: seed, Variations: RandomVariations(seed), Slots: make([]*Player, GameSlots), Created: time.Now(),
 		enemyDamage: map[uint16]int{}, enemyDead: map[uint16]bool{}}
 	w.nextRoomID++
 	w.rooms[r.ID] = r
@@ -474,7 +502,7 @@ func (w *World) Games(ship, block int) []*Room {
 		if r.Kind == KindGame && r.Ship == ship && r.Block == block {
 			cp := *r
 			cp.Slots = append([]*Player(nil), r.Slots...)
-			cp.enemyDamage, cp.enemyDead = nil, nil
+			cp.enemyDamage, cp.enemyDead, cp.tracks, cp.names = nil, nil, nil, nil
 			out = append(out, &cp)
 		}
 	}

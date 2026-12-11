@@ -24,7 +24,7 @@ func (s *Session) notifyLeave(res world.LeaveResult) {
 	}
 	payload := protocol.LeaveLobby(byte(res.ClientID), byte(res.Leader))
 	for _, m := range res.Remaining {
-		m.Send(cmd, byte(res.ClientID), payload)
+		m.Relay(s.player, cmd, byte(res.ClientID), payload)
 	}
 }
 
@@ -71,7 +71,7 @@ func (s *Session) joinLobbyInBlock(block, num int) error {
 	me := []protocol.LobbyPlayer{s.player.LobbyPlayer()}
 	for _, o := range jr.Others {
 		flag, payload := protocol.JoinLobby(byte(o.ClientID), byte(jr.Leader), lobbyIdx, byte(block), 0, me)
-		o.Send(protocol.CmdAddToLobby, flag, payload)
+		o.Relay(s.player, protocol.CmdAddToLobby, flag, payload)
 	}
 	s.srv.logf("%s joined %s as client %d (%d players)", s.name(), jr.Room.Label(), jr.ClientID, len(jr.Members))
 	if cfg.Welcome.LobbyGreeting != "" {
@@ -99,7 +99,7 @@ func (s *Session) onChat(p protocol.Packet) error {
 	s.srv.World.RecordChat(s.player, sanitize(clean))
 	payload := protocol.HeaderText(s.player.GuildCard, s.player.Name()+"\t"+text)
 	for _, m := range s.srv.World.RoomMembers(s.player, false) {
-		m.Send(protocol.CmdChat, 0, payload)
+		m.Relay(s.player, protocol.CmdChat, 0, payload)
 	}
 	return nil
 }
@@ -109,7 +109,7 @@ func (s *Session) onChat(p protocol.Packet) error {
 func (s *Session) onBroadcast(p protocol.Packet) {
 	s.srv.World.ObserveSubcommands(s.player, p.Payload, nil)
 	for _, m := range s.srv.World.RoomMembers(s.player, true) {
-		m.Send(p.Command, p.Flag, p.Payload)
+		m.Relay(s.player, p.Command, p.Flag, p.Payload)
 	}
 }
 
@@ -118,7 +118,7 @@ func (s *Session) onTarget(p protocol.Packet) {
 	target := s.srv.World.MemberByClientID(s.player, int(p.Flag))
 	s.srv.World.ObserveSubcommands(s.player, p.Payload, target)
 	if target != nil {
-		target.Send(p.Command, p.Flag, p.Payload)
+		target.Relay(s.player, p.Command, p.Flag, p.Payload)
 	}
 }
 
@@ -197,12 +197,12 @@ func (s *Session) sendJoinGame(jr world.JoinResult) {
 		lp := m.LobbyPlayer()
 		slots[m.ClientID] = &lp
 	}
-	flag, payload := protocol.JoinGame(byte(jr.ClientID), byte(jr.Leader), r.Difficulty, r.SectionID, r.Seed, slots)
+	flag, payload := protocol.JoinGame(byte(jr.ClientID), byte(jr.Leader), r.Difficulty, r.SectionID, r.Seed, r.Variations, slots)
 	s.send(protocol.CmdJoinGame, flag, payload)
 	me := []protocol.LobbyPlayer{s.player.LobbyPlayer()}
 	for _, o := range jr.Others {
 		f, pl := protocol.JoinLobby(byte(o.ClientID), byte(jr.Leader), 0, 0, 0, me)
-		o.Send(protocol.CmdAddToGame, f, pl)
+		o.Relay(s.player, protocol.CmdAddToGame, f, pl)
 	}
 	s.srv.World.SetStage(s.player, "game", -1, 0)
 }

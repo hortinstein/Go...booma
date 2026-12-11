@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"os/signal"
 	"sort"
@@ -185,25 +186,30 @@ func run(i int, nm string, stop chan struct{}) error {
 }
 
 // idle keeps the client alive when -stay is set, wandering and chatting.
+// Each client walks its own smooth loop (a Lissajous curve) so the
+// dashboard's match map has realistic trails to draw.
 func idle(c *mockclient.Client, stop chan struct{}) error {
 	if !*stay {
 		c.Drain(300 * time.Millisecond)
 		return nil
 	}
-	t := time.NewTicker(3 * time.Second)
+	t := time.NewTicker(500 * time.Millisecond)
 	defer t.Stop()
-	k := 0
-	for {
+	seed := float64(c.ClientID + 1)
+	cx, cz := float32(seed*40), float32(-seed*25)
+	for k := 1; ; k++ {
 		select {
 		case <-stop:
 			return nil
 		case <-t.C:
-			k++
-			c.Move(int16(c.Floor), float32(k%20)*5, 0, float32(k%7)*5)
-			if k%5 == 0 {
-				c.Chat(fmt.Sprintf("still here (%d)", k))
+			a := float64(k) * 0.06
+			x := cx + float32(120*math.Sin(a*(1+seed*0.13)))
+			z := cz + float32(80*math.Sin(a*(1.7+seed*0.07)+seed))
+			c.Move(int16(c.Floor), x, 0, z)
+			if k%30 == 0 {
+				c.Chat(fmt.Sprintf("still here (%d)", k/2))
 			}
-			c.Drain(100 * time.Millisecond)
+			c.Drain(50 * time.Millisecond)
 		}
 	}
 }

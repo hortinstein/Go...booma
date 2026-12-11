@@ -52,9 +52,10 @@ Every Dreamcast packet starts with a 4-byte header:
 
 Sizes are always a multiple of 4: `Conn.WritePacket` pads payloads with zeros.
 `Conn.ReadPacket` decrypts the 4 header bytes first, reads `size-4` more
-bytes, decrypts them, and returns a `Packet`. Both directions can be
-recorded in the packet inspector (`world.PacketLog.Record`), which is what
-the dashboard's hex log and `bogoma -verbose` show.
+bytes, decrypts them, and returns a `Packet`. Both directions pass through
+`Conn.Hook`, which records them in the packet log (`World.RecordPacket`):
+that is what the dashboard's Packets and Network tabs and `bogoma -verbose`
+show (section 11).
 
 ## 1. DNS — `internal/dns/dns.go`
 
@@ -274,6 +275,133 @@ Measured with 3 mock clients in a quest and after a 30-client stress run:
 about 16 MB RSS, 1–2 MB Go heap (`/api/snapshot` → `runtime`). The packet
 log is a fixed ring (`packet_log_size`, default 500 entries); capture is on,
 live streaming of every packet to the browser is off until you tick it.
+
+## 11. Watching the protocol — Packets and Network tabs
+
+Every packet, in both directions, goes through one hook:
+
+```
+Conn.ReadPacket / Conn.WritePacketFrom
+  -> Conn.Hook(dir, packet, relayedFrom)          internal/protocol/conn.go
+  -> World.RecordPacket                           internal/world/telemetry.go
+       adds where it happened: player, ship, block, room, and for forwarded
+       data the session it came from
+  -> PacketLog.RecordContext
+       protocol.Describe annotates the bytes       internal/protocol/describe.go
+       credentials are overwritten in the stored hex
+  -> ring buffer (/api/packets) and, while a viewer is open,
+     an EvPacket event -> /api/packets/stream (batched every 100 ms)
+```
+
+`protocol.Describe` turns a packet into a summary ("Chat from Bogo (GC
+4213...): hi") and a list of fields, each an offset and length from the
+first header byte with a name, value and note. It uses the same layouts as
+the parsers in `structs.go` and `subcommands.go`, and `FuzzDescribe` checks
+that no field ever points outside the packet.
+
+**Where data comes from.** When the server forwards one client's data to
+another (chat, 6x movement and combat, guild cards, 65/68 join notices), it
+calls `Player.Relay(from, ...)` instead of `Send`; the session implements
+`world.RelaySender` and passes the origin to `Conn.WritePacketFrom`, which
+only hands it to the hook. That is how the inspector can say "forwarded from
+s2 Alice to s4 Bob" although the bytes on the wire carry no such field.
+
+**Packets tab** (`static/packets.js`): the live list on the left (filters for
+direction, session, text, and hiding pings/movement), and for the selected
+packet its hex dump next to the field list. Pointing at a byte highlights its
+field and the reverse. RECV = the server read it (shown after decryption),
+SEND = the server wrote it (shown before encryption).
+
+**Network map** (`static/network.js`): the server in the middle, the login
+gate and each ship around it, the lobbies and games on each ship, and the
+clients in each room. Packets travel as dots: green client → room → ship
+(RECV), blue ship → room → client (SEND), orange client → room → client
+(relayed). Clicking a node lists its traffic, each packet expandable to the
+same annotated hex.
+
+**Match view** (`static/match.js`, `GET /api/rooms/{id}?since=n`, data kept in
+`world/roommap.go`): opened from a room. Each room remembers, per floor, the
+positions its players reported (6x20/3E/3F/40/42, thinned to one sample per
+4 world units or 2 s) and every combat event placed where it happened. The
+plot is top-down, x right and z down in world units. BoGoma has no map
+geometry, so the trails sketch the areas as players walk them. Quest spawn
+points in the .dat are relative to map sections and can't be placed without
+the game's map files, so a quest's enemies are listed per floor, not drawn.
+The page polls once a second; `since` is the room's sample counter, so only
+new samples are sent.
+
+**Map layouts.** Each game picks a layout per floor, and the 64 command
+carries the choice: 16 × {layout, entities}. Layout picks the geometry
+(`MAP_CAVE01_02`) and entities the enemy/object set (`MAP_CAVE01_02_01E.DAT`).
+BoGoma picks them like retail servers (newserv `generate_variations`), from
+the game's seed: Forest 1 and 2 have one geometry with 5 entity sets, Caves,
+Mines and Ruins have 3 geometries × 2 entity sets each, the rest is fixed
+(`world/layouts.go`). Retail DC v2 uses the same Episode 1 set as GameCube
+and Blue Burst; the disc's `SetDataTableOn.rel` lists them. A quest picks its
+own layouts in its script (`map_designate`), so in a quest the match view
+assumes layout 0, which is what BoGoma's built-in quests use.
+
+**Map backgrounds from your disc.** BoGoma ships no map art. `cmd/extract`
+reads your own disc image (`.cdi`, `.gdi` or `.iso`; convert CHD with
+`chdman extractcd`) and renders every area layout from the game's collision
+mesh:
+
+    go run ./cmd/extract -disc roms/pso.cdi
+
+It writes `data/maps/AA-LL.svg` (area, layout: `03-02` is Cave 1 layout 2),
+exact fits in `data/maps/maps.json` and the map sections in
+`data/maps/sections.json`, all under the git-ignored `data/`. Where things
+are on the disc: geometry in `PSO/SCENE/MAP_*C.REL` (collision) and
+`MAP_*N.REL` (render data and the section table), enemy and object sets in
+`PSO/SET/`. Collision faces are 0x44 bytes (three vertices, normal, bounding
+sphere, flags); walkable floor carries flag 0x1 or 0x40, walls 0x20, and
+invisible barriers 0x40000000 (`internal/mapgeo`). The coordinates are world
+coordinates, the same ones the movement subcommands report, so the plan
+lines up with player positions with no calibration.
+
+Any other image can still be used: put it in `data/maps/`, open a match on
+that floor, press **Add map**, then drag, scale, rotate or mirror it until
+the trails follow its paths, and **Save**. Hand fits are saved under the
+room's area layout, and `cmd/extract` won't overwrite them unless you pass
+`-force`.
+
+**Players on the Network map.** Client nodes show the player's character.
+`cmd/extract` also copies the character models from your disc to the
+git-ignored `data/models/`: per class (letters A–I in class order) a body
+`PL?BDY00.NJ`, heads `PL?HED*.NJ`, hair `PL?HAI*.NJ`, caps `PL?CAP*.NJ` and
+the textures `PL?TEX.AFS`. When that directory exists the server renders
+portraits itself, `GET /api/avatar/{session}?kind=face|body&size=N` (PNG,
+cached per look), and `/api/meta` reports `avatars: true`; without it the page
+draws a sketch from the appearance data instead (`static/avatar.js`).
+
+- Models are Ninja chunk models (`internal/ninja`): an `NJCM` tree of bones
+  (`flags, model, pos, angle (0x10000 = full turn), scale, child, sibling`)
+  whose models hold vertex chunks (a shared vertex cache, with weighted
+  vertices for skinning) and polygon chunks (texture, material, triangle
+  strips with UVs). Rendered in bind pose; head, hair and cap hang from body
+  bone 59.
+- Textures are PVR (`internal/pvr`) in an AFS archive: twiddled, VQ and small
+  VQ (with mipmaps) and rectangle, in ARGB1555, RGB565 or ARGB4444. The last
+  11 textures of each archive are the ten section ID emblems and a blank;
+  body texture slot 0 is the emblem.
+- From the appearance (61/98): android head number, hair style (cap with the
+  same number where the class has caps), hair colour as a tint over the
+  grey hair texture, and the section ID emblem. Costume and skin colour
+  variants still use the default textures: which archive textures each
+  costume uses differs per class and isn't mapped yet.
+- The default texture slots per class follow the layout documented by the
+  dashgl/psov2 viewer (GPLv3, read as a format reference only; no code
+  copied). Its indices come from the PC archives; the Dreamcast archives
+  differ for FOnewearl (hair texture 258, not 160).
+
+Hovering a client shows who and where it is, with a live window of the
+packets to, from and relayed for it. Clicking opens everything captured
+(`GET /api/players/{session}`): character, look, stats, decoded inventory
+slots, location, combat and the full live traffic with annotated hex.
+
+Nothing is decoded for the stream unless a Packets or Network tab is open
+(`PacketLog.Watch`). Capture into the ring buffer can be turned off in the
+Packets tab; 30 mock clients stay under 18 MB RSS with it on.
 
 ## Corrections to the prompt
 

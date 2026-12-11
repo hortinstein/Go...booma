@@ -65,7 +65,12 @@ func (d Direction) String() string {
 
 // PacketHook observes every packet that crosses a Conn (after decryption /
 // before encryption). The dashboard's packet inspector is built on this.
-type PacketHook func(dir Direction, p Packet)
+//
+// relayedFrom is whatever the writer passed to WritePacketFrom: the server
+// passes the session ID of the client whose data it is forwarding (a chat
+// line, a 6x movement update), so the inspector can draw where a packet came
+// from. It is 0 for packets read, and for packets the writer composed itself.
+type PacketHook func(dir Direction, p Packet, relayedFrom int)
 
 // Conn frames PSO packets on top of a TCP connection and applies the stream
 // cipher once it has been enabled.
@@ -140,13 +145,19 @@ func (c *Conn) ReadPacket() (Packet, error) {
 	}
 	p := Packet{Command: hdr[0], Flag: hdr[1], Payload: body}
 	if c.Hook != nil {
-		c.Hook(c.dir(false), p)
+		c.Hook(c.dir(false), p, 0)
 	}
 	return p, nil
 }
 
 // WritePacket pads, encrypts and sends one packet.
 func (c *Conn) WritePacket(cmd, flag byte, payload []byte) error {
+	return c.WritePacketFrom(0, cmd, flag, payload)
+}
+
+// WritePacketFrom is WritePacket for data that is being forwarded on behalf
+// of someone else; relayedFrom only reaches the Hook (see PacketHook).
+func (c *Conn) WritePacketFrom(relayedFrom int, cmd, flag byte, payload []byte) error {
 	size := HeaderSize + len(payload)
 	if size%4 != 0 {
 		size += 4 - size%4
@@ -162,7 +173,7 @@ func (c *Conn) WritePacket(cmd, flag byte, payload []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if c.Hook != nil {
-		c.Hook(c.dir(true), Packet{Command: cmd, Flag: flag, Payload: buf[HeaderSize:]})
+		c.Hook(c.dir(true), Packet{Command: cmd, Flag: flag, Payload: buf[HeaderSize:]}, relayedFrom)
 	}
 	if c.send != nil {
 		c.send.XOR(buf)

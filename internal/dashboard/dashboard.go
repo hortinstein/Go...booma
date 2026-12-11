@@ -4,13 +4,19 @@
 // receives live data over Server-Sent Events from /api/events:
 //
 //	event: snapshot   every 2s, the whole world.Snapshot (players, rooms, telemetry)
-//	event: chat|combat|guildcard|room|session|log|packet|quest|config|dns
+//	event: chat|combat|guildcard|room|session|log|quest|config|dns
 //	                  individual world.Broker events as they happen
+//
+// Packets have their own stream, /api/packets/stream, opened only while the
+// Packets or Network tab is showing: decoding and sending every packet costs
+// more than everything else together, so nothing is published when nobody
+// is looking.
 //
 // and edits configuration and quests through small JSON endpoints.
 package dashboard
 
 import (
+	"bogoma/internal/avatar"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -30,7 +36,7 @@ import (
 	"bogoma/internal/world"
 )
 
-//go:embed static/index.html
+//go:embed static
 var static embed.FS
 
 // Dashboard is the HTTP handler.
@@ -43,7 +49,13 @@ type Dashboard struct {
 
 	logMu   sync.Mutex
 	logTail []world.Event // recent log lines, replayed to new SSE clients
+
+	maps    mapStore    // match view backgrounds (maps.go)
+	avatars *avatar.Set // character renders (avatars.go); nil without disc models
 }
+
+// SetMapsDir sets the directory holding map images and maps.json.
+func (d *Dashboard) SetMapsDir(dir string) { d.maps.dir = dir }
 
 const logTailSize = 100
 
@@ -68,6 +80,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d := &Dashboard{Config: cfg, World: w, Quests: q, mux: http.NewServeMux()}
 	d.page = template.Must(template.ParseFS(static, "static/index.html"))
 	d.mux.HandleFunc("GET /{$}", d.index)
+	d.mux.Handle("GET /static/", http.FileServerFS(static)) // packets.js, network.js
 	d.mux.HandleFunc("GET /api/snapshot", d.snapshot)
 	d.mux.HandleFunc("GET /api/events", d.events)
 	d.mux.HandleFunc("GET /api/config", d.getConfig)
@@ -79,6 +92,13 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("POST /api/quests/{id}/reset", d.resetQuest)
 	d.mux.HandleFunc("GET /api/quests/{id}/{file}", d.downloadQuest)
 	d.mux.HandleFunc("GET /api/packets", d.getPackets)
+	d.mux.HandleFunc("GET /api/packets/stream", d.packetStream)
+	d.mux.HandleFunc("GET /api/rooms/{id}", d.roomDetail)
+	d.mux.HandleFunc("GET /api/players/{session}", d.playerDetail)
+	d.mux.HandleFunc("GET /api/avatar/{session}", d.avatarImage)
+	d.mux.HandleFunc("GET /api/maps", d.listMaps)
+	d.mux.HandleFunc("PUT /api/maps/{key}", d.putMap)
+	d.mux.HandleFunc("GET /maps/{file}", d.mapImage)
 	d.mux.HandleFunc("POST /api/packets", d.setPackets)
 	d.mux.HandleFunc("GET /api/meta", d.meta)
 	d.mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {
@@ -120,27 +140,12 @@ func (d *Dashboard) snapshot(w http.ResponseWriter, r *http.Request) {
 //
 //	event: <type>\ndata: <json>\n\n
 func (d *Dashboard) events(w http.ResponseWriter, r *http.Request) {
-	flusher, ok := w.(http.Flusher)
+	send, ok := sse(w)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
 	ch, unsub := d.World.Broker.Subscribe(256)
 	defer unsub()
-	send := func(typ string, v any) bool {
-		data, err := json.Marshal(v)
-		if err != nil {
-			return true
-		}
-		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", typ, data); err != nil {
-			return false
-		}
-		flusher.Flush()
-		return true
-	}
 	if !send("snapshot", d.World.Snapshot()) {
 		return
 	}
@@ -163,9 +168,94 @@ func (d *Dashboard) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case ev, ok := <-ch:
-			if !ok || !send(ev.Type, ev) {
+			if !ok {
 				return
 			}
+			if ev.Type == world.EvPacket {
+				continue // see packetStream
+			}
+			if !send(ev.Type, ev) {
+				return
+			}
+		}
+	}
+}
+
+// sse prepares w for Server-Sent Events and returns a sender.
+func sse(w http.ResponseWriter) (func(typ string, v any) bool, bool) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return nil, false
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	return func(typ string, v any) bool {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return true
+		}
+		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", typ, data); err != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}, true
+}
+
+// packetStream is the live packet feed behind the Packets and Network tabs:
+//
+//	event: backlog  the most recent world.PacketRecords (?n=, default 300), oldest first
+//	event: packets  the records captured since the last event, oldest first
+//
+// Live packets are batched every 100 ms so a busy game doesn't turn into
+// thousands of tiny writes.
+func (d *Dashboard) packetStream(w http.ResponseWriter, r *http.Request) {
+	send, ok := sse(w)
+	if !ok {
+		return
+	}
+	ch, unsub := d.World.Broker.Subscribe(4096)
+	defer unsub()
+	unwatch := d.World.Packets.Watch()
+	defer unwatch()
+	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+	if n <= 0 {
+		n = 300
+	}
+	if !send("backlog", d.World.Packets.Recent(n)) {
+		return
+	}
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	keepalive := time.NewTicker(15 * time.Second)
+	defer keepalive.Stop()
+	var batch []world.PacketRecord
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			if rec, isPkt := ev.Data.(world.PacketRecord); isPkt && ev.Type == world.EvPacket {
+				batch = append(batch, rec)
+			}
+		case <-tick.C:
+			if len(batch) == 0 {
+				continue
+			}
+			if !send("packets", batch) {
+				return
+			}
+			batch = batch[:0]
+		case <-keepalive.C:
+			if _, err := io.WriteString(w, ": keepalive\n\n"); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
 		}
 	}
 }
@@ -376,6 +466,7 @@ func (d *Dashboard) meta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enemies": enemies, "objects": objects, "floors": protocol.FloorNames, "colors": colorTable(),
 		"classes": protocol.ClassNames, "section_ids": protocol.SectionIDNames, "commands": commands,
+		"avatars": d.avatars != nil,
 	})
 }
 
@@ -385,4 +476,70 @@ func colorTable() map[string]string {
 		out[string(k)] = v
 	}
 	return out
+}
+
+// roomDetail serves the match view: GET /api/rooms/{id}?since=<n>. Map
+// samples and events are incremental (newer than since); everything else is
+// sent in full. For a quest, "quest" adds its per-floor enemy counts from
+// the .dat (which can't be placed on the map: see world/roommap.go).
+func (d *Dashboard) roomDetail(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 32)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("bad room id"))
+		return
+	}
+	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+	room, ok := d.World.RoomDetail(uint32(id), since)
+	if !ok {
+		writeErr(w, http.StatusNotFound, fmt.Errorf("room %d no longer exists", id))
+		return
+	}
+	type questFloor struct {
+		Floor   int            `json:"floor"`
+		Name    string         `json:"name"`
+		Enemies int            `json:"enemies"`
+		ByType  map[string]int `json:"by_type"`
+	}
+	type questInfo struct {
+		ID     string       `json:"id"`
+		Name   string       `json:"name"`
+		Floors []questFloor `json:"floors"`
+	}
+	out := map[string]any{"room": room}
+	if room.Quest != "" {
+		if q, ok := d.Quests.Get(room.Quest); ok {
+			qi := questInfo{ID: q.ID, Name: q.Name}
+			for _, f := range q.Floors {
+				qf := questFloor{Floor: int(f.Floor), Name: protocol.FloorName(int(f.Floor)), Enemies: len(f.Enemies), ByType: map[string]int{}}
+				for _, e := range f.Enemies {
+					name := quest.EnemyNames[e.Type]
+					if name == "" {
+						name = fmt.Sprintf("0x%X", e.Type)
+					}
+					qf.ByType[name]++
+				}
+				if qf.Enemies > 0 {
+					qi.Floors = append(qi.Floors, qf)
+				}
+			}
+			out["quest"] = qi
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// playerDetail serves GET /api/players/{session}: one connected player with
+// inventory and recent combat. Traffic comes from the packet stream.
+func (d *Dashboard) playerDetail(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("session"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("bad session id"))
+		return
+	}
+	p, ok := d.World.PlayerDetail(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, fmt.Errorf("session %d is not connected", id))
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
 }

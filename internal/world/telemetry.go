@@ -154,6 +154,7 @@ func (w *World) setPosition(p *Player, pos protocol.Position) {
 		if pos.Floor >= 0 && p.room != nil && p.room.Kind == KindGame {
 			p.Floor = pos.Floor
 		}
+		w.recordTrackLocked(p)
 	}
 	w.mu.Unlock()
 }
@@ -161,6 +162,7 @@ func (w *World) setPosition(p *Player, pos protocol.Position) {
 func (w *World) combatEvent(p *Player, e CombatEvent) {
 	e.Time = time.Now()
 	w.mu.Lock()
+	w.recordMapEventLocked(p, e)
 	w.combat = append(w.combat, e)
 	if len(w.combat) > maxCombat {
 		w.combat = w.combat[len(w.combat)-maxCombat:]
@@ -173,17 +175,46 @@ func (w *World) combatEvent(p *Player, e CombatEvent) {
 // Packet log
 
 // PacketRecord is one logged packet.
+//
+// Hex holds the decrypted packet as it was framed: the 4-byte header followed
+// by the payload (cut at maxDump bytes, see Truncated), with credentials
+// overwritten. Fields annotate byte ranges of Hex (offsets from the header),
+// so the dashboard can show each byte next to what it means.
 type PacketRecord struct {
 	Seq     uint64    `json:"seq"`
 	Time    time.Time `json:"time"`
 	Session int       `json:"session"`
-	Dir     string    `json:"dir"`
+	Dir     string    `json:"dir"` // C->S (server received) or S->C (server sent)
 	Command byte      `json:"command"`
 	Flag    byte      `json:"flag"`
 	Size    int       `json:"size"`
 	Name    string    `json:"name"`
 	Hex     string    `json:"hex"`
+
+	Truncated bool             `json:"truncated,omitempty"`
+	Summary   string           `json:"summary"`
+	Fields    []protocol.Field `json:"fields,omitempty"`
+	More      bool             `json:"more_fields,omitempty"`
+
+	PacketContext
 }
+
+// PacketContext says where a packet was in the world: whose connection it
+// crossed, where that player was, and (for forwarded data) who it came from.
+type PacketContext struct {
+	Player   string `json:"player"`
+	Stage    string `json:"stage"`
+	Ship     int    `json:"ship"` // -1 at the login gate
+	Block    int    `json:"block"`
+	RoomID   uint32 `json:"room_id,omitempty"`
+	Room     string `json:"room,omitempty"`
+	From     int    `json:"from,omitempty"` // session whose data the server forwarded (0: the server's own)
+	FromName string `json:"from_name,omitempty"`
+}
+
+// maxDump bounds the hex kept per packet. A quest chunk (13) is 0x418 bytes
+// and fits; 61 character data (0x4F4) is cut short.
+const maxDump = 0x420
 
 // PacketLog keeps a ring buffer of recent packets plus rate counters.
 type PacketLog struct {
@@ -195,7 +226,8 @@ type PacketLog struct {
 	bytes    atomic.Uint64
 	rate     atomic.Uint64 // packets in the last full second
 	enabled  atomic.Bool   // capture hex dumps into the ring
-	stream   atomic.Bool   // also publish each packet on the broker
+	stream   atomic.Bool   // always publish each packet on the broker
+	watchers atomic.Int32  // open live packet views (they also turn publishing on)
 	broker   *Broker
 	lastTick uint64
 }
@@ -224,15 +256,29 @@ func (l *PacketLog) sampler() {
 func (l *PacketLog) SetEnabled(on bool)   { l.enabled.Store(on) }
 func (l *PacketLog) SetStreaming(on bool) { l.stream.Store(on) }
 func (l *PacketLog) Enabled() bool        { return l.enabled.Load() }
-func (l *PacketLog) Streaming() bool      { return l.stream.Load() }
+func (l *PacketLog) Streaming() bool      { return l.stream.Load() || l.watchers.Load() > 0 }
 func (l *PacketLog) Rate() uint64         { return l.rate.Load() }
 func (l *PacketLog) Total() uint64        { return l.total.Load() }
 func (l *PacketLog) Bytes() uint64        { return l.bytes.Load() }
 
-// Record logs one packet (called from the connection hook).
+// Watch registers a live viewer: while at least one is registered, every
+// captured packet is published as an EvPacket event. Call the returned
+// function when the viewer goes away.
+func (l *PacketLog) Watch() (unwatch func()) {
+	l.watchers.Add(1)
+	var once sync.Once
+	return func() { once.Do(func() { l.watchers.Add(-1) }) }
+}
+
+// Record logs one packet with no world context (tests, tools).
 func (l *PacketLog) Record(session int, dir protocol.Direction, p protocol.Packet) {
+	l.RecordContext(session, dir, p, PacketContext{Ship: -1})
+}
+
+// RecordContext logs one packet together with where it happened.
+func (l *PacketLog) RecordContext(session int, dir protocol.Direction, p protocol.Packet, ctx PacketContext) {
 	l.total.Add(1)
-	l.bytes.Add(uint64(len(p.Payload) + 4))
+	l.bytes.Add(uint64(len(p.Payload) + protocol.HeaderSize))
 	if !l.enabled.Load() {
 		return
 	}
@@ -245,12 +291,21 @@ func (l *PacketLog) Record(session int, dir protocol.Direction, p protocol.Packe
 		}
 		name = fmt.Sprintf("%s/%s", name, sub)
 	}
-	dump := p.Payload
-	if len(dump) > 256 {
-		dump = dump[:256]
+	desc := protocol.Describe(dir, p)
+	raw := protocol.RawPacket(p)
+	for _, s := range desc.Secret {
+		for i := s.Off; i < s.Off+s.Len && i < len(raw); i++ {
+			if raw[i] != 0 {
+				raw[i] = '*'
+			}
+		}
 	}
 	rec := PacketRecord{Time: time.Now(), Session: session, Dir: dir.String(), Command: p.Command, Flag: p.Flag,
-		Size: len(p.Payload) + 4, Name: name, Hex: hex.EncodeToString(dump)}
+		Size: len(raw), Name: name, Summary: desc.Summary, Fields: desc.Fields, More: desc.More, PacketContext: ctx}
+	if len(raw) > maxDump {
+		raw, rec.Truncated = raw[:maxDump], true
+	}
+	rec.Hex = hex.EncodeToString(raw)
 	l.mu.Lock()
 	l.seq++
 	rec.Seq = l.seq
@@ -259,9 +314,31 @@ func (l *PacketLog) Record(session int, dir protocol.Direction, p protocol.Packe
 		l.records = l.records[len(l.records)-l.size:]
 	}
 	l.mu.Unlock()
-	if l.stream.Load() {
+	if l.Streaming() {
 		l.broker.Publish(EvPacket, rec)
 	}
+}
+
+// RecordPacket logs a packet that crossed p's connection. relayedFrom is the
+// session ID of the client whose data the server forwarded, or 0.
+func (w *World) RecordPacket(p *Player, dir protocol.Direction, pkt protocol.Packet, relayedFrom int) {
+	if !w.Packets.Enabled() {
+		w.Packets.RecordContext(p.SessionID, dir, pkt, PacketContext{})
+		return
+	}
+	w.mu.RLock()
+	ctx := PacketContext{Player: p.Name(), Stage: p.Stage, Ship: p.Ship, Block: p.Block}
+	if p.room != nil {
+		ctx.RoomID, ctx.Room = p.room.ID, p.room.Label()
+	}
+	if relayedFrom != 0 {
+		ctx.From = relayedFrom
+		if o, ok := w.players[relayedFrom]; ok {
+			ctx.FromName = o.Name()
+		}
+	}
+	w.mu.RUnlock()
+	w.Packets.RecordContext(p.SessionID, dir, pkt, ctx)
 }
 
 // Recent returns up to n most recent records.
@@ -279,28 +356,30 @@ func (l *PacketLog) Recent(n int) []PacketRecord {
 
 // PlayerView is the JSON shape of a player on the dashboard.
 type PlayerView struct {
-	SessionID int               `json:"session_id"`
-	Addr      string            `json:"addr"`
-	Connected string            `json:"connected"`
-	Stage     string            `json:"stage"`
-	GuildCard uint32            `json:"guild_card"`
-	Name      string            `json:"name"`
-	Class     string            `json:"class"`
-	SectionID string            `json:"section_id"`
-	Level     uint32            `json:"level"`
-	EXP       uint32            `json:"exp"`
-	Meseta    uint32            `json:"meseta"`
-	Stats     map[string]uint16 `json:"stats"`
-	HP        *int              `json:"current_hp"` // nil until the client reports HP
-	Items     []string          `json:"items"`
-	Ship      int               `json:"ship"`
-	Block     int               `json:"block"`
-	Room      string            `json:"room"`
-	ClientID  int               `json:"client_id"`
-	Floor     string            `json:"floor"`
-	Position  [3]float32        `json:"position"`
-	Combat    Combat            `json:"combat"`
-	Bot       bool              `json:"bot"`
+	SessionID int                  `json:"session_id"`
+	Addr      string               `json:"addr"`
+	Connected string               `json:"connected"`
+	Stage     string               `json:"stage"`
+	GuildCard uint32               `json:"guild_card"`
+	Name      string               `json:"name"`
+	Class     string               `json:"class"`
+	SectionID string               `json:"section_id"`
+	Level     uint32               `json:"level"`
+	EXP       uint32               `json:"exp"`
+	Meseta    uint32               `json:"meseta"`
+	Stats     map[string]uint16    `json:"stats"`
+	HP        *int                 `json:"current_hp"` // nil until the client reports HP
+	Items     []string             `json:"items"`
+	Ship      int                  `json:"ship"`
+	Block     int                  `json:"block"`
+	Room      string               `json:"room"`
+	RoomID    uint32               `json:"room_id,omitempty"`
+	ClientID  int                  `json:"client_id"`
+	Floor     string               `json:"floor"`
+	Position  [3]float32           `json:"position"`
+	Combat    Combat               `json:"combat"`
+	Bot       bool                 `json:"bot"`
+	Look      *protocol.Appearance `json:"look,omitempty"` // character-creation look
 }
 
 // PlayerView renders one player (takes the read lock).
@@ -313,7 +392,7 @@ func (w *World) PlayerView(p *Player) PlayerView {
 func (w *World) playerViewLocked(p *Player) PlayerView {
 	v := PlayerView{SessionID: p.SessionID, Addr: p.Addr, Connected: time.Since(p.ConnectedAt).Round(time.Second).String(),
 		Stage: p.Stage, GuildCard: p.GuildCard, Name: p.Name(), Ship: p.Ship, Block: p.Block, Room: p.room.Label(),
-		ClientID: p.ClientID, Floor: protocol.FloorName(p.Floor), Position: [3]float32{p.X, p.Y, p.Z}, Combat: p.Combat,
+		RoomID: p.room.id(), ClientID: p.ClientID, Floor: protocol.FloorName(p.Floor), Position: [3]float32{p.X, p.Y, p.Z}, Combat: p.Combat,
 		Bot: p.Bot}
 	if p.HPKnown {
 		hp := p.CurrentHP
@@ -323,6 +402,8 @@ func (w *World) playerViewLocked(p *Player) PlayerView {
 		c := p.Char
 		v.Class, v.SectionID, v.Level, v.EXP, v.Meseta = c.ClassName(), c.SectionIDName(), c.Level, c.EXP, c.Meseta
 		v.Stats = map[string]uint16{"ATP": c.ATP, "MST": c.MST, "EVP": c.EVP, "HP stat": c.HP, "DFP": c.DFP, "ATA": c.ATA, "LCK": c.LCK}
+		look := c.Look
+		v.Look = &look
 		for _, it := range c.Items {
 			s := strings.ToUpper(hex.EncodeToString(it.Data1[:6]))
 			if it.Equipped {
@@ -345,6 +426,9 @@ type RoomView struct {
 	Quest      string   `json:"quest"`
 	Leader     int      `json:"leader"`
 	Members    []string `json:"members"`
+	Sessions   []int    `json:"sessions"` // session IDs of the members, in slot order
+	Name       string   `json:"name"`
+	Number     int      `json:"number,omitempty"` // lobby number
 	Age        string   `json:"age"`
 }
 
@@ -425,13 +509,14 @@ func (w *World) Snapshot() Snapshot {
 		if len(r.Members()) == 0 {
 			continue
 		}
-		rv := RoomView{ID: r.ID, Kind: r.Kind, Label: r.Label(), Ship: r.Ship, Block: r.Block, Quest: r.QuestID,
+		rv := RoomView{ID: r.ID, Kind: r.Kind, Label: r.Label(), Ship: r.Ship, Block: r.Block, Quest: r.QuestID, Name: r.Name, Number: r.Number,
 			Leader: r.Leader, Age: time.Since(r.Created).Round(time.Second).String()}
 		if r.Kind == KindGame && int(r.Difficulty) < len(difficultyNames) {
 			rv.Difficulty = difficultyNames[r.Difficulty]
 		}
 		for _, m := range r.Members() {
 			rv.Members = append(rv.Members, fmt.Sprintf("%d:%s", m.ClientID, m.Name()))
+			rv.Sessions = append(rv.Sessions, m.SessionID)
 		}
 		s.Rooms = append(s.Rooms, rv)
 	}

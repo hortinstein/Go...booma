@@ -124,6 +124,10 @@ func TestFullLifecycle(t *testing.T) {
 		}
 	}
 
+	// The packet log knows where each copy of the chat came from: the
+	// copy the server sent Bob is tagged with Alice's session.
+	checkChatRelayLogged(t, srv.World)
+
 	// Guild card: Alice -> Bob via 62/6x06.
 	a.SendGuildCard(b.ClientID, "Ranger for hire")
 	p, err := b.Expect(protocol.CmdTargetCommand)
@@ -306,5 +310,49 @@ func TestCheatChatCommands(t *testing.T) {
 	first := []byte{protocol.SubWriteSwitchFlag, 0x03, 0xFF, 0xFF, 0, 0, 0, 0, 0x00, 0x00, 0x00, 0x03}
 	if len(p.Payload) != 256*12 || !bytes.Equal(p.Payload[:12], first) || p.Payload[12+8] != 1 {
 		t.Fatalf("unlock packet: %d bytes, starts % x", len(p.Payload), p.Payload[:24])
+	}
+}
+
+func checkChatRelayLogged(t *testing.T, w *world.World) {
+	t.Helper()
+	sessions := map[string]int{}
+	for _, p := range w.Snapshot().Players {
+		sessions[p.Name] = p.SessionID
+	}
+	var recv, relay *world.PacketRecord
+	waitFor(t, "chat packets in the log", func() bool {
+		recv, relay = nil, nil
+		for _, r := range w.Packets.Recent(0) {
+			r := r
+			switch {
+			case r.Command == protocol.CmdChat && r.Dir == "C->S" && r.Session == sessions["Alice"]:
+				recv = &r
+			case r.Command == protocol.CmdChat && r.Dir == "S->C" && r.Session == sessions["BotBob"]:
+				relay = &r
+			}
+		}
+		return recv != nil && relay != nil
+	})
+	if recv.From != 0 || recv.Player != "Alice" || recv.RoomID == 0 || recv.Ship != 0 {
+		t.Errorf("received chat context: %+v", recv.PacketContext)
+	}
+	if relay.From != sessions["Alice"] || relay.FromName != "Alice" || relay.Player != "BotBob" || relay.RoomID != recv.RoomID {
+		t.Errorf("relayed chat context: %+v", relay.PacketContext)
+	}
+	if !strings.Contains(relay.Summary, "Chat from Alice") || len(relay.Fields) == 0 {
+		t.Errorf("relayed chat description: %q, %d fields", relay.Summary, len(relay.Fields))
+	}
+	// A ship connection is placed on its ship from its first packet (02).
+	welcomes := 0
+	for _, r := range w.Packets.Recent(0) {
+		if r.Command == protocol.CmdStartCrypt {
+			welcomes++
+			if r.Ship != 0 || r.Stage != "ship" {
+				t.Errorf("ship welcome logged with ship %d stage %q", r.Ship, r.Stage)
+			}
+		}
+	}
+	if welcomes == 0 {
+		t.Error("no ship welcome (02) in the packet log")
 	}
 }

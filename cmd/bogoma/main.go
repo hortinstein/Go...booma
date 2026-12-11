@@ -8,6 +8,7 @@
 package main
 
 import (
+	"bogoma/internal/avatar"
 	"errors"
 	"flag"
 	"fmt"
@@ -122,6 +123,11 @@ func main() {
 
 	// Dashboard
 	dash := dashboard.New(store, w, catalog)
+	dash.SetMapsDir(filepath.Join(*dataDir, "maps"))
+	if set, err := avatar.Open(os.DirFS(filepath.Join(*dataDir, "models"))); err == nil {
+		dash.SetAvatars(set)
+		log.Printf("character models loaded from %s", filepath.Join(*dataDir, "models"))
+	}
 	httpSrv := &http.Server{Addr: cfg.Network.DashboardAddr, Handler: dash, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

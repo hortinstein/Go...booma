@@ -25,6 +25,13 @@ Last checked against commit `000c8adab70d` (2026-12-05).
 | Quest `.bin` header and script opcodes | `src/QuestScript.hh` | `internal/quest/bin.go` |
 | PRS compression | `src/Compression.cc` | `internal/prs` |
 
+When you add or change a packet layout, also annotate it in
+`internal/protocol/describe.go` (the dashboard's Packets tab shows those
+fields next to the hex). Mark credentials with `secret()` so they are masked
+in the stored hex, and run `go test -fuzz FuzzDescribe ./internal/protocol`
+for a minute. Forwarded data goes through `Player.Relay(from, ...)`, not
+`Send`, so the inspector can show where it came from.
+
 `TestStructSizes` in `internal/protocol/protocol_test.go` pins our struct
 sizes to newserv's `__packed_ws__` sizes. Keep it in step when adding packets.
 
@@ -85,6 +92,12 @@ newserv's default value rather than inventing a meaning.
 
 - Disc images (`*.cdi`, `*.gdi`, `*.chd`, `roms/`) and `test_artifacts/` are
   git-ignored. Keep them that way.
+- Anything extracted from a disc (`cmd/extract` output: `data/maps/*.svg`,
+  `maps.json`, `sections.json`, the `data/models/` model and texture files,
+  and anything rendered from them) is game data: it
+  stays under the git-ignored `data/` and is never committed. Tests that need
+  a real disc read it from `BOGOMA_DISC` and skip without it; unit tests use
+  synthetic files.
 - No real serial numbers or access keys in code, tests, docs or commits; use
   dummy values in captured-packet tests (parsers don't validate them). Keep
   masking access keys in logs (`mask()` in `session.go`).

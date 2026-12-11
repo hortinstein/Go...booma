@@ -341,25 +341,27 @@ const (
 
 // Offsets inside the 0x41C character block.
 const (
-	offNumItems  = 0x000
-	offItems     = 0x004
-	offStats     = InventorySize        // 0x34C
-	offATP       = offStats + 0x00      // u16
-	offMST       = offStats + 0x02      // u16
-	offEVP       = offStats + 0x04      // u16
-	offHP        = offStats + 0x06      // u16 (HP stat, not current HP)
-	offDFP       = offStats + 0x08      // u16
-	offATA       = offStats + 0x0A      // u16
-	offLCK       = offStats + 0x0C      // u16
-	offLevel     = offStats + 0x18      // u32, zero-based
-	offEXP       = offStats + 0x1C      // u32
-	offMeseta    = offStats + 0x20      // u32
-	offVisual    = offStats + 0x24      // 0x370
-	offName      = offVisual + 0x00     // char[0x10]
-	offNameColor = offVisual + 0x10 + 8 // u32 ARGB
-	offSectionID = offVisual + 0x10 + 0x20
-	offClass     = offVisual + 0x10 + 0x21
-	offCostume   = offVisual + 0x10 + 0x28
+	offNumItems    = 0x000
+	offItems       = 0x004
+	offStats       = InventorySize        // 0x34C
+	offATP         = offStats + 0x00      // u16
+	offMST         = offStats + 0x02      // u16
+	offEVP         = offStats + 0x04      // u16
+	offHP          = offStats + 0x06      // u16 (HP stat, not current HP)
+	offDFP         = offStats + 0x08      // u16
+	offATA         = offStats + 0x0A      // u16
+	offLCK         = offStats + 0x0C      // u16
+	offLevel       = offStats + 0x18      // u32, zero-based
+	offEXP         = offStats + 0x1C      // u32
+	offMeseta      = offStats + 0x20      // u32
+	offVisual      = offStats + 0x24      // 0x370
+	offName        = offVisual + 0x00     // char[0x10]
+	offNameColor   = offVisual + 0x10 + 8 // u32 ARGB
+	offSectionID   = offVisual + 0x10 + 0x20
+	offClass       = offVisual + 0x10 + 0x21
+	offCostume     = offVisual + 0x10 + 0x28
+	offProportionX = offVisual + 0x10 + 0x38 // f32
+	offProportionY = offVisual + 0x10 + 0x3C // f32
 )
 
 // ClassNames indexes char_class on v1/v2.
@@ -379,7 +381,49 @@ type Character struct {
 	ATP, MST, EVP, HP, DFP, ATA, LCK uint16
 	NumItems                         int
 	Items                            []Item
+	Look                             Appearance
 	Raw                              []byte // 0x41C bytes: inventory + disp, echoed in lobby joins
+}
+
+// Appearance is the character-creation look (PlayerVisualConfig in newserv,
+// offsets from the shared block at disp+0x10): which model parts and
+// colours the client builds the character from.
+type Appearance struct {
+	NameColor   uint32    `json:"name_color"` // ARGB
+	ClassFlags  uint32    `json:"class_flags"`
+	Costume     uint16    `json:"costume"`
+	Skin        uint16    `json:"skin"`
+	Face        uint16    `json:"face"`
+	Head        uint16    `json:"head"`
+	Hair        uint16    `json:"hair"`
+	HairRGB     [3]uint16 `json:"hair_rgb"`
+	ProportionX float32   `json:"proportion_x"` // build, 0 (slim) .. 1 (broad)
+	ProportionY float32   `json:"proportion_y"` // height, 0 (short) .. 1 (tall)
+}
+
+// ItemCategory names an item's kind from the first bytes of data1.
+func (it Item) Category() string {
+	switch it.Data1[0] {
+	case 0:
+		return "Weapon"
+	case 1:
+		switch it.Data1[1] {
+		case 1:
+			return "Armor"
+		case 2:
+			return "Shield"
+		case 3:
+			return "Unit"
+		}
+		return "Armor"
+	case 2:
+		return "Mag"
+	case 3:
+		return "Tool"
+	case 4:
+		return "Meseta"
+	}
+	return "Unknown"
 }
 
 // Item is one inventory slot (12 bytes of data1 identify the item).
@@ -421,6 +465,14 @@ func ParseCharacter(p []byte) (Character, error) {
 		NumItems: int(raw[offNumItems]),
 		Raw:      raw,
 	}
+	sh := offVisual + 0x10
+	c.Look = Appearance{
+		NameColor: U32At(raw, sh+0x08), ClassFlags: U32At(raw, sh+0x24),
+		Costume: U16At(raw, sh+0x28), Skin: U16At(raw, sh+0x2A), Face: U16At(raw, sh+0x2C), Head: U16At(raw, sh+0x2E),
+		Hair: U16At(raw, sh+0x30), HairRGB: [3]uint16{U16At(raw, sh+0x32), U16At(raw, sh+0x34), U16At(raw, sh+0x36)},
+		ProportionX: clamp01(math.Float32frombits(U32At(raw, offProportionX))),
+		ProportionY: clamp01(math.Float32frombits(U32At(raw, offProportionY))),
+	}
 	if c.NumItems > 30 {
 		c.NumItems = 30
 	}
@@ -458,6 +510,22 @@ func NewCharacterRaw(name string, class, sectionID byte, level uint32, meseta ui
 	binary.LittleEndian.PutUint32(raw[offNameColor:], 0xFFFFFFFF)
 	raw[offSectionID] = sectionID
 	raw[offClass] = class
+	// A varied but plausible look, derived from the name so it's stable.
+	h := uint32(2166136261)
+	for i := 0; i < len(name); i++ {
+		h = (h ^ uint32(name[i])) * 16777619
+	}
+	sh := offVisual + 0x10
+	binary.LittleEndian.PutUint16(raw[sh+0x28:], uint16(h%9))        // costume
+	binary.LittleEndian.PutUint16(raw[sh+0x2A:], uint16(h>>4%3))     // skin
+	binary.LittleEndian.PutUint16(raw[sh+0x2C:], uint16(h>>6%5))     // face
+	binary.LittleEndian.PutUint16(raw[sh+0x2E:], uint16(h>>9%3))     // head
+	binary.LittleEndian.PutUint16(raw[sh+0x30:], uint16(h>>11%7))    // hair
+	binary.LittleEndian.PutUint16(raw[sh+0x32:], uint16(h>>13&0xFF)) // hair r, g, b
+	binary.LittleEndian.PutUint16(raw[sh+0x34:], uint16(h>>17&0xFF))
+	binary.LittleEndian.PutUint16(raw[sh+0x36:], uint16(h>>21&0xFF))
+	binary.LittleEndian.PutUint32(raw[offProportionX:], math.Float32bits(float32(h>>24%100)/100))
+	binary.LittleEndian.PutUint32(raw[offProportionY:], math.Float32bits(float32(h>>8%100)/100))
 	return raw
 }
 
@@ -524,15 +592,22 @@ func LeaveLobby(clientID, leaderID byte) []byte {
 	return []byte{clientID, leaderID, 1, 0}
 }
 
+// Variations is the 64 command's map choice for each floor: {layout,
+// entities}. Layout picks the geometry (MAP_CAVE01_<layout>), entities the
+// enemy/object set (..._<layout>_<entities>E.DAT). All zero is always valid.
+type Variations [16][2]uint32
+
 // JoinGame builds 64 for DCv2 (0x10C bytes):
 //
 //	0x000 variations (16 x {u32 layout, u32 entities})
 //	0x080 lobby data x4 (by slot)
 //	0x100 u8 client_id, leader_id, disable_udp, difficulty, battle_mode, event, section_id, challenge_mode
 //	0x108 u32 random_seed
-func JoinGame(clientID, leaderID, difficulty, sectionID byte, seed uint32, slots [4]*LobbyPlayer) (byte, []byte) {
+func JoinGame(clientID, leaderID, difficulty, sectionID byte, seed uint32, vars Variations, slots [4]*LobbyPlayer) (byte, []byte) {
 	b := &Builder{}
-	b.Zero(0x80) // variation 0 for every area: always valid
+	for _, v := range vars {
+		b.U32(v[0]).U32(v[1])
+	}
 	n := 0
 	for _, p := range slots {
 		if p == nil {
@@ -670,4 +745,14 @@ func U64BEAt(p []byte, off int) uint64 {
 		return 0
 	}
 	return binary.BigEndian.Uint64(p[off:])
+}
+
+func clamp01(f float32) float32 {
+	if f != f || f < 0 {
+		return 0
+	}
+	if f > 1 {
+		return 1
+	}
+	return f
 }

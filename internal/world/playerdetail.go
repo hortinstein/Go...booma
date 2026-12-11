@@ -1,0 +1,61 @@
+package world
+
+import (
+	"encoding/hex"
+	"strings"
+	"time"
+)
+
+// PlayerDetail is everything the dashboard knows about one session: the
+// player card plus the decoded inventory and the player's recent combat.
+type PlayerDetail struct {
+	PlayerView
+	Since       time.Time     `json:"since"` // connection time
+	Inventory   []InvItem     `json:"inventory"`
+	Events      []CombatEvent `json:"events"` // newest last, up to 100
+	RoomLabel   string        `json:"room_label,omitempty"`
+	RoomMembers []string      `json:"room_members,omitempty"`
+}
+
+// InvItem is one inventory slot. Names need the game's item tables, which
+// BoGoma doesn't ship; Data is the raw 12-byte item code.
+type InvItem struct {
+	Slot     int    `json:"slot"`
+	Category string `json:"category"`
+	Data     string `json:"data"`
+	ID       string `json:"id"`
+	Equipped bool   `json:"equipped"`
+}
+
+// PlayerDetail returns the detail for a connected session.
+func (w *World) PlayerDetail(session int) (PlayerDetail, bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	p, ok := w.players[session]
+	if !ok {
+		return PlayerDetail{}, false
+	}
+	d := PlayerDetail{PlayerView: w.playerViewLocked(p), Since: p.ConnectedAt, Inventory: []InvItem{}, Events: []CombatEvent{}}
+	if p.HasChar {
+		for i, it := range p.Char.Items {
+			d.Inventory = append(d.Inventory, InvItem{Slot: i, Category: it.Category(), Data: strings.ToUpper(hex.EncodeToString(it.Data1[:])),
+				ID: strings.ToUpper(hex.EncodeToString([]byte{byte(it.ID >> 24), byte(it.ID >> 16), byte(it.ID >> 8), byte(it.ID)})), Equipped: it.Equipped})
+		}
+	}
+	name := p.Name()
+	for _, e := range w.combat {
+		if e.Player == name {
+			d.Events = append(d.Events, e)
+		}
+	}
+	if len(d.Events) > 100 {
+		d.Events = d.Events[len(d.Events)-100:]
+	}
+	if p.room != nil {
+		d.RoomLabel = p.room.Label()
+		for _, m := range p.room.Members() {
+			d.RoomMembers = append(d.RoomMembers, m.Name())
+		}
+	}
+	return d, true
+}

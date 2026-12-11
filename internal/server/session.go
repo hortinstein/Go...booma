@@ -41,9 +41,14 @@ type Session struct {
 func newSession(s *Server, c net.Conn, kind Kind, ship int) *Session {
 	sess := &Session{srv: s, conn: protocol.NewConn(c), kind: kind, ship: ship}
 	sess.player = s.World.AddPlayer(c.RemoteAddr().String(), sess)
+	if kind == KindShip {
+		// Known from the port alone, before the client says anything; the
+		// packet inspector uses it to place the connection on its ship.
+		s.World.SetStage(sess.player, "ship", ship, 0)
+	}
 	id := sess.player.SessionID
-	sess.conn.Hook = func(dir protocol.Direction, p protocol.Packet) {
-		s.World.Packets.Record(id, dir, p)
+	sess.conn.Hook = func(dir protocol.Direction, p protocol.Packet, from int) {
+		s.World.RecordPacket(sess.player, dir, p, from)
 		if s.Verbose {
 			log.Printf("[s%d] %s %02X %-16s flag=%02X size=%#x", id, dir, p.Command, protocol.CommandName(p.Command), p.Flag, len(p.Payload)+4)
 		}
@@ -54,6 +59,12 @@ func newSession(s *Server, c net.Conn, kind Kind, ship int) *Session {
 // Send implements world.Sender.
 func (s *Session) Send(cmd, flag byte, payload []byte) error {
 	return s.conn.WritePacket(cmd, flag, payload)
+}
+
+// SendFrom implements world.RelaySender: it sends data forwarded from
+// session from, which the packet inspector shows as coming from that client.
+func (s *Session) SendFrom(from int, cmd, flag byte, payload []byte) error {
+	return s.conn.WritePacketFrom(from, cmd, flag, payload)
 }
 
 func (s *Session) send(cmd, flag byte, payload []byte) {

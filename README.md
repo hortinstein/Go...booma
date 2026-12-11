@@ -35,6 +35,25 @@ To play from RetroArch/Flycast, follow [docs/RETROARCH_SETUP.md](docs/RETROARCH_
 (BBA options, DNS, US/EU discs and the Hunter's License). To learn how the
 protocol works, read [docs/PROTOCOL_WALKTHROUGH.md](docs/PROTOCOL_WALKTHROUGH.md).
 
+The dashboard has seven tabs: live sessions and chat, characters and guild
+cards, combat telemetry, server controls, the quest editor, **Packets**
+(every packet as it arrives, its raw hex next to a decoded field list) and
+**Network map** (ships, rooms and clients as nodes with packets flowing
+between them: RECV, SEND and client-to-client relays). Clicking a room (in
+Live Sessions, or double-clicking it on the map) opens its **match view**: the
+game's settings, players, enemies hit and killed, and a top-down plot per
+floor of where everyone has walked and where kills, hits and deaths
+happened. Map plans for every area and layout can be extracted from your own
+disc image (`go run ./cmd/extract -disc roms/pso.cdi`, written to the
+git-ignored `data/maps/`); they line up with player positions with no
+calibration. The same command copies the character models to `data/models/`,
+and the Network map then shows each player's actual character (head, hair
+style and colour, section ID), rendered by the server; without them it draws
+a sketch from the appearance data. Hovering a client shows a live window of
+its traffic, and
+clicking opens everything captured for that player. See section 11 of the
+walkthrough.
+
 Useful flags for `bogoma`: `-verbose` (log every packet), `-dns :53`,
 `-no-dns`, `-ip 192.168.1.20` (address sent to clients), `-dashboard :8080`,
 `-data data`.
@@ -59,7 +78,7 @@ Useful flags for `bogoma`: `-verbose` (log every packet), `-dns :53`,
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
-│   └── dashboard/      # Embedded web UI (5 tabs), SSE, config and quest editor APIs
+│   └── dashboard/      # Embedded web UI (7 tabs), SSE, config/quest APIs, live packet stream
 ├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
 ├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
 ├── docs/               # Protocol walkthrough and emulator setup
@@ -70,12 +89,12 @@ Useful flags for `bogoma`: `-verbose` (log every packet), `-dns :53`,
 
 | Milestone | Server side (tested headlessly) | On a real Dreamcast/Flycast |
 |-----------|---------------------------------|-----------------------------|
-| 1. DNS + encrypted handshake | cipher test vectors, DNS tests, mock login | to verify (`milestone1_handshake.pad`) |
-| 2. Login, live config, ship/block menus, character data | integration test; live banner/ship edits reach the next login | to verify (`milestone2_ship_menu.pad`) |
-| 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | to verify (`milestone3_lobby.pad`) |
-| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | to verify (`milestone4_quest_combat.pad`) |
+| 1. DNS + encrypted handshake | cipher test vectors, DNS tests, mock login | ✅ verified (US Ver.2 disc, Flycast) |
+| 2. Login, live config, ship/block menus, character data | integration test; live banner/ship edits reach the next login | ✅ verified: custom banner, ship menu, character data |
+| 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement and chat bubbles verified; guild card exchange still to verify |
+| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | games and Forest 1 combat telemetry verified; quest counter still to verify |
 | 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | to verify (`milestone5_quest_editor.pad`) |
-| 6. Multi-client + docs | 30-client stress, ~16 MB RSS | to verify (`milestone6_stress.pad`) |
+| 6. Multi-client + docs | 30-client stress, ~18 MB RSS | ✅ real client + mock client in one lobby, 13 MB of Go runtime memory |
 
 What still needs a real disc: the menu timings in the `.pad` scripts, the
 built-in quests' scripts and object sets on hardware, and the

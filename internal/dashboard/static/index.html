@@ -17,6 +17,7 @@ nav{display:flex;gap:2px;padding:0 12px;background:var(--panel);border-bottom:1p
 nav button{background:none;border:0;color:var(--dim);padding:10px 14px;font:inherit;cursor:pointer;border-bottom:2px solid transparent}
 nav button.active{color:var(--fg);border-bottom-color:var(--acc)}
 main{padding:16px;max-width:1500px;margin:0 auto}
+body.wide main{max-width:none}
 .tab{display:none}.tab.active{display:block}
 .grid{display:grid;gap:14px}
 .g2{grid-template-columns:repeat(auto-fit,minmax(460px,1fr))}
@@ -52,6 +53,114 @@ input[type=checkbox]{width:auto}
 .sub{color:var(--dim);font-size:12px}
 .enemy-table input,.enemy-table select{padding:2px 4px;font-size:12px}
 .enemy-table td{padding:2px 3px}
+/* ---- packets tab ---- */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.toolbar select,.toolbar input[type=search]{width:auto;padding:4px 8px}
+.toolbar label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--fg)}
+.toolbar .btn{margin:0}
+.pk-layout{display:grid;grid-template-columns:minmax(360px,4fr) 7fr;gap:14px;align-items:start}
+@media (max-width:1100px){.pk-layout,.net-layout{grid-template-columns:1fr}}
+#pk-list{height:calc(100vh - 230px);min-height:400px;overflow:auto}
+.pk-row,.nt-row{padding:4px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:12px;display:flex;flex-wrap:wrap;gap:0 7px;align-items:baseline}
+.pk-row:hover,.nt-row:hover{background:var(--panel2)}
+.pk-row.sel,.nt-row.open{background:#2a2410;box-shadow:inset 3px 0 var(--acc)}
+.pk-row .sum,.nt-row .sum{flex-basis:100%;color:var(--fg);font-size:12px}
+.pk-row .hex,.nt-row .hex{flex-basis:100%;font-size:10.5px}
+.cmd{color:var(--acc);font-weight:600}.nm{font-weight:600}.who{color:var(--dim)}.sz{margin-left:auto;color:var(--dim)}
+.dir{display:inline-block;font-size:10px;font-weight:700;padding:0 6px;border-radius:3px;letter-spacing:.5px}
+.dir.recv{background:#12361c;color:#56d364}.dir.send{background:#0d2a4a;color:#79c0ff}.dir.relay{background:#3d2410;color:#ffa657}
+#pk-detail{position:sticky;top:10px;max-height:calc(100vh - 150px);overflow:auto}
+.pd-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;font-size:15px}
+.pd-sum{font-size:14px;margin:6px 0 2px;color:var(--fg)}
+.pd-body{display:grid;grid-template-columns:auto 1fr;gap:14px;margin-top:10px;align-items:start}
+.pd-body.stack{grid-template-columns:1fr}
+.hx{font-family:ui-monospace,monospace;font-size:12px;line-height:1.55;white-space:pre}
+.hx-off{color:var(--dim);margin-right:10px}.hx-ascii{margin-left:12px;color:#c9d1d9}
+.hx .b{padding:0 1px;border-radius:2px;margin-right:2px;cursor:default}
+.hx-ascii .b{margin-right:0}
+.hx .b.nf{color:#5b6573}.hx .b.pad{visibility:hidden}
+.hx .b.hl{outline:1.5px solid var(--acc);color:#fff;background:#6b5310 !important}
+.pd-fields table{font-size:12px}.pd-fields td{padding:3px 5px}
+.pd-fields tr[data-f]:hover,.pd-fields tr.hl{background:#3a300f}
+.pd-fields tr.grp td{color:var(--acc);font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding-top:9px;border-bottom:1px solid var(--line)}
+.pd-fields .val{word-break:break-all;color:#e3b341}
+.pd-fields td.off{white-space:nowrap;width:1%}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+/* ---- network tab ---- */
+.net-layout{display:grid;grid-template-columns:1fr 470px;gap:14px;align-items:start}
+.net-wrap{position:relative;padding:0;overflow:hidden}
+#net-svg{width:100%;height:calc(100vh - 200px);min-height:520px;display:block;background:radial-gradient(circle at 50% 50%,#141c27 0,#0d1117 70%)}
+.net-tools{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:14px;align-items:center;font-size:12px;pointer-events:none}
+.net-tools label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--fg);pointer-events:auto}
+#net-stats{margin-left:auto;color:var(--dim)}
+.net-legend{position:absolute;bottom:10px;left:12px;font-size:11px;color:var(--dim);display:flex;gap:14px}
+.legend{display:flex;flex-direction:column;gap:4px;font-size:12px;margin-top:8px}
+.lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.lg.recv{background:#3fb950}.lg.send{background:#58a6ff}.lg.relay{background:#f0883e}
+#net-side{max-height:calc(100vh - 150px);overflow:auto}
+#net-traffic{margin-top:10px}
+#net-traffic .pd{border:1px solid var(--line);border-radius:6px;padding:8px;margin:4px 0 8px;background:var(--bg)}
+.kv th{width:110px;color:var(--dim);font-weight:500}
+.edge{stroke:#3d4b5e;stroke-linecap:round}
+.nn{cursor:pointer}
+.nn .shape{stroke:#0d1117;stroke-width:2}
+.nn-srv .shape{fill:#f0b429}.nn-gate .shape{fill:#8b949e}.nn-ship .shape{fill:#1f9e89}
+.nn-room .shape{fill:#1d3b5c;stroke:#58a6ff;stroke-width:1.5}.nn-room.game .shape{fill:#3b2257;stroke:#bc8cff}
+.nn-client.bot .shape{stroke:#e6edf3;stroke-dasharray:3 2;stroke-width:1.5}
+.nn.selected .shape{stroke:#f0b429;stroke-width:4;stroke-dasharray:none}
+.nn .halo{fill:none;stroke:#f0b429;stroke-width:2}
+.nn .icon{font-size:18px;pointer-events:none}.nn-srv .icon{font-size:30px}.nn-client .icon{display:none}
+.nn .lbl{fill:#e6edf3;font-size:15px;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
+.nn .lbl2{fill:#8b949e;font-size:12.5px;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
+.nn-srv .lbl{font-size:18px;fill:var(--acc)}
+.pulse{stroke:#0d1117;stroke-width:1}
+.pulse.recv{fill:#3fb950}.pulse.send{fill:#58a6ff}.pulse.relay{fill:#f0883e}
+.plabel{font:12px ui-monospace,monospace;paint-order:stroke;stroke:#0d1117;stroke-width:3px;pointer-events:none}
+/* ---- player hover card and detail view ---- */
+#net-hover{position:absolute;z-index:5;width:360px;background:rgba(13,17,23,.97);border:1px solid var(--line);border-radius:10px;padding:10px;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:12px}
+#net-hover[hidden]{display:none}
+.ph-top{display:flex;gap:10px;align-items:center;margin-bottom:6px}.ph-top b{font-size:14px}
+.ph-h{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:6px 0 2px;border-top:1px solid var(--line);padding-top:6px}
+.ph-foot{color:var(--dim);font-size:11px;margin-top:6px;text-align:right}
+.pv-row{display:grid;grid-template-columns:auto auto auto 1fr auto;gap:5px;align-items:center;padding:2px 0;border-bottom:1px solid #161c25}
+.pv-row .sum{grid-column:1/-1;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-row .t{color:var(--dim);white-space:nowrap}.pv-row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pv-body td.mono{white-space:nowrap}.pv-row .who{color:var(--dim);font-size:11px}
+#player{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:21;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#player[hidden]{display:none}
+.pv-grid{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}
+@media (max-width:1250px){.pv-grid{grid-template-columns:200px 1fr}.pv-traffic{grid-column:1/-1}}
+.pv-figure{display:flex;flex-direction:column;align-items:center;gap:6px;position:sticky;top:0}
+.pv-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+#pv-traffic{max-height:calc(100vh - 170px);overflow:auto}
+svg.av{display:block;flex:none}
+/* ---- match view ---- */
+#match{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#match[hidden]{display:none}
+.mv-box{background:var(--bg);border:1px solid var(--line);border-radius:10px;width:min(1500px,100%);padding:14px 16px}
+.mv-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.mv-head h1{font-size:18px;margin:0}
+.mv-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(360px,2fr);gap:14px;align-items:start}
+@media (max-width:1100px){.mv-grid{grid-template-columns:1fr}}
+.mv-side{display:grid;gap:14px}
+.mv-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.mv-tabs label{display:inline-flex;gap:4px;margin:0;color:var(--fg)}
+.mv-tabs .btn.on{background:var(--acc);color:#111}
+.mv-svg{width:100%;height:calc(100vh - 230px);min-height:420px;background:#0b1018;border-radius:6px;display:block}
+.m-grid line{stroke:#1e2835;vector-effect:non-scaling-stroke}.m-grid text{fill:#4b5869}
+.m-trails polyline{fill:none;stroke-width:2;stroke-opacity:.55;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.m-kill{stroke:#56d364;stroke-width:2.5;vector-effect:non-scaling-stroke}
+.m-death circle{fill:none;stroke:#f85149;stroke-width:2.5;vector-effect:non-scaling-stroke}.m-death path{stroke:#f85149;stroke-width:2;vector-effect:non-scaling-stroke}
+.m-hit{fill:#d2a8ff;fill-opacity:.8}.m-dmg{fill:#ffa657;fill-opacity:.55}
+.m-player circle{stroke:#0d1117;stroke-width:2;vector-effect:non-scaling-stroke}
+.m-player text{fill:#e6edf3;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
+.mv-cal{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1c2330;border:1px solid var(--acc);border-radius:6px;padding:6px 8px;margin-bottom:8px}
+.mv-cal select{width:auto;max-width:260px}
+.mv-cal label{display:inline-flex;gap:4px;align-items:center;margin:0;color:var(--fg)}
+.mv-svg.cal{cursor:move;touch-action:none}
+.m-grid.over line{stroke:rgba(255,255,255,.12)}
+.mv-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--dim);margin-top:6px}
+.mv-enemies .pill{margin:2px 0}.mv-enemies .pill.dead{text-decoration:line-through;color:var(--dim)}
+a.roomlink{color:var(--blue);cursor:pointer;text-decoration:none}a.roomlink:hover{text-decoration:underline}
+.plabel.recv{fill:#56d364}.plabel.send{fill:#79c0ff}.plabel.relay{fill:#ffa657}
 </style>
 </head>
 <body>
@@ -70,7 +179,9 @@ input[type=checkbox]{width:auto}
   <button data-tab="characters">Characters &amp; Guild Cards</button>
   <button data-tab="combat">Combat Telemetry</button>
   <button data-tab="controls">Server Controls</button>
-  <button data-tab="quests">Quest Editor &amp; Packets</button>
+  <button data-tab="quests">Quest Editor &amp; Runtime</button>
+  <button data-tab="packets">Packets (live)</button>
+  <button data-tab="network">Network map</button>
 </nav>
 <main>
 
@@ -170,16 +281,59 @@ input[type=checkbox]{width:auto}
       <h2>Runtime telemetry</h2>
       <div class="grid g3" id="rt"></div>
     </div>
-    <div class="card">
-      <h2>Packet inspector</h2>
-      <label><input type="checkbox" id="pk-on" onchange="setPackets()"> Capture packets</label>
-      <label><input type="checkbox" id="pk-live" onchange="setPackets()"> Live stream</label>
-      <button class="btn sec2 small" onclick="loadPackets()">Refresh</button>
-      <div class="feed" id="packets" style="max-height:520px"></div>
+  </div>
+</section>
+
+<!-- ============ TAB 6: live packets ============ -->
+<section class="tab" id="tab-packets">
+  <div class="card toolbar">
+    <button class="btn sec2 small" id="pk-pause" onclick="plTogglePause()">⏸ Pause</button>
+    <button class="btn sec2 small" onclick="plClear()">Clear</button>
+    <select id="pk-dir"><option value="">all directions</option><option value="recv">RECV (client → server)</option><option value="send">SEND (server → client)</option><option value="relay">relayed only</option></select>
+    <select id="pk-sess"><option value="">all sessions</option></select>
+    <input type="search" id="pk-q" placeholder="filter: 60, Chat, Walk, a name…">
+    <label title="pings and movement subcommands 6x20/3E/3F/40/42"><input type="checkbox" id="pk-noise"> hide pings &amp; movement</label>
+    <label title="select the newest packet as it arrives"><input type="checkbox" id="pk-follow"> follow newest</label>
+    <label title="store packets on the server (off: count them only)"><input type="checkbox" id="pk-on" onchange="plCapture()" checked> capture</label>
+    <span class="sub" id="pk-count"></span>
+    <span class="pill" id="pk-stream" style="margin-left:auto">stream closed</span>
+  </div>
+  <div class="pk-layout">
+    <div class="card" style="padding:0"><div id="pk-list"></div></div>
+    <div class="card" id="pk-detail"><div class="empty">Select a packet to see its bytes next to what each one means. Pointing at a byte highlights its field; pointing at a field highlights its bytes.</div></div>
+  </div>
+</section>
+
+<!-- ============ TAB 7: network map ============ -->
+<section class="tab" id="tab-network">
+  <div class="net-layout">
+    <div class="card net-wrap">
+      <svg id="net-svg" viewBox="-600 -600 1200 1200"></svg>
+      <div id="net-hover" hidden></div>
+      <div class="net-tools">
+        <label><input type="checkbox" id="net-anim" checked> animate packets</label>
+        <label><input type="checkbox" id="net-labels" checked> label packets</label>
+        <label title="pings and movement subcommands 6x20/3E/3F/40/42"><input type="checkbox" id="net-noise"> hide pings &amp; movement</label>
+        <span id="net-stats"></span>
+      </div>
+      <div class="net-legend"><span><i class="lg recv"></i>RECV client → server</span><span><i class="lg send"></i>SEND server → client</span><span><i class="lg relay"></i>relay client → client</span><span>dashed ring = mock client</span></div>
     </div>
+    <div class="card" id="net-side"><div id="net-info"></div><h2 style="margin-top:14px">Traffic</h2><div class="sub">Click a packet for its annotated hex.</div><div id="net-traffic"></div></div>
   </div>
 </section>
 </main>
+<div id="player" hidden onclick="if (event.target === this) closePlayer()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="pv-title">Player</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closePlayer()">✕ Close</button></div>
+    <div id="pv-body"></div>
+  </div>
+</div>
+<div id="match" hidden onclick="if (event.target === this) closeMatch()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="mv-title">Match</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeMatch()">✕ Close</button></div>
+    <div id="mv-body"></div>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -195,7 +349,8 @@ const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${e
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
   document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
-  if (b.dataset.tab === "quests") loadPackets();
+  document.body.classList.toggle("wide", b.dataset.tab === "packets" || b.dataset.tab === "network");
+  document.dispatchEvent(new CustomEvent("tabchange", {detail: b.dataset.tab}));
 });
 
 // ---------- PSO colour preview ----------
@@ -235,7 +390,7 @@ function renderSnapshot(s) {
     {h:"Online", f:p => esc(p.connected)},
   ]);
   $("rooms").innerHTML = table(s.rooms, [
-    {h:"Room", f:r => esc(r.label)}, {h:"Kind", f:r => r.kind},
+    {h:"Room", f:r => `<a class="roomlink" onclick="openMatch(${r.id})" title="open the match view">${esc(r.label)}</a>`}, {h:"Kind", f:r => r.kind},
     {h:"Difficulty", f:r => esc(r.difficulty || "")}, {h:"Quest", f:r => esc(r.quest || "")},
     {h:"Members", f:r => (r.members||[]).map(esc).join("<br>")}, {h:"Age", f:r => r.age},
   ]);
@@ -268,7 +423,8 @@ function renderSnapshot(s) {
     ["Goroutines", rt.goroutines],["GC cycles", rt.num_gc],["Packets / sec", rt.packets_per_sec],["Packets total", rt.packets_total],
     ["Bytes total", rt.bytes_total],["Event subscribers", rt.sse_clients]]
     .map(([l,v]) => `<div class="card"><div class="sub">${l}</div><div class="big">${v}</div></div>`).join("");
-  $("pk-on").checked = rt.packet_log_on; $("pk-live").checked = rt.packet_stream;
+  $("pk-on").checked = rt.packet_log_on;
+  if (window.NET) NET.snapshot(s);
   if (!$("chat").dataset.init) { $("chat").dataset.init = 1; (s.chat||[]).forEach(addChat); }
   if (!$("combat").dataset.init) { $("combat").dataset.init = 1; (s.combat||[]).forEach(addCombat); }
 }
@@ -284,11 +440,6 @@ function addCombat(e) {
   const cls = {damage:"dmg",kill:"kill",hit:"hit",death:"death"}[e.kind] || "";
   prepend("combat", `<span class="t">${tm(e.time)}</span><span class="${cls}">${esc(e.player)} ${txt}</span> <span class="sub">${esc(e.floor||"")} ${esc(e.details||"")}</span>`);
 }
-function addPacket(p) {
-  const name = p.name || META.commands[p.command.toString(16).toUpperCase().padStart(2,"0")] || "";
-  prepend("packets", `<span class="t">${tm(p.time)}</span><span class="pill">s${p.session}</span> <b>${p.dir}</b> <span class="mono">${p.command.toString(16).toUpperCase().padStart(2,"0")}</span> ${esc(name)} flag=${p.flag} size=${p.size}<div class="hex">${p.hex.replace(/(..)/g,"$1 ")}</div>`, 400);
-}
-
 // ---------- SSE ----------
 function connect() {
   const es = new EventSource("/api/events");
@@ -297,10 +448,10 @@ function connect() {
   es.addEventListener("snapshot", e => renderSnapshot(JSON.parse(e.data)));
   es.addEventListener("chat", e => addChat(JSON.parse(e.data).data));
   es.addEventListener("combat", e => addCombat(JSON.parse(e.data).data));
-  es.addEventListener("packet", e => addPacket(JSON.parse(e.data).data));
   es.addEventListener("log", e => { const v = JSON.parse(e.data); addLog(v.time, v.data); });
-  es.addEventListener("config", e => { CFG = JSON.parse(e.data).data; fillConfig(); });
+  es.addEventListener("config", e => { CFG = JSON.parse(e.data).data; fillConfig(); if (window.NET) NET.snapshot(SNAP); });
   es.addEventListener("quest", () => loadQuestList());
+  es.addEventListener("session", e => { const d = JSON.parse(e.data).data; if (d.action === "disconnect" && window.NET) NET.disconnected(d.session); });
 }
 
 // ---------- config ----------
@@ -410,10 +561,6 @@ async function importQuest() {
   if (r.ok) { $("q-import").style.display = "none"; await loadQuestList(); loadQuest(j.id); } else alert(j.error);
 }
 
-// ---------- packets ----------
-async function loadPackets() { const list = await (await fetch("/api/packets?n=200")).json(); $("packets").innerHTML = ""; (list||[]).forEach(addPacket); }
-async function setPackets() { await fetch("/api/packets", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({enabled:$("pk-on").checked, stream:$("pk-live").checked})}); }
-
 (async function init() {
   META = await (await fetch("/api/meta")).json();
   await loadConfig();
@@ -429,5 +576,10 @@ async function setPackets() { await fetch("/api/packets", {method:"POST", header
   } else connect();
 })();
 </script>
+<script src="/static/packets.js"></script>
+<script src="/static/network.js"></script>
+<script src="/static/match.js"></script>
+<script src="/static/avatar.js"></script>
+<script src="/static/player.js"></script>
 </body>
 </html>

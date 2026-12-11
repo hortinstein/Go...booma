@@ -42,7 +42,7 @@ func TestStructSizes(t *testing.T) {
 	if len(join) != 0x0C+0x43C {
 		t.Errorf("join lobby size %#x", len(join))
 	}
-	_, game := JoinGame(0, 0, 0, 0, 0, [4]*LobbyPlayer{})
+	_, game := JoinGame(0, 0, 0, 0, 0, Variations{}, [4]*LobbyPlayer{})
 	if len(game) != 0x10C {
 		t.Errorf("join game size %#x", len(game))
 	}
