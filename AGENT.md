@@ -51,7 +51,9 @@ regression tests built from captured bytes (`TestParseRealDCv2Login`).
 | `9D` unset guild card | comment says `0xFFFFFFFF` | a fresh save sends `player_tag = 0xFFFF0000`, `guild_card_number = 0x0000FFFF`. `world.UnsetGuildCard` accepts 0, 0xFFFF and 0xFFFFFFFF |
 | Guild card number | account ID = serial number parsed as hex (the number reveals the serial; everyone on a shared serial collides) | **BoGoma differs on purpose**: HMAC-SHA256 of serial + access key + hardware ID + character name under a per-server secret, mapped to 8 digits; collisions take the next free number. Secret and assignments live in `data/guild_cards.json` (keep it private, back it up: losing it renumbers everyone). Assigned at `9D`; the number the client sends is not trusted. See `internal/world/guildcards.go` |
 | Serial/access key check | `DCSerialNumbers.cc` reimplements Sega's algorithm | the game validates the serial **locally** before connecting, so made-up serials are rejected on screen. Never commit real serial/access keys; ask the user for them |
-| Player max HP | not derived from character data | `0x61` has only the HP *stat* (20 for a level 1 HUmar, whose pool is 40). HP is unknown until `6x4B`/`6x4C` reports `current_hp` |
+| Player max HP | not derived from character data | `0x61` has only the HP *stat* (20 for a level 1 HUmar, whose pool is 40). HP is unknown until `6x4B`/`6x4C` reports `current_hp`, or `6x70` (sent to a joiner by each player already in the game) carries it. No max-HP formula is published and newserv has none: don't invent one |
+| `6x70` (DCv2) | `G_SyncPlayerDispAndInventory_DC_PC_6x70`, 0x490, `current_hp` at subcommand 0x2A | **not yet checked on a real client.** Capture a join into a running game, check the HP against the game's display, then mark it checked in `internal/protocol/items.go` |
+| `6x5F`, `6x5D`, `6x59`, `6x5A`, `6x29` | `G_*` structs | checked (12-minute Forest 1 game). `6x2A` (player drops an item) is newserv's layout, unchecked. The decoders are in `internal/protocol/items.go`, shared by `world` and `history` |
 | `6x0A`, `6x4B/4C`, `6x4D`, `6x1F/20/21`, `6x3E/3F/40/42` | `G_*` structs | offsets in `subcommands.go` match |
 | `0x61` (DCv2) | `C_CharacterData_DCv2_61_98`, 0x4F0 | matches; name, class, Section ID, stats and items decode correctly |
 | Quest header 0x0C/0x0E/0x11 | `unknown_a1..a3` | still unknown; write 0xFFFF, 0xFFFF, 0 as newserv does |
@@ -123,6 +125,16 @@ newserv's default value rather than inventing a meaning.
 - Codespaces port forwarding probes the listening ports every few seconds.
   Those show up as short sessions with `unexpected EOF` and fill the
   dashboard's packet log. They aren't clients.
+
+## Data that grows
+
+- `data/sessions` is pruned by the config's `recording` limits (age, then
+  total size) at startup and hourly. Files still open are never pruned.
+- `data/players/<gc>.jsonl` (the per-character event log) is not pruned;
+  it grows by a few hundred bytes per game.
+- The dashboard's Server controls form must keep config fields it doesn't
+  show: build objects as `{...CFG.section, field: value}`. Leaving out the
+  spread once silently turned `allow_cheats` off on every save.
 
 ## Rules
 
