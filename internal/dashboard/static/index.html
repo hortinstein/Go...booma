@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.ServerName}} · BoGoma Dashboard</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--panel2:#1f2630;--line:#2d3542;--fg:#e6edf3;--dim:#8b949e;--acc:#f0b429;--ok:#3fb950;--bad:#f85149;--blue:#58a6ff}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;gap:16px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;color:var(--acc);letter-spacing:.5px}
+header .stat{color:var(--dim);font-size:12px}
+header .stat b{color:var(--fg)}
+#conn{margin-left:auto;font-size:12px}
+nav{display:flex;gap:2px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;color:var(--dim);padding:10px 14px;font:inherit;cursor:pointer;border-bottom:2px solid transparent}
+nav button.active{color:var(--fg);border-bottom-color:var(--acc)}
+main{padding:16px;max-width:1500px;margin:0 auto}
+body.wide main{max-width:none}
+.tab{display:none}.tab.active{display:block}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(460px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:600;font-size:12px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.empty{color:var(--dim);font-style:italic;padding:8px 0}
+.feed{max-height:420px;overflow:auto;font-size:13px}
+.feed div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.t{color:var(--dim);font-size:11px;margin-right:6px;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;background:var(--panel2);border:1px solid var(--line)}
+.sec{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#111}
+.dmg{color:#ffa657}.kill{color:var(--ok)}.death{color:var(--bad)}.hit{color:#d2a8ff}
+label{display:block;font-size:12px;color:var(--dim);margin:8px 0 3px}
+input,textarea,select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font:inherit}
+textarea{min-height:70px;font-family:ui-monospace,monospace;font-size:13px}
+input[type=checkbox]{width:auto}
+.btn{background:var(--acc);color:#111;border:0;border-radius:5px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;margin-top:10px}
+.btn.sec2{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
+.btn.small{padding:2px 8px;font-size:12px;margin:0}
+.preview{background:#000;border:1px solid #445;border-radius:4px;padding:10px;min-height:48px;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:13px;color:#fff;margin-top:6px}
+.msg{font-size:12px;margin-left:10px}
+.ok{color:var(--ok)}.err{color:var(--bad)}
+.row{display:flex;gap:10px;align-items:flex-end}.row>*{flex:1}
+.hex{font-family:ui-monospace,monospace;font-size:11px;color:var(--dim);word-break:break-all}
+.mono{font-family:ui-monospace,monospace}
+.bar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.big{font-size:26px;font-weight:700}
+.sub{color:var(--dim);font-size:12px}
+.enemy-table input,.enemy-table select{padding:2px 4px;font-size:12px}
+.enemy-table td{padding:2px 3px}
+/* ---- packets tab ---- */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.toolbar select,.toolbar input[type=search]{width:auto;padding:4px 8px}
+.toolbar label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--fg)}
+.toolbar .btn{margin:0}
+.pk-layout{display:grid;grid-template-columns:minmax(360px,4fr) 7fr;gap:14px;align-items:start}
+@media (max-width:1100px){.pk-layout,.net-layout{grid-template-columns:1fr}}
+#pk-list{height:calc(100vh - 230px);min-height:400px;overflow:auto}
+.pk-row,.nt-row{padding:4px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:12px;display:flex;flex-wrap:wrap;gap:0 7px;align-items:baseline}
+.pk-row:hover,.nt-row:hover{background:var(--panel2)}
+.pk-row.sel,.nt-row.open{background:#2a2410;box-shadow:inset 3px 0 var(--acc)}
+.pk-row .sum,.nt-row .sum{flex-basis:100%;color:var(--fg);font-size:12px}
+.pk-row .hex,.nt-row .hex{flex-basis:100%;font-size:10.5px}
+.cmd{color:var(--acc);font-weight:600}.nm{font-weight:600}.who{color:var(--dim)}.sz{margin-left:auto;color:var(--dim)}
+.dir{display:inline-block;font-size:10px;font-weight:700;padding:0 6px;border-radius:3px;letter-spacing:.5px}
+.dir.recv{background:#12361c;color:#56d364}.dir.send{background:#0d2a4a;color:#79c0ff}.dir.relay{background:#3d2410;color:#ffa657}
+#pk-detail{position:sticky;top:10px;max-height:calc(100vh - 150px);overflow:auto}
+.pd-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;font-size:15px}
+.pd-sum{font-size:14px;margin:6px 0 2px;color:var(--fg)}
+.pd-body{display:grid;grid-template-columns:auto 1fr;gap:14px;margin-top:10px;align-items:start}
+.pd-body.stack{grid-template-columns:1fr}
+.hx{font-family:ui-monospace,monospace;font-size:12px;line-height:1.55;white-space:pre}
+.hx-off{color:var(--dim);margin-right:10px}.hx-ascii{margin-left:12px;color:#c9d1d9}
+.hx .b{padding:0 1px;border-radius:2px;margin-right:2px;cursor:default}
+.hx-ascii .b{margin-right:0}
+.hx .b.nf{color:#5b6573}.hx .b.pad{visibility:hidden}
+.hx .b.hl{outline:1.5px solid var(--acc);color:#fff;background:#6b5310 !important}
+.pd-fields table{font-size:12px}.pd-fields td{padding:3px 5px}
+.pd-fields tr[data-f]:hover,.pd-fields tr.hl{background:#3a300f}
+.pd-fields tr.grp td{color:var(--acc);font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding-top:9px;border-bottom:1px solid var(--line)}
+.pd-fields .val{word-break:break-all;color:#e3b341}
+.pd-fields td.off{white-space:nowrap;width:1%}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+/* ---- network tab ---- */
+.net-layout{display:grid;grid-template-columns:1fr 470px;gap:14px;align-items:start}
+.net-wrap{position:relative;padding:0;overflow:hidden}
+#net-svg{width:100%;height:calc(100vh - 200px);min-height:520px;display:block;background:radial-gradient(circle at 50% 50%,#141c27 0,#0d1117 70%)}
+.net-tools{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:14px;align-items:center;font-size:12px;pointer-events:none}
+.net-tools label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--fg);pointer-events:auto}
+#net-stats{margin-left:auto;color:var(--dim)}
+.net-legend{position:absolute;bottom:10px;left:12px;font-size:11px;color:var(--dim);display:flex;gap:14px}
+.legend{display:flex;flex-direction:column;gap:4px;font-size:12px;margin-top:8px}
+.lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.lg.recv{background:#3fb950}.lg.send{background:#58a6ff}.lg.relay{background:#f0883e}
+#net-side{max-height:calc(100vh - 150px);overflow:auto}
+#net-traffic{margin-top:10px}
+#net-traffic .pd{border:1px solid var(--line);border-radius:6px;padding:8px;margin:4px 0 8px;background:var(--bg)}
+.kv th{width:110px;color:var(--dim);font-weight:500}
+.edge{stroke:#3d4b5e;stroke-linecap:round}
+.nn{cursor:pointer}
+.nn .shape{stroke:#0d1117;stroke-width:2}
+.nn-srv .shape{fill:#f0b429}.nn-gate .shape{fill:#8b949e}.nn-ship .shape{fill:#1f9e89}
+.nn-room .shape{fill:#1d3b5c;stroke:#58a6ff;stroke-width:1.5}.nn-room.game .shape{fill:#3b2257;stroke:#bc8cff}
+.nn-client.bot .shape{stroke:#e6edf3;stroke-dasharray:3 2;stroke-width:1.5}
+.nn.selected .shape{stroke:#f0b429;stroke-width:4;stroke-dasharray:none}
+.nn .halo{fill:none;stroke:#f0b429;stroke-width:2}
+.nn .icon{font-size:18px;pointer-events:none}.nn-srv .icon{font-size:30px}.nn-client .icon{display:none}
+.nn .lbl{fill:#e6edf3;font-size:15px;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
+.nn .lbl2{fill:#8b949e;font-size:12.5px;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
+.nn-srv .lbl{font-size:18px;fill:var(--acc)}
+.pulse{stroke:#0d1117;stroke-width:1}
+.pulse.recv{fill:#3fb950}.pulse.send{fill:#58a6ff}.pulse.relay{fill:#f0883e}
+.plabel{font:12px ui-monospace,monospace;paint-order:stroke;stroke:#0d1117;stroke-width:3px;pointer-events:none}
+/* ---- player hover card and detail view ---- */
+#net-hover{position:absolute;z-index:5;width:360px;background:rgba(13,17,23,.97);border:1px solid var(--line);border-radius:10px;padding:10px;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:12px}
+#net-hover[hidden]{display:none}
+.ph-top{display:flex;gap:10px;align-items:center;margin-bottom:6px}.ph-top b{font-size:14px}
+.ph-h{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:6px 0 2px;border-top:1px solid var(--line);padding-top:6px}
+.ph-foot{color:var(--dim);font-size:11px;margin-top:6px;text-align:right}
+.pv-row{display:grid;grid-template-columns:auto auto auto 1fr auto;gap:5px;align-items:center;padding:2px 0;border-bottom:1px solid #161c25}
+.pv-row .sum{grid-column:1/-1;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-row .t{color:var(--dim);white-space:nowrap}.pv-row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pv-body td.mono{white-space:nowrap}.pv-row .who{color:var(--dim);font-size:11px}
+#player{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:21;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#player[hidden]{display:none}
+#stats{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:22;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#stats[hidden]{display:none}
+.gd-tools{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.gd-tools input[type=text],.gd-tools #it-q{width:260px}.gd-tools select{width:auto}
+.gd-tools label{display:flex;gap:5px;align-items:center;margin:0}.gd-tools label input{width:auto}
+.gd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.gd-grid.big{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.gd-cell{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px;text-align:center;font-size:12px}
+.gd-cell img,.gd-cell .noimg{width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 4px}
+.gd-grid.big .gd-cell img{width:170px;height:170px}
+.gd-cell .noimg{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:28px}
+.gd-cell.held{border-color:var(--acc)}
+tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--panel2)}
+.gd-cell b{display:block}.gd-cell .sub{font-size:11px}
+img.ico{width:36px;height:36px;object-fit:contain;vertical-align:middle;background:var(--panel2);border-radius:4px}
+.bar{height:8px;background:var(--acc);border-radius:4px;min-width:2px}
+.sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.log-k{display:inline-block;min-width:58px}
+.pv-grid{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}
+@media (max-width:1250px){.pv-grid{grid-template-columns:200px 1fr}.pv-traffic{grid-column:1/-1}}
+.pv-figure{display:flex;flex-direction:column;align-items:center;gap:6px;position:sticky;top:0}
+.pv-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+#pv-traffic{max-height:calc(100vh - 170px);overflow:auto}
+svg.av{display:block;flex:none}
+/* ---- match view ---- */
+#match{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#match[hidden]{display:none}
+.mv-box{background:var(--bg);border:1px solid var(--line);border-radius:10px;width:min(1500px,100%);padding:14px 16px}
+.mv-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.mv-head h1{font-size:18px;margin:0}
+.mv-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(360px,2fr);gap:14px;align-items:start}
+@media (max-width:1100px){.mv-grid{grid-template-columns:1fr}}
+.mv-side{display:grid;gap:14px}
+.mv-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.mv-tabs label{display:inline-flex;gap:4px;margin:0;color:var(--fg)}
+.mv-tabs .btn.on{background:var(--acc);color:#111}
+.mv-svg{width:100%;height:calc(100vh - 230px);min-height:420px;background:#0b1018;border-radius:6px;display:block}
+.m-grid line{stroke:#1e2835;vector-effect:non-scaling-stroke}.m-grid text{fill:#4b5869}
+.m-trails polyline{fill:none;stroke-width:2;stroke-opacity:.55;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.m-kill{stroke:#56d364;stroke-width:2.5;vector-effect:non-scaling-stroke}
+.m-death circle{fill:none;stroke:#f85149;stroke-width:2.5;vector-effect:non-scaling-stroke}.m-death path{stroke:#f85149;stroke-width:2;vector-effect:non-scaling-stroke}
+.m-hit{fill:#d2a8ff;fill-opacity:.8}.m-dmg{fill:#ffa657;fill-opacity:.55}
+.m-player circle{stroke:#0d1117;stroke-width:2;vector-effect:non-scaling-stroke}
+.m-player text{fill:#e6edf3;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
+.mv-cal{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1c2330;border:1px solid var(--acc);border-radius:6px;padding:6px 8px;margin-bottom:8px}
+.mv-cal select{width:auto;max-width:260px}
+.mv-cal label{display:inline-flex;gap:4px;align-items:center;margin:0;color:var(--fg)}
+.mv-svg.cal{cursor:move;touch-action:none}
+.m-grid.over line{stroke:rgba(255,255,255,.12)}
+.mv-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--dim);margin-top:6px}
+.mv-enemies .pill{margin:2px 0}.mv-enemies .pill.dead{text-decoration:line-through;color:var(--dim)}
+a.roomlink{color:var(--blue);cursor:pointer;text-decoration:none}a.roomlink:hover{text-decoration:underline}
+/* ---- session history ---- */
+#hist{position:fixed;inset:0;background:rgba(1,4,9,.78);z-index:21;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+#hist[hidden]{display:none}
+#hist .mv-svg{height:min(calc(100vh - 300px),820px)}
+.hv-play{display:flex;gap:8px;align-items:center;margin-top:8px}.hv-play input[type=range]{flex:1;margin:0}.hv-play select{width:auto}
+.hv-lower{display:grid;grid-template-columns:minmax(0,3fr) minmax(360px,2fr);gap:14px;margin-top:14px;align-items:start}
+@media (max-width:1100px){.hv-lower{grid-template-columns:1fr}}
+.hv-chips{display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px}.hv-chips label{display:inline-flex;gap:4px;align-items:center;margin:0;color:var(--fg)}
+.hv-events{max-height:460px;overflow:auto}
+.hv-ev{display:flex;gap:8px;align-items:center;padding:3px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
+.hv-ev:hover{background:var(--panel2)}.hv-ev.future{opacity:.38}
+.hv-traffic{max-height:460px;overflow:auto}.hv-traffic td:first-child{white-space:nowrap}.hv-hex{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hv-drops td{vertical-align:middle}
+img.ico.sm{width:22px;height:22px}
+.m-drop path{fill:#e3b341;stroke:#0d1117;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.m-drop.taken path{fill:none;stroke:#e3b341;stroke-opacity:.6}
+.m-drop text{fill:#e3b341;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
+.plabel.recv{fill:#56d364}.plabel.send{fill:#79c0ff}.plabel.relay{fill:#ffa657}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚔ {{.ServerName}}</h1>
+  <span class="stat">players <b id="h-players">0</b></span>
+  <span class="stat">rooms <b id="h-rooms">0</b></span>
+  <span class="stat">heap <b id="h-heap">-</b> MB</span>
+  <span class="stat">sys <b id="h-sys">-</b> MB</span>
+  <span class="stat">pkts/s <b id="h-pps">0</b></span>
+  <span class="stat">uptime <b id="h-up">-</b></span>
+  <span id="conn" class="pill">connecting…</span>
+</header>
+<nav>
+  <button data-tab="sessions" class="active">Live Sessions &amp; World</button>
+  <button data-tab="characters">Characters &amp; Guild Cards</button>
+  <button data-tab="combat">Combat Telemetry</button>
+  <button data-tab="controls">Server Controls</button>
+  <button data-tab="quests">Quest Editor &amp; Runtime</button>
+  <button data-tab="packets">Packets (live)</button>
+  <button data-tab="network">Network map</button>
+  <button data-tab="players">Player stats</button>
+  <button data-tab="items">Items</button>
+  <button data-tab="enemies">Enemies</button>
+  <button data-tab="history">Session history</button>
+</nav>
+<main>
+
+<!-- ============ TAB 1: sessions ============ -->
+<section class="tab active" id="tab-sessions">
+  <div class="grid g2">
+    <div class="card"><h2>Connected players</h2><div id="players"></div></div>
+    <div class="card"><h2>Active lobbies &amp; games</h2><div id="rooms"></div></div>
+    <div class="card"><h2>Lobby chat (live)</h2><div class="feed" id="chat"></div></div>
+    <div class="card"><h2>Server log (live)</h2><div class="feed" id="log"></div></div>
+  </div>
+</section>
+
+<!-- ============ TAB 2: characters ============ -->
+<section class="tab" id="tab-characters">
+  <div class="grid g3" id="charcards"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h2>Guild card directory</h2><div id="gcdir"></div></div>
+    <div class="card"><h2>Guild card exchanges</h2><div class="feed" id="gcex"></div></div>
+  </div>
+</section>
+
+<!-- ============ TAB 3: combat ============ -->
+<section class="tab" id="tab-combat">
+  <div class="grid g3" id="combat-totals"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h2>Damage leaderboard</h2><div id="leader"></div></div>
+    <div class="card"><h2>Combat event stream</h2><div class="feed" id="combat"></div></div>
+  </div>
+</section>
+
+<!-- ============ TAB 4: controls ============ -->
+<section class="tab" id="tab-controls">
+  <div class="grid g2">
+    <div class="card">
+      <h2>Welcome menu &amp; MOTD</h2>
+      <label>Welcome banner (0x1A large message box after login). Colors: $C0–$C9, $CG</label>
+      <textarea id="c-banner"></textarea>
+      <div class="preview" id="p-banner"></div>
+      <label><input type="checkbox" id="c-showbanner"> Show banner on login</label>
+      <label>Ship info (0x11, shown beside the ship menu)</label>
+      <textarea id="c-shipinfo"></textarea>
+      <div class="preview" id="p-shipinfo"></div>
+      <label>Lobby greeting (0x01 message box on lobby entry)</label>
+      <input id="c-greeting"><div class="preview" id="p-greeting"></div>
+      <label>Lobby ticker (0xB0 scrolling text)</label>
+      <input id="c-ticker">
+      <button class="btn" onclick="saveConfig()">Apply live</button><span class="msg" id="m-config"></span>
+    </div>
+    <div class="card">
+      <h2>Ships &amp; blocks</h2>
+      <label>Server name (title of the ship menu)</label><input id="c-servername">
+      <div id="ships"></div>
+      <button class="btn sec2" onclick="addShip()">+ Add ship</button>
+      <p class="sub">Ship names are limited to 15 characters. Block names should start with "BLOCK" so the client titles the menu "Block Select". Each ship listens on ship_port + index; up to 3 extra ships can be added without restart.</p>
+      <h2 style="margin-top:18px">Gameplay multipliers</h2>
+      <div class="row">
+        <div><label>EXP rate</label><input id="c-exp" type="number" step="0.1" min="0.1"></div>
+        <div><label>Meseta rate</label><input id="c-meseta" type="number" step="0.1" min="0.1"></div>
+        <div><label><input type="checkbox" id="c-rare"> Rare drop boost</label></div>
+      </div>
+      <p class="sub">PSO v2 computes EXP and drops on the client; these values are stored and shown to players, and enforced only where the server controls the result. See docs/PROTOCOL_WALKTHROUGH.md.</p>
+      <button class="btn" onclick="saveConfig()">Apply live</button>
+    </div>
+    <div class="card">
+      <h2>Offered quests (Hunter's Guild counter)</h2>
+      <div id="offers"></div>
+      <button class="btn" onclick="saveConfig()">Apply live</button>
+    </div>
+    <div class="card">
+      <h2>Network (restart required)</h2>
+      <div id="netinfo" class="mono sub"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TAB 5: quests + packets ============ -->
+<section class="tab" id="tab-quests">
+  <div class="grid g2">
+    <div class="card">
+      <h2>Quest editor</h2>
+      <div class="row">
+        <div><label>Quest</label><select id="q-select" onchange="loadQuest(this.value)"></select></div>
+        <div style="flex:0"><button class="btn sec2" onclick="document.getElementById('q-import').style.display='block'">Import…</button></div>
+      </div>
+      <div id="q-import" style="display:none" class="card">
+        <label>.bin (PRS)</label><input type="file" id="q-bin"><label>.dat (PRS)</label><input type="file" id="q-dat">
+        <button class="btn" onclick="importQuest()">Import</button>
+      </div>
+      <div id="q-form"></div>
+    </div>
+    <div class="card">
+      <h2>Enemy spawn waves</h2>
+      <div id="q-enemies"></div>
+    </div>
+    <div class="card">
+      <h2>Runtime telemetry</h2>
+      <div class="grid g3" id="rt"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TAB 6: live packets ============ -->
+<section class="tab" id="tab-packets">
+  <div class="card toolbar">
+    <button class="btn sec2 small" id="pk-pause" onclick="plTogglePause()">⏸ Pause</button>
+    <button class="btn sec2 small" onclick="plClear()">Clear</button>
+    <select id="pk-dir"><option value="">all directions</option><option value="recv">RECV (client → server)</option><option value="send">SEND (server → client)</option><option value="relay">relayed only</option></select>
+    <select id="pk-sess"><option value="">all sessions</option></select>
+    <input type="search" id="pk-q" placeholder="filter: 60, Chat, Walk, a name…">
+    <label title="pings and movement subcommands 6x20/3E/3F/40/42"><input type="checkbox" id="pk-noise"> hide pings &amp; movement</label>
+    <label title="select the newest packet as it arrives"><input type="checkbox" id="pk-follow"> follow newest</label>
+    <label title="store packets on the server (off: count them only)"><input type="checkbox" id="pk-on" onchange="plCapture()" checked> capture</label>
+    <span class="sub" id="pk-count"></span>
+    <span class="pill" id="pk-stream" style="margin-left:auto">stream closed</span>
+  </div>
+  <div class="pk-layout">
+    <div class="card" style="padding:0"><div id="pk-list"></div></div>
+    <div class="card" id="pk-detail"><div class="empty">Select a packet to see its bytes next to what each one means. Pointing at a byte highlights its field; pointing at a field highlights its bytes.</div></div>
+  </div>
+</section>
+
+<!-- ============ TAB 7: network map ============ -->
+<section class="tab" id="tab-network">
+  <div class="net-layout">
+    <div class="card net-wrap">
+      <svg id="net-svg" viewBox="-600 -600 1200 1200"></svg>
+      <div id="net-hover" hidden></div>
+      <div class="net-tools">
+        <label>layout <select id="net-mode"><option value="tree">tree</option><option value="radial">radial</option></select></label>
+        <label><input type="checkbox" id="net-anim" checked> animate packets</label>
+        <label><input type="checkbox" id="net-labels" checked> label packets</label>
+        <label title="pings and movement subcommands 6x20/3E/3F/40/42"><input type="checkbox" id="net-noise"> hide pings &amp; movement</label>
+        <span id="net-stats"></span>
+      </div>
+      <div class="net-legend"><span><i class="lg recv"></i>RECV client → server</span><span><i class="lg send"></i>SEND server → client</span><span><i class="lg relay"></i>relay client → client</span><span>dashed ring = mock client</span></div>
+    </div>
+    <div class="card" id="net-side"><div id="net-info"></div><h2 style="margin-top:14px">Traffic</h2><div class="sub">Click a packet for its annotated hex.</div><div id="net-traffic"></div></div>
+  </div>
+</section>
+<!-- ============ player stats, items, enemies (gamedata.js) ============ -->
+<section class="tab" id="tab-players">
+  <div class="card"><h2>Every character seen <span class="sub">lifetime, saved in data/players · click one for its profile and log</span></h2><div id="st-list"></div></div>
+</section>
+<section class="tab" id="tab-items">
+  <div class="card">
+    <div class="gd-tools"><input id="it-q" placeholder="filter items…"><select id="it-kind"><option value="">all kinds</option></select>
+      <label><input type="checkbox" id="it-held"> only items players have had</label><span class="sub" id="it-count"></span></div>
+    <div id="it-boxes"></div>
+    <div id="it-grid" class="gd-grid"></div>
+  </div>
+</section>
+<section class="tab" id="tab-history">
+  <div class="card"><h2>Recorded games <span class="sub">every packet of every game, saved in data/sessions · click one to replay it</span></h2><div id="hs-list"></div></div>
+</section>
+<section class="tab" id="tab-enemies">
+  <div class="card"><div class="gd-tools"><span class="sub" id="en-note"></span></div><div id="en-grid" class="gd-grid big"></div></div>
+</section>
+</main>
+<div id="stats" hidden onclick="if (event.target === this) closeStats()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="sv-title">Player</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeStats()">✕ Close</button></div>
+    <div id="sv-body"></div>
+  </div>
+</div>
+<div id="player" hidden onclick="if (event.target === this) closePlayer()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="pv-title">Player</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closePlayer()">✕ Close</button></div>
+    <div id="pv-body"></div>
+  </div>
+</div>
+<div id="hist" hidden onclick="if (event.target === this) closeHistory()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="hv-title">Session</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeHistory()">✕ Close</button></div>
+    <div id="hv-body"></div>
+  </div>
+</div>
+<div id="match" hidden onclick="if (event.target === this) closeMatch()">
+  <div class="mv-box">
+    <div class="mv-head"><h1 id="mv-title">Match</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeMatch()">✕ Close</button></div>
+    <div id="mv-body"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+let META = {colors:{}, enemies:[], floors:[], commands:{}};
+let SNAP = null, CFG = null, QUEST = null, QUESTS = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tm = t => new Date(t).toLocaleTimeString();
+const SEC = {Viridia:"#3fb950",Greenill:"#a5e663",Skyly:"#79c0ff",Bluefull:"#388bfd",Purplenum:"#bc8cff",Pinkal:"#ff9bce",Redria:"#ff6b6b",Oran:"#ffa657",Yellowboze:"#f0e130",Whitill:"#f0f0f0"};
+const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${esc(s)}</span>` : "";
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
+  document.body.classList.toggle("wide", b.dataset.tab === "packets" || b.dataset.tab === "network");
+  document.dispatchEvent(new CustomEvent("tabchange", {detail: b.dataset.tab}));
+});
+
+// ---------- PSO colour preview ----------
+function psoPreview(text) {
+  let out = "", color = "#ffffff", i = 0;
+  text = text || "";
+  while (i < text.length) {
+    if (text[i] === "$" && text[i+1] === "C" && i + 2 < text.length) { color = META.colors[text[i+2]] || color; i += 3; continue; }
+    if (text[i] === "$" && text[i+1] === "$") { out += `<span style="color:${color}">$</span>`; i += 2; continue; }
+    out += `<span style="color:${color}">${esc(text[i])}</span>`; i++;
+  }
+  return out;
+}
+["banner","shipinfo","greeting"].forEach(k => $("c-"+k).addEventListener("input", e => $("p-"+k).innerHTML = psoPreview(e.target.value)));
+
+// ---------- rendering ----------
+function table(rows, cols) {
+  if (!rows || !rows.length) return `<div class="empty">nothing yet</div>`;
+  return `<table><tr>${cols.map(c => `<th class="${c.num?'num':''}">${c.h}</th>`).join("")}</tr>` +
+    rows.map(r => `<tr>${cols.map(c => `<td class="${c.num?'num':''}">${c.f(r)}</td>`).join("")}</tr>`).join("") + `</table>`;
+}
+function renderSnapshot(s) {
+  SNAP = s;
+  const rt = s.runtime;
+  $("h-players").textContent = (s.players||[]).length;
+  $("h-rooms").textContent = (s.rooms||[]).length;
+  $("h-heap").textContent = rt.heap_alloc_mb; $("h-sys").textContent = rt.sys_mb;
+  $("h-pps").textContent = rt.packets_per_sec; $("h-up").textContent = s.uptime;
+  const shipName = i => CFG && CFG.ships[i] ? CFG.ships[i].name : (i >= 0 ? "Ship " + (i+1) : "-");
+  $("players").innerHTML = table(s.players, [
+    {h:"#", f:p => p.session_id},
+    {h:"Name", f:p => esc(p.name) + (p.bot ? ' <span class="pill">bot</span>' : "")},
+    {h:"Address", f:p => `<span class="mono">${esc(p.addr)}</span>`},
+    {h:"Stage", f:p => `<span class="pill">${esc(p.stage)}</span>`},
+    {h:"Ship / Block", f:p => esc(shipName(p.ship)) + (p.block ? " / " + p.block : "")},
+    {h:"Where", f:p => esc(p.room || "-") + (p.stage === "game" ? " · " + esc(p.floor) : "")},
+    {h:"Online", f:p => esc(p.connected)},
+  ]);
+  $("rooms").innerHTML = table(s.rooms, [
+    {h:"Room", f:r => `<a class="roomlink" onclick="openMatch(${r.id})" title="open the match view">${esc(r.label)}</a>`}, {h:"Kind", f:r => r.kind},
+    {h:"Difficulty", f:r => esc(r.difficulty || "")}, {h:"Quest", f:r => esc(r.quest || "")},
+    {h:"Members", f:r => (r.members||[]).map(esc).join("<br>")}, {h:"Age", f:r => r.age},
+  ]);
+  const chars = (s.players||[]).filter(p => p.level);
+  $("charcards").innerHTML = chars.length ? chars.map(p => `
+    <div class="card"><h2>${esc(p.name)} ${sec(p.section_id)}</h2>
+      <div><b>${esc(p.class)}</b> · Lv ${p.level} · ${p.meseta} meseta · GC ${p.guild_card}</div>
+      <div class="sub">${esc(p.room||"")} ${p.stage==="game" ? "· "+esc(p.floor) : ""} · HP ${p.current_hp ?? "— (reported on first hit)"}</div>
+      <table style="margin-top:6px">${Object.entries(p.stats||{}).map(([k,v]) => `<tr><td>${k}</td><td class="num">${v}</td><td style="width:60%"><div class="bar"><i style="width:${Math.min(100,v/10)}%"></i></div></td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:6px">Inventory: ${(p.items||[]).map(i => `<span class="pill mono">${esc(i)}</span>`).join(" ") || "-"}</div>
+    </div>`).join("") : `<div class="card empty">No characters yet — log in with a Dreamcast or run the mock client.</div>`;
+  $("gcdir").innerHTML = table(s.guild_cards, [
+    {h:"GC #", f:g => g.guild_card}, {h:"Name", f:g => esc(g.name)}, {h:"Class", f:g => esc(g.class)},
+    {h:"Section ID", f:g => sec(g.section_id)}, {h:"Description", f:g => esc(g.description)},
+    {h:"Sent to", f:g => esc((g.sent_to||[]).join(", "))},
+  ]);
+  $("gcex").innerHTML = (s.guild_card_exchanges||[]).slice().reverse().map(e => `<div><span class="t">${tm(e.time)}</span>${esc(e.from)} → ${esc(e.to)} <span class="pill">#${e.guild_card}</span></div>`).join("") || `<div class="empty">no exchanges yet</div>`;
+  const lb = s.leaderboard || [];
+  const max = Math.max(1, ...lb.map(r => r.damage_dealt));
+  $("leader").innerHTML = table(lb, [
+    {h:"Player", f:r => esc(r.name) + (r.online ? "" : ' <span class="pill">offline</span>')},
+    {h:"Damage dealt", num:1, f:r => `${r.damage_dealt}<div class="bar"><i style="width:${100*r.damage_dealt/max}%"></i></div>`},
+    {h:"Hits", num:1, f:r => r.hits}, {h:"Kills", num:1, f:r => r.kills},
+    {h:"Damage taken", num:1, f:r => r.damage_taken}, {h:"Deaths", num:1, f:r => r.deaths},
+  ]);
+  const tot = lb.reduce((a,r) => ({d:a.d+r.damage_dealt,k:a.k+r.kills,t:a.t+r.damage_taken,x:a.x+r.deaths}), {d:0,k:0,t:0,x:0});
+  $("combat-totals").innerHTML = [["Total damage dealt",tot.d],["Enemies killed",tot.k],["Damage taken",tot.t],["Player deaths",tot.x]]
+    .map(([l,v]) => `<div class="card"><div class="sub">${l}</div><div class="big">${v}</div></div>`).join("");
+  $("rt").innerHTML = [["Heap in use", rt.heap_alloc_mb+" MB"],["Heap reserved", rt.heap_sys_mb+" MB"],["Total from OS", rt.sys_mb+" MB"],
+    ["Goroutines", rt.goroutines],["GC cycles", rt.num_gc],["Packets / sec", rt.packets_per_sec],["Packets total", rt.packets_total],
+    ["Bytes total", rt.bytes_total],["Event subscribers", rt.sse_clients]]
+    .map(([l,v]) => `<div class="card"><div class="sub">${l}</div><div class="big">${v}</div></div>`).join("");
+  $("pk-on").checked = rt.packet_log_on;
+  if (window.NET) NET.snapshot(s);
+  if (!$("chat").dataset.init) { $("chat").dataset.init = 1; (s.chat||[]).forEach(addChat); }
+  if (!$("combat").dataset.init) { $("combat").dataset.init = 1; (s.combat||[]).forEach(addCombat); }
+}
+function prepend(id, html, max) {
+  const el = $(id); const d = document.createElement("div"); d.innerHTML = html;
+  el.prepend(d); while (el.children.length > (max||300)) el.lastChild.remove();
+}
+const addChat = c => prepend("chat", `<span class="t">${tm(c.time)}</span><b>${esc(c.from)}</b> <span class="sub">(${esc(c.room)})</span>: ${esc(c.message)}`);
+const addLog = (t, m) => prepend("log", `<span class="t">${tm(t)}</span>${esc(m)}`);
+function addCombat(e) {
+  const txt = {damage:`hit enemy #${e.enemy} for <b>${e.amount}</b>`, kill:`defeated enemy #${e.enemy}`,
+    hit: e.amount ? `took <b>${e.amount}</b> damage` : `was hit`, death:`<b>DIED</b>`, revive:`was revived`}[e.kind] || e.kind;
+  const cls = {damage:"dmg",kill:"kill",hit:"hit",death:"death"}[e.kind] || "";
+  prepend("combat", `<span class="t">${tm(e.time)}</span><span class="${cls}">${esc(e.player)} ${txt}</span> <span class="sub">${esc(e.floor||"")} ${esc(e.details||"")}</span>`);
+}
+// ---------- SSE ----------
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onopen = () => { $("conn").textContent = "live"; $("conn").style.color = "var(--ok)"; };
+  es.onerror = () => { $("conn").textContent = "reconnecting…"; $("conn").style.color = "var(--bad)"; };
+  es.addEventListener("snapshot", e => renderSnapshot(JSON.parse(e.data)));
+  es.addEventListener("chat", e => addChat(JSON.parse(e.data).data));
+  es.addEventListener("combat", e => addCombat(JSON.parse(e.data).data));
+  es.addEventListener("log", e => { const v = JSON.parse(e.data); addLog(v.time, v.data); });
+  es.addEventListener("config", e => { CFG = JSON.parse(e.data).data; fillConfig(); if (window.NET) NET.snapshot(SNAP); });
+  es.addEventListener("quest", () => loadQuestList());
+  es.addEventListener("session", e => { const d = JSON.parse(e.data).data; if (d.action === "disconnect" && window.NET) NET.disconnected(d.session); });
+}
+
+// ---------- config ----------
+async function loadConfig() { CFG = await (await fetch("/api/config")).json(); fillConfig(); }
+function fillConfig() {
+  const w = CFG.welcome;
+  $("c-banner").value = w.banner; $("c-shipinfo").value = w.ship_info; $("c-greeting").value = w.lobby_greeting;
+  $("c-ticker").value = w.ticker_message; $("c-showbanner").checked = w.show_banner_on_login;
+  ["banner","shipinfo","greeting"].forEach(k => $("p-"+k).innerHTML = psoPreview($("c-"+k).value));
+  $("c-servername").value = CFG.server_name;
+  $("c-exp").value = CFG.gameplay.exp_rate; $("c-meseta").value = CFG.gameplay.meseta_rate; $("c-rare").checked = CFG.gameplay.rare_drop_boost;
+  renderShips(); renderOffers();
+  const n = CFG.network;
+  $("netinfo").innerHTML = `login ports: ${n.login_ports.join(", ")}<br>ship ports: ${n.ship_port}…${n.ship_port + CFG.ships.length + 2}<br>dashboard: ${esc(n.dashboard_addr)}<br>DNS: ${n.dns_enabled ? esc(n.dns_addr) + (n.dns_catch_all ? " (answers every name)" : "") : "disabled"}<br>advertised IP: ${esc(n.advertised_ip || "auto")}`;
+}
+function renderShips() {
+  $("ships").innerHTML = CFG.ships.map((s, i) => `
+    <div class="row"><div><label>Ship ${i+1} name</label><input value="${esc(s.name)}" maxlength="15" oninput="CFG.ships[${i}].name=this.value"></div>
+    <div><label>Blocks (comma separated)</label><input value="${esc(s.blocks.join(", "))}" oninput="CFG.ships[${i}].blocks=this.value.split(',').map(x=>x.trim()).filter(Boolean)"></div>
+    <div style="flex:0"><button class="btn sec2 small" onclick="CFG.ships.splice(${i},1);renderShips()">✕</button></div></div>`).join("");
+}
+function addShip() { CFG.ships.push({name:"Ship" + String(CFG.ships.length+1).padStart(2,"0"), blocks:["BLOCK01"]}); renderShips(); }
+async function renderOffers() {
+  if (!QUESTS.length) await loadQuestList();
+  $("offers").innerHTML = table(QUESTS, [
+    {h:"Offer", f:q => `<input type="checkbox" ${offer(q.id).enabled ? "checked" : ""} onchange="offer('${q.id}').enabled=this.checked">`},
+    {h:"Quest", f:q => esc(q.name)},
+    {h:"Category", f:q => `<input value="${esc(offer(q.id).category)}" oninput="offer('${q.id}').category=this.value">`},
+    {h:"Source", f:q => `<span class="pill">${esc(q.source)}</span>`}, {h:"Enemies", num:1, f:q => q.enemies},
+  ]);
+}
+function offer(id) {
+  let o = CFG.quests.find(q => q.id === id);
+  if (!o) { const q = QUESTS.find(q => q.id === id); o = {id, enabled: q ? q.enabled : false, category: q ? q.category : ""}; CFG.quests.push(o); }
+  return o;
+}
+async function saveConfig() {
+  const w = CFG.welcome;
+  w.banner = $("c-banner").value; w.ship_info = $("c-shipinfo").value; w.lobby_greeting = $("c-greeting").value;
+  w.ticker_message = $("c-ticker").value; w.show_banner_on_login = $("c-showbanner").checked;
+  CFG.server_name = $("c-servername").value;
+  CFG.gameplay = {exp_rate: +$("c-exp").value, meseta_rate: +$("c-meseta").value, rare_drop_boost: $("c-rare").checked};
+  const r = await fetch("/api/config", {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(CFG)});
+  const j = await r.json();
+  $("m-config").className = "msg " + (r.ok ? "ok" : "err");
+  $("m-config").textContent = r.ok ? "Applied — next menu/login uses the new values." : j.error;
+  if (r.ok) { CFG = j; fillConfig(); }
+}
+
+// ---------- quests ----------
+async function loadQuestList() {
+  QUESTS = await (await fetch("/api/quests")).json() || [];
+  const cur = $("q-select").value;
+  $("q-select").innerHTML = QUESTS.map(q => `<option value="${esc(q.id)}">${esc(q.name)} (${esc(q.id)})</option>`).join("");
+  if (cur) $("q-select").value = cur;
+  if (!QUEST && QUESTS.length) loadQuest(QUESTS[0].id);
+}
+async function loadQuest(id) { QUEST = await (await fetch("/api/quests/" + encodeURIComponent(id))).json(); renderQuest(); }
+function renderQuest() {
+  const q = QUEST;
+  const lines = q.generated
+    ? (q.dialogue||[]).map((d,i) => `<label>${["Briefing (Pioneer 2)","Arrival (Forest 1)"][i] || "Line "+(i+1)}</label><textarea oninput="QUEST.dialogue[${i}]=this.value;$('pd${i}').innerHTML=psoPreview(this.value)">${esc(d)}</textarea><div class="preview" id="pd${i}">${psoPreview(d)}</div>`).join("")
+    : (q.strings||[]).map((s,i) => `<label>String @${s.offset} (opcode ${s.opcode.toString(16)})</label><textarea oninput="QUEST.strings[${i}].text=this.value">${esc(s.text)}</textarea>`).join("") || `<div class="empty">No dialogue strings detected in this script.</div>`;
+  $("q-form").innerHTML = `
+    <div class="row"><div><label>Title (max 31)</label><input maxlength="31" value="${esc(q.name)}" oninput="QUEST.name=this.value"></div>
+    <div style="flex:0 0 90px"><label>Number</label><input type="number" value="${q.number}" oninput="QUEST.number=+this.value"></div></div>
+    <label>Short description (quest list)</label><textarea oninput="QUEST.short_description=this.value">${esc(q.short_description)}</textarea>
+    <label>Long description (shown when highlighted)</label><textarea oninput="QUEST.long_description=this.value">${esc(q.long_description)}</textarea>
+    <h2 style="margin-top:14px">NPC / window dialogue</h2>${lines}
+    <button class="btn" onclick="saveQuest()">Save &amp; compile (PRS)</button>
+    <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/bin">⬇ .bin</a>
+    <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/dat">⬇ .dat</a>
+    <button class="btn sec2" onclick="resetQuest()">Reset built-in</button>
+    <span class="msg" id="m-quest"></span>`;
+  renderEnemies();
+}
+function renderEnemies() {
+  const opts = (sel) => META.enemies.map(e => `<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join("");
+  $("q-enemies").innerHTML = QUEST.floors.map((f, fi) => {
+    const waves = {};
+    (f.enemies||[]).forEach(e => { const k = `room ${e.room} · wave ${e.wave}`; waves[k] = (waves[k]||0) + 1; });
+    return `<h2>${esc(META.floors[f.floor] || "Floor " + f.floor)} — ${(f.enemies||[]).length} enemies, ${(f.objects||[]).length} objects, ${(f.events||[]).length} wave events</h2>
+    <div class="sub">${Object.entries(waves).map(([k,v]) => `<span class="pill">${k}: ${v}</span>`).join(" ")}</div>
+    ${(f.enemies||[]).length ? `<table class="enemy-table"><tr><th>Type</th><th>Variant</th><th>Room</th><th>Wave</th><th>X</th><th>Y</th><th>Z</th><th></th></tr>` +
+      f.enemies.map((e, ei) => `<tr>
+        <td><select onchange="setE(${fi},${ei},'type',+this.value)">${opts(e.type)}${META.enemies.some(x=>x.id===e.type)?"":`<option selected value="${e.type}">0x${e.type.toString(16)}</option>`}</select></td>
+        <td><input type="number" style="width:52px" value="${e.param6}" title="Booma: 0 Booma, 1 Gobooma, 2 Gigobooma" onchange="setE(${fi},${ei},'param6',+this.value)"></td>
+        <td><input type="number" style="width:52px" value="${e.room}" onchange="setE(${fi},${ei},'room',+this.value)"></td>
+        <td><input type="number" style="width:52px" value="${e.wave}" onchange="setE(${fi},${ei},'wave',+this.value);setE(${fi},${ei},'wave2',+this.value)"></td>
+        ${["x","y","z"].map(a => `<td><input type="number" style="width:70px" step="0.1" value="${e.pos[a].toFixed(1)}" onchange="QUEST.floors[${fi}].enemies[${ei}].pos.${a}=+this.value"></td>`).join("")}
+        <td><button class="btn sec2 small" title="duplicate" onclick="dupE(${fi},${ei})">⧉</button> <button class="btn sec2 small" title="delete" onclick="QUEST.floors[${fi}].enemies.splice(${ei},1);renderEnemies()">✕</button></td></tr>`).join("") + `</table>` : `<div class="empty">no enemies on this floor</div>`}`;
+  }).join("<hr style='border-color:var(--line)'>");
+}
+function setE(fi, ei, k, v) { QUEST.floors[fi].enemies[ei][k] = v; }
+function dupE(fi, ei) { const e = JSON.parse(JSON.stringify(QUEST.floors[fi].enemies[ei])); e.pos.x += 12; QUEST.floors[fi].enemies.splice(ei+1, 0, e); renderEnemies(); }
+async function saveQuest() {
+  const r = await fetch("/api/quests/" + encodeURIComponent(QUEST.id), {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(QUEST)});
+  const j = await r.json();
+  $("m-quest").className = "msg " + (r.ok ? "ok" : "err");
+  $("m-quest").textContent = r.ok ? `Saved. .bin ${j.bin_plain}→${j.bin_size} bytes, .dat ${j.dat_plain}→${j.dat_size} bytes (PRS). Next quest start uses it.` : j.error;
+  if (r.ok) { await loadQuestList(); }
+}
+async function resetQuest() { const r = await fetch(`/api/quests/${encodeURIComponent(QUEST.id)}/reset`, {method:"POST"}); if (r.ok) loadQuest(QUEST.id); else $("m-quest").textContent = (await r.json()).error; }
+async function importQuest() {
+  const fd = new FormData(); fd.append("bin", $("q-bin").files[0]); fd.append("dat", $("q-dat").files[0]);
+  const r = await fetch("/api/quests/import", {method:"POST", body: fd}); const j = await r.json();
+  if (r.ok) { $("q-import").style.display = "none"; await loadQuestList(); loadQuest(j.id); } else alert(j.error);
+}
+
+(async function init() {
+  META = await (await fetch("/api/meta")).json();
+  await loadConfig();
+  await loadQuestList();
+  // ?static[&tab=combat]: render one snapshot without the live stream
+  // (used by testrunner's headless-Chromium screenshots).
+  const qs = new URLSearchParams(location.search);
+  if (qs.has("static")) {
+    renderSnapshot(await (await fetch("/api/snapshot")).json());
+    (await (await fetch("/api/logs")).json()).forEach(v => addLog(v.time, v.data));
+    $("conn").textContent = "static";
+    if (qs.get("tab")) document.querySelector(`nav button[data-tab=${qs.get("tab")}]`)?.click();
+  } else connect();
+})();
+</script>
+<script src="/static/packets.js"></script>
+<script src="/static/network.js"></script>
+<script src="/static/match.js"></script>
+<script src="/static/avatar.js"></script>
+<script src="/static/player.js"></script>
+<script src="/static/gamedata.js"></script>
+<script src="/static/history.js"></script>
+</body>
+</html>

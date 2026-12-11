@@ -19,20 +19,124 @@
 - **Quest & Event Editing:** Live web controls for custom welcome banners, server rates, and interactive PSO quest parsing (`.bin`/`.dat` file management).
 - **Automated Verification:** Programmatic RetroArch/Flycast test integration using UDP command scripting and automated state/screenshot capture.
 
+## ⚡ Quick start
+
+Needs Go 1.24+. No other dependencies.
+
+```sh
+go run ./cmd/bogoma                 # login gate 9000/9001/9100/9200/9201, ships 5110+, DNS :5353
+go run ./cmd/bogoma -disc roms/pso.cdi   # same, plus floor plans and character portraits from your disc
+open http://localhost:8080          # dashboard
+go run ./cmd/mockclient             # a headless Dreamcast logs in, chats, takes a quest, fights
+go run ./cmd/mockclient -scenario stress -n 30
+go test -race ./...
+```
+
+To play from RetroArch/Flycast, follow [docs/RETROARCH_SETUP.md](docs/RETROARCH_SETUP.md)
+(BBA options, DNS, US/EU discs and the Hunter's License). To learn how the
+protocol works, read [docs/PROTOCOL_WALKTHROUGH.md](docs/PROTOCOL_WALKTHROUGH.md).
+
+The dashboard has seven tabs: live sessions and chat, characters and guild
+cards, combat telemetry, server controls, the quest editor, **Packets**
+(every packet as it arrives, its raw hex next to a decoded field list) and
+**Network map** (ships, rooms and clients as nodes with packets flowing
+between them: RECV, SEND and client-to-client relays). Clicking a room (in
+Live Sessions, or double-clicking it on the map) opens its **match view**: the
+game's settings, players, enemies hit and killed, and a top-down plot per
+floor of where everyone has walked and where kills, hits and deaths
+happened. Start the server with `-disc` pointing at your own disc image
+(or put the image in `roms/`) and it extracts, once, the floor plans for
+every area and layout and the character models into the git-ignored
+`data/`. The plans line up with player positions with no calibration, and
+the Network map shows each player's actual character, rendered by the
+server; without the disc it draws a sketch from the appearance data. The
+same extraction names every item and enemy from the game's own text and
+tables and draws weapons, mags and enemies from their models (**Items** and
+**Enemies** tabs). Hits name the enemy, inventories show item names and
+pictures, and every character gets a lifetime record in `data/players`
+(**Player stats** tab): time online and in games, time and distance per
+floor, enemies fought and defeated by kind, damage, deaths, levels,
+inventory, and a log of what happened. Hovering a client shows a live window
+of its traffic, and clicking opens everything captured for that player.
+
+Every game is also recorded, packet by packet, to `data/sessions`. Access
+keys, serials and e-mail addresses are masked before anything is written.
+The **Session history** tab rebuilds any recorded game from those packets.
+You get a timeline you can scrub or play back on the floor map: where each
+player was, their trails, enemy waves, hits, kills, deaths, broken boxes,
+drops and who picked them up. Each game also gets a summary per player and
+a table of every packet type seen, marked by whether it is decoded yet.
+Because the rebuild reads the raw packets, a better decoder improves the
+recordings already on disk. See sections 8, 11 and 12 of the walkthrough.
+
+Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
+`-verbose` (log every packet), `-dns :53`, `-no-dns`, `-ip 192.168.1.20`
+(address sent to clients), `-dashboard :8080`, `-data data`, `-record=false`
+(stop saving games to `data/sessions`).
+
 ## 📦 Directory Structure
 
 ```text
 ├── cmd/
-│   ├── bogoma/         # Server entry point, config, and listeners
-│   ├── mockclient/     # Headless Go PSO DC client for automated tests
-│   └── testrunner/     # RetroArch input & screenshot test harness
+│   ├── bogoma/         # Server entry point: flags, config, DNS, dashboard, graceful shutdown
+│   ├── mockclient/     # Headless PSO DC v2 client (scenarios: login, lobby, chat, game, quest, combat, stress)
+│   ├── padbot/         # Scripted Dreamcast controller: uinput virtual pad or xdotool
+│   └── testrunner/     # Server + RetroArch + padbot + screenshots + EXPECT checks → test_artifacts/
 ├── internal/
-│   ├── crypto/         # PSO v2 Dreamcast stream cipher & PRS compression
-│   ├── protocol/       # Binary packet framing, commands, and subcommands
-│   ├── dns/            # Local UDP DNS responder (Sega hostname mapping)
-│   ├── config/         # Hot-reloadable server configuration (MOTD, quests)
-│   ├── quest/          # .bin/.dat binary quest parser & serializer
-│   ├── world/          # Thread-safe world state, ships, blocks, and rooms
-│   └── dashboard/      # Embedded web UI, SSE telemetry, and admin controls
-├── docs/               # Protocol walkthroughs & emulator configuration
-└── data/               # Persistent SQLite / JSON data storage
+│   ├── crypto/         # PSO DC/PC stream cipher (lagged Fibonacci), heavily commented
+│   ├── prs/            # Sega PRS compression / decompression
+│   ├── protocol/       # Packet framing, encrypted Conn, commands, structs, subcommands, colour codes
+│   ├── dns/            # UDP DNS responder for Sega's PSO hostnames
+│   ├── config/         # Hot-reloadable data/server_config.json (MOTD, ships, quests, rates)
+│   ├── quest/          # .bin/.dat parser, serializer, script assembler, built-in Forest 1 quests
+│   ├── world/          # Thread-safe players/lobbies/games, pub/sub broker, telemetry, packet log
+│   ├── stats/          # Persistent per-character stats and event logs (data/players)
+│   ├── recording/      # Every packet saved to data/sessions, one JSON-lines file per game
+│   ├── history/        # Rebuilds a recorded game: timeline, paths, drops, kills, packet coverage
+│   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies
+│   ├── disc/ mapgeo/ ninja/ pvr/ arc/ avatar/  # disc image, floor plans, models, textures, archives, portraits
+│   ├── server/         # Login gate and ship sessions: menus, lobbies, games, quests
+│   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
+│   ├── retroarch/      # RetroArch UDP network-command client
+│   ├── padbot/         # Pad back ends and the .pad script interpreter
+│   └── dashboard/      # Embedded web UI (11 tabs), SSE, config/quest APIs, live packet stream
+├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
+├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
+├── docs/               # Protocol walkthrough and emulator setup
+└── data/               # Created at first run: server_config.json, quests/, players/ (JSON, no database); maps/ models/ items/ enemies/ from your disc
+```
+
+## ✅ Status
+
+| Milestone | Server side (tested headlessly) | On a real Dreamcast/Flycast |
+|-----------|---------------------------------|-----------------------------|
+| 1. DNS + encrypted handshake | cipher test vectors, DNS tests, mock login | ✅ verified (US Ver.2 disc, Flycast) |
+| 2. Login, live config, ship/block menus, character data | integration test; live banner/ship edits reach the next login | ✅ verified: custom banner, ship menu, character data |
+| 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement and chat bubbles verified; guild card exchange still to verify |
+| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | games and Forest 1 combat telemetry verified; quest counter still to verify |
+| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | to verify (`milestone5_quest_editor.pad`) |
+| 6. Multi-client + docs | 30-client stress, ~18 MB RSS | ✅ real client + mock client in one lobby, 13 MB of Go runtime memory |
+
+What still needs a real disc: the menu timings in the `.pad` scripts, the
+built-in quests' scripts and object sets on hardware, and the
+emulator-network details flagged **(verify)** in the setup guide. EXP/Meseta/rare
+multipliers are stored and editable but PSO Ver.2 calculates those on the
+client, so the server can't apply them.
+
+## 🧪 Testing
+
+```sh
+go test -race ./...                                           # unit + integration tests
+go run ./cmd/testrunner -mock testdata/scenarios/mock_only.pad   # full stack, no emulator
+go run ./cmd/testrunner                                       # milestones with RetroArch
+```
+
+`internal/server/server_test.go` drives two mock clients through the whole
+lifecycle (login → lobby → chat → guild card → game → quest download → combat
+→ disconnect) against a real server over TCP with encryption.
+
+## 📚 References
+
+- [newserv](https://github.com/fuzziqersoftware/newserv) (MIT): packet
+  structures, cipher, PRS and quest formats were checked against it.
+- Sylverant PSO documentation.

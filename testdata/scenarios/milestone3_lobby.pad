@@ -1,0 +1,11 @@
+# Milestone 3: Pioneer 2 lobby with a second (mock) player who chats and
+# sends us a guild card; the dashboard shows chat and guild card data.
+SET greeting $C6Lobby greeting from BoGoma
+INCLUDE _to_lobby.pad
+EXPECT stage=lobby
+MOCKBG chat
+EXPECT players>=2 chat~Hello
+WAIT 3000
+SCREENSHOT lobby_chat
+DASHBOARD lobby sessions
+DASHBOARD guildcards characters

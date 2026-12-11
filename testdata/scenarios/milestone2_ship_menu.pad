@@ -1,0 +1,17 @@
+# Milestone 2: welcome banner and ship name edited live through the dashboard
+# API, then shown by the Dreamcast; dashboard shows the character's stats.
+SET banner $C6Welcome to BoGoma!$C7 Banner edited live by testrunner.
+SET ship Booma Bay
+INCLUDE _to_ship_menu.pad
+EXPECT players>=1
+SCREENSHOT welcome_banner
+A                 # dismiss banner
+WAIT 1500
+SCREENSHOT ship_menu
+A                 # pick the ship (character data 0x61 is sent next)
+WAIT 6000
+A                 # BLOCK01
+WAIT 6000
+EXPECT stage=lobby
+DASHBOARD characters characters
+DASHBOARD controls controls

@@ -1,0 +1,6 @@
+# Milestone 1: DNS + encrypted handshake. Run the server with -verbose to see
+# the decrypted packets in the terminal (test_artifacts/server.log).
+INCLUDE _to_ship_menu.pad
+EXPECT players>=1 stage=login
+SCREENSHOT handshake
+DASHBOARD handshake sessions
