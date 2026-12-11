@@ -103,7 +103,8 @@ const LOG_TEXT = {
   join: e => `${esc(e.detail)} ${esc(e.room)}`, leave: e => `left ${esc(e.room)} after ${dur(e.amount)}`,
   floor: e => `went to ${esc(e.floor)}`, kill: e => `defeated <b>${esc(e.name)}</b> on ${esc(e.floor)}`, death: e => `<span class="death">died</span> on ${esc(e.floor)}`,
   level: e => `<span class="kill">level up</span> ${esc(e.detail)}`, gained: e => `gained <b>${esc(e.name)}</b> ${esc(e.detail || "")}`,
-  lost: e => `lost or used <b>${esc(e.name)}</b> ${esc(e.detail || "")}`, meseta: e => `meseta ${e.amount > 0 ? "+" : ""}${e.amount} (${esc(e.detail)})`,
+  lost: e => `lost or used <b>${esc(e.name)}</b> ${esc(e.detail || "")}`,
+  pickup: e => `picked up <b>${esc(e.name)}</b>${e.amount ? ` (${e.amount})` : ""} ${esc(e.detail || "")}${e.floor ? ` on ${esc(e.floor)}` : ""}`, meseta: e => `meseta ${e.amount > 0 ? "+" : ""}${e.amount} (${esc(e.detail)})`,
 };
 
 async function svPoll() {
@@ -126,6 +127,7 @@ async function svPoll() {
     <div class="card"><h2>Combat</h2>${kv([["Enemies defeated", sum(p.kills)], ["Enemies fought", sum(p.encountered)], ["Damage dealt", `${p.damage_dealt} in ${p.hits} hits`],
       ["Damage taken", `${p.damage_taken} in ${p.times_hit} hits`], ["Deaths", p.deaths], ["Level-ups seen", p.level_ups]])}</div>
     <div class="card"><h2>Character</h2>${kv([["Level", p.level], ["EXP", p.exp], ["Meseta", p.meseta], ["Items gained / lost", `${p.items_gained} / ${p.items_lost}`],
+      ["Picked up", `${p.picked_up || 0} items, ${p.meseta_found || 0} Meseta${Object.keys(p.picked_from || {}).length ? `<div class="sub">from ${Object.entries(p.picked_from).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${esc(k)} ${v}`).join(", ")}</div>` : ""}`],
       ["Distance moved", `${dist(p.distance)} units`]])}</div>
     <div class="card"><h2>Floors <span class="sub">time and distance in games</span></h2>${floors.length ? `<table><tr><th>Floor</th><th class="num">Time</th><th class="num">Distance</th></tr>${floors.map(f => `<tr><td>${esc(f)}</td><td class="num">${dur(p.floor_seconds[f])}</td><td class="num">${dist(p.floor_distance[f])}</td></tr>`).join("")}</table>` : `<div class="sub">not in a game yet</div>`}</div>
     <div class="card"><h2>Enemies defeated</h2>${kills.length ? `<table>${kills.map(k => `<tr><td style="width:40%">${esc(k.name)}</td><td><div class="bar" style="width:${k.count / maxK * 100}%"></div></td><td class="num">${k.count}</td></tr>`).join("")}</table>` : `<div class="sub">none yet</div>`}

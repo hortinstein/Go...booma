@@ -151,6 +151,7 @@ func main() {
 		if c, err := gamedata.LoadCatalog(*dataDir); err == nil {
 			items.Store(c)
 			dash.SetCatalog(c)
+			w.SetCatalog(c)
 		}
 		if b, err := gamedata.LoadBestiary(*dataDir); err == nil {
 			w.SetBestiary(b)

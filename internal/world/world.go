@@ -64,6 +64,9 @@ type Player struct {
 	Combat    Combat             `json:"combat"`
 	Bot       bool               `json:"bot"` // set for the mock client (by character name prefix)
 
+	// PickedUp lists items picked up this connection (6x59), newest last.
+	PickedUp []PickedItem `json:"-"`
+
 	posKnown bool // X/Z hold a position on Floor (for distance moved)
 
 	room   *Room
@@ -144,6 +147,9 @@ type Room struct {
 	enemyDamage map[uint16]int
 	enemyDead   map[uint16]bool
 
+	// items lying on the floors (items.go), by item ID
+	drops map[uint32]*FloorDrop
+
 	// match map (roommap.go): per-floor position samples and combat events,
 	// and the names of every session that has been in the room
 	tracks map[int]*floorTrack
@@ -202,13 +208,14 @@ type GuildCardExchange struct {
 // CombatEvent is one telemetry item.
 type CombatEvent struct {
 	Time   time.Time `json:"time"`
-	Kind   string    `json:"kind"` // damage, kill, hit, death, revive
+	Kind   string    `json:"kind"` // damage, kill, hit, death, revive, pickup
 	Player string    `json:"player"`
 	Room   string    `json:"room"`
 	Amount int       `json:"amount"`
 	Enemy  int       `json:"enemy"`
 	// EnemyName is the enemy's kind from the disc's enemy lists ("" unknown).
 	EnemyName string `json:"enemy_name,omitempty"`
+	Item      string `json:"item,omitempty"` // pickups: what was picked up
 	Floor     string `json:"floor"`
 	Details   string `json:"details"`
 }
@@ -237,6 +244,7 @@ type World struct {
 	// Recorder saves every packet to data/sessions; nil saves nothing.
 	Recorder *recording.Recorder
 	enemies  atomic.Pointer[gamedata.Bestiary] // enemy names by index; nil without disc data
+	items    atomic.Pointer[gamedata.Catalog]  // item names; nil without disc data
 }
 
 // SetBestiary supplies the enemy lists extracted from the disc, which name

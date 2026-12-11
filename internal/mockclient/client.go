@@ -503,7 +503,7 @@ func complete(files map[string][]byte, sizes map[string]int) bool {
 }
 
 // SimulateCombat sends a realistic sequence: warp to Forest 1, hit enemies
-// (cumulative damage), kill them, get hit, and optionally die.
+// (cumulative damage), kill them, pick up a drop, get hit, and optionally die.
 func (c *Client) SimulateCombat(enemies int, die bool) {
 	c.Send(protocol.CmdGameCommand, 0, protocol.BuildFloorChange(c.ClientID, 1))
 	c.Floor = 1
@@ -514,6 +514,15 @@ func (c *Client) SimulateCombat(enemies int, die bool) {
 			total += uint16(25 + 10*hit + e)
 			c.Send(protocol.CmdGameCommand, 0, protocol.BuildEnemyHit(uint16(e), total, hit == 2))
 		}
+	}
+	// The last enemy drops a Monomate, which this client picks up. Real
+	// clients send 6x5F from the leader and 6x59 for the pickup; the mock
+	// sends both itself, which the server treats the same way.
+	if enemies > 0 {
+		id := uint32(0x00010000+c.ClientID<<8) | uint32(enemies)
+		item := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00, 0, 0, 1}, ID: id}
+		c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromEnemy, uint16(enemies-1), 52, 8, item))
+		c.Send(protocol.CmdGameCommand, 0, protocol.BuildPickUp(c.ClientID, 1, id))
 	}
 	hp := uint16(200)
 	for i := 0; i < 3; i++ {

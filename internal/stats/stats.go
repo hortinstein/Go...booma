@@ -62,7 +62,10 @@ type Profile struct {
 	InventoryAt time.Time            `json:"inventory_at"`
 	ItemsGained int                  `json:"items_gained"`
 	ItemsLost   int                  `json:"items_lost"`
-	ItemsSeen   map[string]int       `json:"items_seen"` // item code -> times newly seen in the inventory
+	ItemsSeen   map[string]int       `json:"items_seen"`   // item code -> times newly seen in the inventory
+	PickedUp    int                  `json:"picked_up"`    // items picked up (6x59), meseta not counted
+	MesetaFound int                  `json:"meseta_found"` // meseta picked up
+	PickedFrom  map[string]int       `json:"picked_from"`  // pickups by where the item came from (enemy name, "box", a player)
 
 	Online bool `json:"online"` // filled in by views
 }
@@ -70,7 +73,7 @@ type Profile struct {
 // Event is one line of a character's log.
 type Event struct {
 	Time   time.Time `json:"t"`
-	Kind   string    `json:"kind"` // login, logout, join, leave, floor, kill, death, level, gained, lost, meseta
+	Kind   string    `json:"kind"` // login, logout, join, leave, floor, kill, death, level, gained, lost, meseta, pickup
 	Room   string    `json:"room,omitempty"`
 	Floor  string    `json:"floor,omitempty"`
 	Name   string    `json:"name,omitempty"` // enemy or item
@@ -86,7 +89,18 @@ type live struct {
 	floor     string
 	floorAt   time.Time
 	hit       map[uint32]map[int]bool // per game room: enemy indexes already counted
+	picked    []pickup                // picked up since the last character data, not yet seen in it
 }
+
+// pickup is an item picked up and not yet matched to an inventory change.
+type pickup struct {
+	item   gamedata.Described
+	source string
+	floor  string
+}
+
+// maxPending bounds the pickups waiting for character data.
+const maxPending = 64
 
 // Store holds the profiles. Its methods are safe for concurrent use and
 // do nothing for guild card 0 (a client before login).
@@ -154,6 +168,9 @@ func (p *Profile) init() {
 	}
 	if p.ItemsSeen == nil {
 		p.ItemsSeen = map[string]int{}
+	}
+	if p.PickedFrom == nil {
+		p.PickedFrom = map[string]int{}
 	}
 }
 
@@ -272,10 +289,16 @@ func (s *Store) Character(gc uint32, c protocol.Character) {
 	// client renumbers items between games, so ids don't line up.
 	if p.InventoryAt != (time.Time{}) {
 		gained, lost := diff(p.Inventory, inv)
+		l := s.live[gc]
 		for _, d := range gained {
 			p.ItemsGained++
-			s.logLocked(gc, Event{Kind: "gained", Name: d.Name, Detail: d.Detail})
+			detail := d.Detail
+			if pk, ok := l.match(d); ok {
+				detail = strings.TrimSpace(detail + " " + fmt.Sprintf("(picked up from %s on %s)", pk.source, pk.floor))
+			}
+			s.logLocked(gc, Event{Kind: "gained", Name: d.Name, Detail: detail})
 		}
+		l.picked = nil // whatever is left was used, sold or dropped again before this snapshot
 		for _, d := range lost {
 			p.ItemsLost++
 			s.logLocked(gc, Event{Kind: "lost", Name: d.Name, Detail: d.Detail})
@@ -319,6 +342,47 @@ func diff(a, b []gamedata.Described) (gained, lost []gamedata.Described) {
 		}
 	}
 	return gained, lost
+}
+
+// match removes and returns the pickup that explains gaining d: the same
+// item, or failing that the same kind of item (a picked-up stack merges with
+// one already held, which changes its count).
+func (l *live) match(d gamedata.Described) (pickup, bool) {
+	for pass := 0; pass < 2; pass++ {
+		for i, pk := range l.picked {
+			if (pass == 0 && itemKey(pk.item) == itemKey(d)) || (pass == 1 && pk.item.Code == d.Code) {
+				l.picked = append(l.picked[:i], l.picked[i+1:]...)
+				return pk, true
+			}
+		}
+	}
+	return pickup{}, false
+}
+
+// PickedUp records picking an item up in a game. amount is the meseta for
+// a pile of meseta. The item is matched with an inventory gain when the
+// next character data arrives.
+func (s *Store) PickedUp(gc uint32, item gamedata.Described, amount int, source, floor string) {
+	if gc == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.profile(gc)
+	p.PickedFrom[source]++
+	if item.Kind == "Meseta" {
+		p.MesetaFound += amount
+		s.logLocked(gc, Event{Kind: "pickup", Name: "Meseta", Amount: float64(amount), Floor: floor, Detail: "from " + source})
+		return
+	}
+	p.PickedUp++
+	s.logLocked(gc, Event{Kind: "pickup", Name: item.Name, Floor: floor, Detail: strings.TrimSpace(item.Detail + " from " + source)})
+	if l := s.live[gc]; l != nil {
+		l.picked = append(l.picked, pickup{item: item, source: source, floor: floor})
+		if len(l.picked) > maxPending {
+			l.picked = l.picked[len(l.picked)-maxPending:]
+		}
+	}
 }
 
 // Joined records entering a lobby or game.
@@ -507,6 +571,7 @@ func (s *Store) copyLocked(gc uint32, running bool) Profile {
 	p.Kills = cloneMap(src.Kills)
 	p.Encountered = cloneMap(src.Encountered)
 	p.ItemsSeen = cloneMap(src.ItemsSeen)
+	p.PickedFrom = cloneMap(src.PickedFrom)
 	p.Inventory = append([]gamedata.Described(nil), src.Inventory...)
 	if l := s.live[gc]; l != nil {
 		p.Online = true

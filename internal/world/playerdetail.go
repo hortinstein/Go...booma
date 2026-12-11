@@ -12,7 +12,8 @@ type PlayerDetail struct {
 	PlayerView
 	Since       time.Time     `json:"since"` // connection time
 	Inventory   []InvItem     `json:"inventory"`
-	Events      []CombatEvent `json:"events"` // newest last, up to 100
+	Events      []CombatEvent `json:"events"`    // newest last, up to 100
+	PickedUp    []PickedItem  `json:"picked_up"` // this connection, newest last
 	RoomLabel   string        `json:"room_label,omitempty"`
 	RoomMembers []string      `json:"room_members,omitempty"`
 }
@@ -38,7 +39,8 @@ func (w *World) PlayerDetail(session int) (PlayerDetail, bool) {
 	if !ok {
 		return PlayerDetail{}, false
 	}
-	d := PlayerDetail{PlayerView: w.playerViewLocked(p), Since: p.ConnectedAt, Inventory: []InvItem{}, Events: []CombatEvent{}}
+	d := PlayerDetail{PlayerView: w.playerViewLocked(p), Since: p.ConnectedAt, Inventory: []InvItem{}, Events: []CombatEvent{},
+		PickedUp: append([]PickedItem{}, p.PickedUp...)}
 	if p.HasChar {
 		for i, it := range p.Char.Items {
 			d.Inventory = append(d.Inventory, InvItem{Slot: i, Category: it.Category(), Data: strings.ToUpper(hex.EncodeToString(it.Data1[:])),
