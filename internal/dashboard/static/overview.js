@@ -74,4 +74,4 @@ document.addEventListener("tabchange", e => {
   if (e.detail === "overview") { renderOverview(); OV.timer = setInterval(renderOverview, 5000); }
 });
 // The Overview tab is open on load (no tabchange event for it).
-if (document.querySelector("nav button.active")?.dataset.tab === "overview") { renderOverview(); OV.timer = setInterval(renderOverview, 5000); }
+if (TAB === "overview") { renderOverview(); OV.timer = setInterval(renderOverview, 5000); }

@@ -16,11 +16,15 @@ header .stat b{color:var(--fg)}
 nav{display:flex;gap:2px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
 nav button{background:none;border:0;color:var(--dim);padding:10px 14px;font:inherit;cursor:pointer;white-space:nowrap;flex:none;border-bottom:2px solid transparent}
 nav button.active{color:var(--fg);border-bottom-color:var(--acc)}
+nav#groups button{font-weight:600}
+nav.subnav{background:var(--bg);padding:0 18px}nav.subnav button{padding:7px 12px;font-size:13px}
+nav.subnav[hidden]{display:none}
 main{padding:16px;max-width:1500px;margin:0 auto}
 body.wide main{max-width:none}
 .tab{display:none}.tab.active{display:block}
 /* Overview */
 #tab-overview>.card{margin-bottom:14px}
+.ov-go{float:right;text-transform:none;letter-spacing:0;font-weight:400;color:var(--blue);cursor:pointer;font-size:12px}.ov-go:hover{text-decoration:underline}
 .ov-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .ov-tile{background:var(--panel2);border-radius:6px;padding:10px 12px}
 .ov-l{color:var(--dim);font-size:12px}.ov-l b{color:var(--fg);margin-left:4px}
@@ -187,7 +191,7 @@ tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--panel2)}
 #lt-body{overflow:auto;max-height:65vh}#lt-body td,#it-src td{vertical-align:middle}#lt-body .ico{vertical-align:middle}
 .gd-cell b{display:block}.gd-cell .sub{font-size:11px}
 img.ico{width:36px;height:36px;object-fit:contain;vertical-align:middle;background:var(--panel2);border-radius:4px}
-.bar{height:8px;background:var(--acc);border-radius:4px;min-width:2px}
+.sbar{height:8px;background:var(--acc);border-radius:4px;min-width:2px}
 .sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
 .log-k{display:inline-block;min-width:58px}
 .pv-grid{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}
@@ -253,37 +257,24 @@ img.ico.sm{width:22px;height:22px}
   <span class="stat">uptime <b id="h-up">-</b></span>
   <span id="conn" class="pill">connecting…</span>
 </header>
-<nav>
-  <button data-tab="overview" class="active">Overview</button>
-  <button data-tab="sessions">Live Sessions &amp; World</button>
-  <button data-tab="watch">Watch</button>
-  <button data-tab="characters">Characters &amp; Guild Cards</button>
-  <button data-tab="combat">Combat Telemetry</button>
-  <button data-tab="controls">Server Controls</button>
-  <button data-tab="runtime">Runtime</button>
-  <button data-tab="packets">Packets (live)</button>
-  <button data-tab="network">Network map</button>
-  <button data-tab="players">Player stats</button>
-  <button data-tab="items">Items</button>
-  <button data-tab="enemies">Enemies</button>
-  <button data-tab="history">Session history</button>
-</nav>
+<nav id="groups"></nav>
+<nav id="subnav" class="subnav" hidden></nav>
 <main>
 
 <!-- ============ Overview: the landing page ============ -->
 <section class="tab active" id="tab-overview">
-  <div class="card"><h2>Right now</h2><div class="ov-tiles" id="ov-now"></div></div>
-  <div class="card"><h2>All time <span class="sub">every character's lifetime record in data/players</span></h2><div class="ov-tiles" id="ov-life"></div></div>
-  <div class="card"><h2>Last 14 days</h2><div class="ov-dayrow" id="ov-days"></div></div>
+  <div class="card"><h2>Right now <a class="ov-go" onclick="showTab('sessions')">players &amp; rooms →</a></h2><div class="ov-tiles" id="ov-now"></div></div>
+  <div class="card"><h2>All time <span class="sub">every character's lifetime record in data/players</span> <a class="ov-go" onclick="showTab('players')">all characters →</a></h2><div class="ov-tiles" id="ov-life"></div></div>
+  <div class="card"><h2>Last 14 days <a class="ov-go" onclick="showTab('history')">recorded games →</a></h2><div class="ov-dayrow" id="ov-days"></div></div>
   <div class="grid g3">
-    <div class="card"><h2>Most time in games</h2><div id="ov-top"></div></div>
+    <div class="card"><h2>Most time in games <a class="ov-go" onclick="showTab('players')">all →</a></h2><div id="ov-top"></div></div>
     <div class="card"><h2>Recently seen</h2><div id="ov-recent"></div></div>
-    <div class="card"><h2>Enemies defeated</h2><div id="ov-enemies"></div></div>
+    <div class="card"><h2>Enemies defeated <a class="ov-go" onclick="showTab('enemies')">enemies →</a></h2><div id="ov-enemies"></div></div>
     <div class="card"><h2>Time per floor</h2><div id="ov-floors"></div></div>
     <div class="card"><h2>Classes</h2><div id="ov-classes"></div></div>
     <div class="card"><h2>Section IDs</h2><div id="ov-secids"></div></div>
     <div class="card"><h2>Levels</h2><div id="ov-levels"></div></div>
-    <div class="card"><h2>Server data</h2><div id="ov-data"></div></div>
+    <div class="card"><h2>Server data <a class="ov-go" onclick="showTab('controls')">settings →</a></h2><div id="ov-data"></div></div>
   </div>
 </section>
 
@@ -480,12 +471,39 @@ const SEC = {Viridia:"#3fb950",Greenill:"#a5e663",Skyly:"#79c0ff",Bluefull:"#388
 const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${esc(s)}</span>` : "";
 
 // ---------- tabs ----------
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
-  b.scrollIntoView({block: "nearest", inline: "nearest"});
-  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
-  document.body.classList.toggle("wide", b.dataset.tab === "packets" || b.dataset.tab === "network");
-  document.dispatchEvent(new CustomEvent("tabchange", {detail: b.dataset.tab}));
+// Navigation: a few sections, each with sub-tabs. Every view keeps its own
+// <section id="tab-NAME">; showTab(NAME) opens it and fires "tabchange".
+const GROUPS = [
+  {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
+  {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"]]},
+  {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
+  {id: "history", label: "History", tabs: [["history", "Recorded games"]]},
+  {id: "data", label: "Game data", tabs: [["items", "Items & drops"], ["enemies", "Enemies"]]},
+  {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
+  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["runtime", "Runtime"]]},
+];
+let TAB = "overview";
+const LAST = {}; // group -> last sub-tab opened
+const groupOf = tab => GROUPS.find(g => g.tabs.some(t => t[0] === tab));
+function showTab(tab, {push = true} = {}) {
+  const g = groupOf(tab);
+  if (!g) return;
+  TAB = tab; LAST[g.id] = tab;
+  document.querySelectorAll("#groups button").forEach(b => b.classList.toggle("active", b.dataset.group === g.id));
+  const sub = $("subnav");
+  sub.hidden = g.tabs.length < 2;
+  sub.innerHTML = g.tabs.map(([t, label]) => `<button data-tab="${t}" class="${t === tab ? "active" : ""}">${label}</button>`).join("");
+  sub.querySelectorAll("button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  document.querySelector(`#groups button[data-group=${g.id}]`).scrollIntoView({block: "nearest", inline: "nearest"});
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + tab));
+  document.body.classList.toggle("wide", tab === "packets" || tab === "network");
+  if (push && !new URLSearchParams(location.search).has("static")) history.replaceState(null, "", tab === "overview" ? location.pathname : `?tab=${tab}`);
+  document.dispatchEvent(new CustomEvent("tabchange", {detail: tab}));
+}
+$("groups").innerHTML = GROUPS.map(g => `<button data-group="${g.id}"${g.id === "overview" ? ' class="active"' : ""}>${g.label}</button>`).join("");
+$("groups").querySelectorAll("button").forEach(b => b.onclick = () => {
+  const g = GROUPS.find(g => g.id === b.dataset.group);
+  showTab(LAST[g.id] || g.tabs[0][0]);
 });
 
 // ---------- PSO colour preview ----------
@@ -684,7 +702,7 @@ async function loadQuestList() {
     $("conn").textContent = "static";
   } else connect();
   // ?tab=watch etc. opens a tab directly (bookmarkable).
-  if (/^[a-z]+$/.test(qs.get("tab") || "")) document.querySelector(`nav button[data-tab=${qs.get("tab")}]`)?.click();
+  if (/^[a-z]+$/.test(qs.get("tab") || "")) showTab(qs.get("tab"));
 })();
 </script>
 <script src="/static/packets.js"></script>

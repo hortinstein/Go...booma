@@ -40,14 +40,20 @@ The dashboard opens on an **Overview**: who is online and how many games are
 running, all-time totals across every character (time played, games, kills,
 deaths, items, distance), the last 14 days of activity, the most active and
 most recent characters, enemies defeated, time per floor, and the spread of
-classes, Section IDs and levels. Its other tabs include live sessions and
-chat, **Watch** (the emulator's screen, live), characters and guild cards,
-combat telemetry, server controls, **Runtime** (heap, goroutines, packet rates), **Packets**
-(every packet as it arrives, its raw hex next to a decoded field list) and
-**Network map** (ships, rooms and clients as nodes with packets flowing
-between them: RECV, SEND and client-to-client relays). Clicking a room (in
-Live Sessions, or double-clicking it on the map) opens its **match view**: the
-game's settings, players, enemies hit and killed, and a top-down plot per
+classes, Section IDs and levels. The other views are grouped into sections:
+
+| Section | Views |
+|---------|-------|
+| **Live** | players and rooms with lobby chat and the server log; combat telemetry; **Watch** (the emulator's screen, live) |
+| **Players** | every character's lifetime record; who is online now, with guild cards |
+| **History** | recorded games, replayed from their packets |
+| **Game data** | items and drop tables; enemies (from your disc) |
+| **Protocol** | **Network map** (ships, rooms and clients as nodes with packets flowing between them: RECV, SEND and client-to-client relays); **Packets** (every packet as it arrives, its raw hex next to a decoded field list) |
+| **Server** | settings (welcome text, ships, rates, offered quests); **Runtime** (heap, goroutines, packet rates) |
+
+`?tab=<name>` opens a view directly, and the address bar follows the open
+view. Clicking a room (in Live, or double-clicking it on the map) opens its
+**match view**: the game's settings, players, enemies hit and killed, and a top-down plot per
 floor of where everyone has walked and where kills, hits and deaths
 happened. Start the server with `-disc` pointing at your own disc image
 (or put the image in `roms/`) and it extracts, once, the floor plans for
@@ -56,20 +62,20 @@ every area and layout and the character models into the git-ignored
 the Network map shows each player's actual character, rendered by the
 server; without the disc it draws a sketch from the appearance data. The
 same extraction names every item and enemy from the game's own text and
-tables and draws weapons, mags and enemies from their models (**Items** and
-**Enemies** tabs). It also reads the drop tables (`ITEMPT.AFS` and
-`ITEMRT.AFS`): the Items tab shows, for every difficulty and Section ID,
+tables and draws weapons, mags and enemies from their models (**Game data**
+section). It also reads the drop tables (`ITEMPT.AFS` and
+`ITEMRT.AFS`): the Items view shows, for every difficulty and Section ID,
 what each enemy and box drops, its meseta, its rare item and the odds, and
 clicking an item lists everywhere it drops as a rare. Hits name the enemy, inventories show item names and
 pictures, and every character gets a lifetime record in `data/players`
-(**Player stats** tab): time online and in games, time and distance per
+(**Players** section): time online and in games, time and distance per
 floor, enemies fought and defeated by kind, damage, deaths, levels,
 inventory, and a log of what happened. Hovering a client shows a live window
 of its traffic, and clicking opens everything captured for that player.
 
 Every game is also recorded, packet by packet, to `data/sessions`. Access
 keys, serials and e-mail addresses are masked before anything is written.
-The **Session history** tab rebuilds any recorded game from those packets.
+The **History** section rebuilds any recorded game from those packets.
 You get a timeline you can scrub or play back on the floor map: where each
 player was, their trails, enemy waves, hits, kills, deaths, broken boxes,
 drops and who picked them up. Each game also gets a summary per player and
@@ -108,7 +114,7 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
-│   └── dashboard/      # Embedded web UI (13 tabs), SSE, config/quest APIs (the quest editor tab is parked; its API remains), live packet stream
+│   └── dashboard/      # Embedded web UI (7 sections, 13 views), SSE, config/quest APIs (the quest editor tab is parked; its API remains), live packet stream
 ├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
 ├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
 ├── docs/               # Protocol walkthrough and emulator setup

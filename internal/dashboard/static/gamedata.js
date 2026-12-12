@@ -212,7 +212,7 @@ async function svPoll() {
     <div class="card"><h2>Character</h2>${kv([["Level", p.level], ["EXP", p.exp], ["Meseta", p.meseta], ["Items gained / lost", `${p.items_gained} / ${p.items_lost}`],
       ["Distance moved", `${dist(p.distance)} units`]])}</div>
     <div class="card"><h2>Floors <span class="sub">time and distance in games</span></h2>${floors.length ? `<table><tr><th>Floor</th><th class="num">Time</th><th class="num">Distance</th></tr>${floors.map(f => `<tr><td>${esc(f)}</td><td class="num">${dur(p.floor_seconds[f])}</td><td class="num">${dist(p.floor_distance[f])}</td></tr>`).join("")}</table>` : `<div class="sub">not in a game yet</div>`}</div>
-    <div class="card"><h2>Enemies defeated</h2>${kills.length ? `<table>${kills.map(k => `<tr><td style="width:40%">${esc(k.name)}</td><td><div class="bar" style="width:${k.count / maxK * 100}%"></div></td><td class="num">${k.count}</td></tr>`).join("")}</table>` : `<div class="sub">none yet</div>`}
+    <div class="card"><h2>Enemies defeated</h2>${kills.length ? `<table>${kills.map(k => `<tr><td style="width:40%">${esc(k.name)}</td><td><div class="sbar" style="width:${k.count / maxK * 100}%"></div></td><td class="num">${k.count}</td></tr>`).join("")}</table>` : `<div class="sub">none yet</div>`}
       ${fought.length ? `<div class="sub" style="margin-top:8px">Fought: ${fought.map(([n, c]) => `${esc(n)} ×${c}`).join(", ")}</div>` : ""}</div>
     <div class="card"><h2>Inventory <span class="sub">${p.inventory_at && p.inventory_at[0] !== "0" ? "as of " + new Date(p.inventory_at).toLocaleString() : ""}</span></h2>${inv ? `<table>${inv}</table>` : `<div class="sub">empty</div>`}</div>
   </div>

@@ -106,7 +106,7 @@ newserv's default value rather than inventing a meaning.
 - Recordings (2026-12): every game is saved to `data/sessions` (git-ignored).
   To check a new decoder against real traffic, grep the JSON lines for the
   subcommand (`grep -oE '"p":"6[02]00[0-9a-f]{4}5f[0-9a-f]*'`) and open the
-  game in Session history; the packet table there lists what isn't decoded
+  game in History; the packet table there lists what isn't decoded
   yet. Login packets are redacted on disk; keep it that way (and never quote
   `connections.jsonl` lines from a real console anywhere else).
 - Finding a route on a real client: render `data/maps/<key>.svg` (origin in
