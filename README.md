@@ -32,6 +32,11 @@ go run ./cmd/mockclient -scenario stress -n 30
 go test -race ./...
 ```
 
+To let a decision model play, see [docs/JEV_HARNESS.md](docs/JEV_HARNESS.md):
+a context harness, in the style of jevcraft, that drives a real emulator with
+TypeSafe's Jev (`cmd/jevbot`, Live › Jev on the dashboard), with a
+screenshot and the cost of every decision.
+
 To play from RetroArch/Flycast, follow [docs/RETROARCH_SETUP.md](docs/RETROARCH_SETUP.md)
 (BBA options, DNS, US/EU discs and the Hunter's License). To learn how the
 protocol works, read [docs/PROTOCOL_WALKTHROUGH.md](docs/PROTOCOL_WALKTHROUGH.md).
@@ -96,6 +101,7 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── bogoma/         # Server entry point: flags, config, DNS, dashboard, graceful shutdown
 │   ├── mockclient/     # Headless PSO DC v2 client (scenarios: login, lobby, chat, game, quest, combat, stress)
 │   ├── padbot/         # Scripted Dreamcast controller: uinput virtual pad or xdotool
+│   ├── jevbot/         # Jev drives a real emulator: context, screenshot, decision, pad, flight record
 │   └── testrunner/     # Server + RetroArch + padbot + screenshots + EXPECT checks → test_artifacts/
 ├── internal/
 │   ├── crypto/         # PSO DC/PC stream cipher (lagged Fibonacci), heavily commented
@@ -114,7 +120,8 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
-│   └── dashboard/      # Embedded web UI (7 sections, 13 views), SSE, config/quest APIs (the quest editor tab is parked; its API remains), live packet stream
+│   ├── jev/            # Jev context harness: state, priced options, TypeSafe client, cost (cmd/jevbot drives the emulator)
+│   └── dashboard/      # Embedded web UI (7 sections, 14 views), SSE, config/quest APIs (the quest editor tab is parked; its API remains), live packet stream
 ├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
 ├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
 ├── docs/               # Protocol walkthrough and emulator setup

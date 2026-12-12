@@ -27,12 +27,22 @@ const (
 
 // Bestiary is data/enemies/enemies.json.
 type Bestiary struct {
-	Names         []string         `json:"names"`          // by kind
-	UltimateNames []string         `json:"ultimate_names"` // by kind
-	Images        map[int]string   `json:"images"`         // kind -> file in data/enemies
-	Areas         map[int][]string `json:"areas"`          // kind -> area names it appears in
-	Sets          map[string][]int `json:"sets"`           // "AA-LL-EE" -> kind of each enemy index on that floor
-	NPCsCount     bool             `json:"npcs_count"`     // whether Pioneer 2's NPC entries take enemy indexes
+	Names         []string          `json:"names"`          // by kind
+	UltimateNames []string          `json:"ultimate_names"` // by kind
+	Images        map[int]string    `json:"images"`         // kind -> file in data/enemies
+	Areas         map[int][]string  `json:"areas"`          // kind -> area names it appears in
+	Sets          map[string][]int  `json:"sets"`           // "AA-LL-EE" -> kind of each enemy index on that floor
+	Spots         map[string][]Spot `json:"spots"`          // "AA-LL-EE" -> where each of those enemies is placed
+	NPCsCount     bool              `json:"npcs_count"`     // whether Pioneer 2's NPC entries take enemy indexes
+}
+
+// Spot is where an enemy is placed: the map section ("room") it belongs to,
+// its wave there, and its position relative to that section (see
+// mapgeo.Section.ToWorld). Children share their parent's spot.
+type Spot struct {
+	Section int        `json:"section"`
+	Wave    int        `json:"wave"`
+	Pos     [3]float32 `json:"pos"`
 }
 
 // setEntry is the part of a 0x48-byte enemy set entry the expansion needs.
@@ -40,6 +50,14 @@ type setEntry struct {
 	typ, children  int
 	param2, param3 float32
 	param6, param7 int16
+	section, wave  int
+	pos            [3]float32
+}
+
+// ExpandEntry is expand for a quest's enemy entry (quest.Enemy fields):
+// the kind of each enemy index the entry takes.
+func ExpandEntry(typ, children int, param2, param3 float32, param6, param7 int16) []int {
+	return expand(setEntry{typ: typ, children: children, param2: param2, param3: param3, param6: param6, param7: param7})
 }
 
 func parseSet(d []byte) []setEntry {
@@ -52,6 +70,10 @@ func parseSet(d []byte) []setEntry {
 			param3:   math.Float32frombits(binary.LittleEndian.Uint32(d[o+0x34:])),
 			param6:   int16(binary.LittleEndian.Uint16(d[o+0x40:])),
 			param7:   int16(binary.LittleEndian.Uint16(d[o+0x42:])),
+			section:  int(binary.LittleEndian.Uint16(d[o+0x0C:])),
+			wave:     int(binary.LittleEndian.Uint16(d[o+0x0E:])),
+			pos: [3]float32{math.Float32frombits(binary.LittleEndian.Uint32(d[o+0x14:])),
+				math.Float32frombits(binary.LittleEndian.Uint32(d[o+0x18:])), math.Float32frombits(binary.LittleEndian.Uint32(d[o+0x1C:]))},
 		})
 	}
 	return out
@@ -243,7 +265,7 @@ func extractEnemies(img *disc.Image, text Text, dir string, res *Result) error {
 	// Booma of the first wave, where the player stood) after Pioneer 2's 20
 	// NPCs.
 	b := &Bestiary{Names: text[textEnemies], UltimateNames: text[textEnemiesUltimate],
-		Images: map[int]string{}, Areas: map[int][]string{}, Sets: map[string][]int{}, NPCsCount: true}
+		Images: map[int]string{}, Areas: map[int][]string{}, Sets: map[string][]int{}, Spots: map[string][]Spot{}, NPCsCount: true}
 	for _, a := range mapgeo.Areas {
 		layouts := max(a.Layouts, 1)
 		for l := 0; l < layouts; l++ {
@@ -253,8 +275,13 @@ func extractEnemies(img *disc.Image, text Text, dir string, res *Result) error {
 					continue
 				}
 				var kinds []int
+				var spots []Spot
 				for _, se := range parseSet(raw) {
-					kinds = append(kinds, expand(se)...)
+					ks := expand(se)
+					kinds = append(kinds, ks...)
+					for range ks {
+						spots = append(spots, Spot{Section: se.section, Wave: se.wave, Pos: se.pos})
+					}
 				}
 				for _, k := range kinds {
 					if k > 0 && !contains(b.Areas[k], a.Name) {
@@ -262,6 +289,7 @@ func extractEnemies(img *disc.Image, text Text, dir string, res *Result) error {
 					}
 				}
 				b.Sets[SetKey(a.ID, l, e)] = kinds
+				b.Spots[SetKey(a.ID, l, e)] = spots
 			}
 		}
 	}
@@ -432,6 +460,42 @@ func (b *Bestiary) Locate(sets []FloorSet, index int) (floor, kind int, ok bool)
 		base += n
 	}
 	return 0, 0, false
+}
+
+// PlacedEnemy is one enemy index of a free game: its kind and spot.
+type PlacedEnemy struct {
+	Index int
+	Floor int
+	Kind  int
+	Spot  Spot
+}
+
+// Placed lists every enemy index of a game whose floors use sets, numbered
+// as Locate numbers them (across floors, in floor order, NPCs included when
+// they take indexes). Spot is zero when the bestiary predates Spots.
+func (b *Bestiary) Placed(sets []FloorSet) []PlacedEnemy {
+	var out []PlacedEnemy
+	base := 0
+	for _, fs := range sets {
+		key := SetKey(fs.Area, fs.Layout, fs.Entities)
+		kinds, spots := b.Sets[key], b.Spots[key]
+		i := 0
+		for j, k := range kinds {
+			if k == kindNPC && !b.NPCsCount {
+				continue
+			}
+			pe := PlacedEnemy{Index: base + i, Floor: fs.Floor, Kind: k}
+			if j < len(spots) {
+				pe.Spot = spots[j]
+			}
+			if k > 0 {
+				out = append(out, pe)
+			}
+			i++
+		}
+		base += i
+	}
+	return out
 }
 
 // Name returns a kind's name (ultimate: the Ultimate difficulty's names).

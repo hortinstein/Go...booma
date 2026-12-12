@@ -27,6 +27,7 @@ const (
 	EvDNS       = "dns"       // DNS query answered
 	EvLog       = "log"       // human-readable server log line
 	EvNarration = "narration" // a line in the Watch tab: what whoever drives the emulator is doing
+	EvJev       = "jev"       // a decision of the Jev harness (internal/jev, cmd/jevbot)
 )
 
 // Broker is a minimal pub/sub hub. Subscribers get a buffered channel; slow

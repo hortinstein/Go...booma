@@ -64,7 +64,8 @@ type Dashboard struct {
 	bestiary atomic.Pointer[gamedata.Bestiary] // enemy names and pictures; nil without disc data
 	loot     atomic.Pointer[gamedata.Loot]     // drop tables; nil without disc data
 
-	screen screen // Watch tab: emulator video and narration (screen.go)
+	screen screen   // Watch tab: emulator video and narration (screen.go)
+	jev    jevState // Jev harness: contexts, decisions, screenshots (jev.go)
 }
 
 // SetMapsDir sets the directory holding map images and maps.json.
@@ -127,6 +128,10 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/screen", d.screenStream)
 	d.mux.HandleFunc("GET /api/screen.jpg", d.screenFrame)
 	d.mux.HandleFunc("GET /api/screen/status", d.screenStatus)
+	d.mux.HandleFunc("GET /api/jev/decisions", d.jevDecisions)
+	d.mux.HandleFunc("POST /api/jev/decisions", d.jevRecord)
+	d.mux.HandleFunc("GET /api/jev/shots/{file}", d.jevShot)
+	d.mux.HandleFunc("GET /api/jev/{session}", d.jevContext)
 	d.mux.HandleFunc("GET /api/narration", d.listNarration)
 	d.mux.HandleFunc("POST /api/narration", d.addNarration)
 	d.mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {

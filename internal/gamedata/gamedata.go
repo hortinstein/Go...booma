@@ -36,7 +36,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 3
+const Version = 4
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {
@@ -266,4 +266,14 @@ func saveJSON(path string, v any) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// LoadSections reads maps/sections.json: each floor layout's map sections
+// ("AA-LL" -> sections), for placing set-data entities in world coordinates.
+func LoadSections(dataDir string) (map[string][]mapgeo.Section, error) {
+	s, err := loadJSON[map[string][]mapgeo.Section](filepath.Join(dataDir, "maps", "sections.json"))
+	if err == nil && len(s) == 0 {
+		err = errors.New("no map sections extracted")
+	}
+	return s, err
 }

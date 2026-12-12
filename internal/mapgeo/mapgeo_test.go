@@ -180,3 +180,15 @@ func TestRealDiscMaps(t *testing.T) {
 		}
 	}
 }
+
+func TestSectionToWorld(t *testing.T) {
+	s := Section{Pos: [3]float32{100, 5, -200}}
+	if got := s.ToWorld([3]float32{10, 1, 20}); got != [3]float32{110, 6, -180} {
+		t.Errorf("no rotation: %v", got)
+	}
+	s.Angle[1] = 0x4000 // a quarter turn
+	got := s.ToWorld([3]float32{10, 0, 0})
+	if d := float64(got[0]-100) * float64(got[0]-100); d > 1e-6 || got[2] > -209.99 || got[2] < -210.01 {
+		t.Errorf("quarter turn: %v", got)
+	}
+}

@@ -22,6 +22,15 @@ nav.subnav[hidden]{display:none}
 main{padding:16px;max-width:1500px;margin:0 auto}
 body.wide main{max-width:none}
 .tab{display:none}.tab.active{display:block}
+/* Jev */
+.jv-opts{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.jv-opt{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;font-size:12px}
+.jv-opt.pick .mono{color:var(--acc);font-weight:600}
+.jv-desc{grid-column:2/4}
+.jv-dec{display:grid;grid-template-columns:200px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.jv-dec img{width:200px;border-radius:4px;display:block}
+.jv-noshot{width:200px;height:150px;background:var(--panel2);border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:12px}
+.jv-pre{max-height:320px;overflow:auto;font-size:11px;background:var(--panel2);padding:8px;border-radius:4px}
 /* Overview */
 #tab-overview>.card{margin-bottom:14px}
 .ov-go{float:right;text-transform:none;letter-spacing:0;font-weight:400;color:var(--blue);cursor:pointer;font-size:12px}.ov-go:hover{text-decoration:underline}
@@ -279,6 +288,15 @@ img.ico.sm{width:22px;height:22px}
   </div>
 </section>
 
+<!-- ============ Jev: the decision-model harness (jev.js) ============ -->
+<section class="tab" id="tab-jev">
+  <div class="card"><h2>Jev harness <span class="sub">code lists what the character can do, priced; Jev picks one (cmd/jevbot)</span></h2><div class="ov-tiles" id="jv-tiles"></div></div>
+  <div class="grid g2">
+    <div class="card"><h2>What Jev would be asked now</h2><div id="jv-players" style="margin-bottom:8px"></div><div id="jv-now"></div></div>
+    <div class="card"><h2>Decisions <span class="sub">newest first · screenshot taken as each question was asked</span></h2><div id="jv-list"></div></div>
+  </div>
+</section>
+
 <!-- ============ TAB 1: sessions ============ -->
 <section class="tab" id="tab-sessions">
   <div class="grid g2">
@@ -476,7 +494,7 @@ const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${e
 // <section id="tab-NAME">; showTab(NAME) opens it and fires "tabchange".
 const GROUPS = [
   {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
-  {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"]]},
+  {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"], ["jev", "Jev"]]},
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
   {id: "history", label: "History", tabs: [["history", "Recorded games"]]},
   {id: "data", label: "Game data", tabs: [["items", "Items & drops"], ["enemies", "Enemies"]]},
@@ -714,5 +732,6 @@ async function loadQuestList() {
 <script src="/static/gamedata.js"></script>
 <script src="/static/history.js"></script>
 <script src="/static/overview.js"></script>
+<script src="/static/jev.js"></script>
 </body>
 </html>
