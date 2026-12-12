@@ -35,7 +35,7 @@ const dirBadge = r => r.from
   : isRecv(r) ? `<span class="dir recv" title="client → server">RECV</span>` : `<span class="dir send" title="server → client">SEND</span>`;
 
 function pkWanted() {
-  const t = document.querySelector("nav button.active")?.dataset.tab;
+  const t = TAB;
   return t === "packets" || t === "network";
 }
 
@@ -256,7 +256,7 @@ document.addEventListener("mouseover", e => {
 });
 
 function showInPackets(seq) {
-  document.querySelector(`nav button[data-tab=packets]`).click();
+  showTab("packets");
   $("pk-q").value = ""; $("pk-sess").value = ""; $("pk-noise").checked = false; $("pk-dir").value = "";
   PL.selected = seq; plRebuild(); plSelect(seq);
   document.querySelector(`#pk-list .pk-row[data-seq="${seq}"]`)?.scrollIntoView({block: "center"});

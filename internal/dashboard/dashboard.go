@@ -4,7 +4,7 @@
 // receives live data over Server-Sent Events from /api/events:
 //
 //	event: snapshot   every 2s, the whole world.Snapshot (players, rooms, telemetry)
-//	event: chat|combat|guildcard|room|session|log|quest|config|dns
+//	event: chat|combat|guildcard|room|session|log|quest|config|dns|narration
 //	                  individual world.Broker events as they happen
 //
 // Packets have their own stream, /api/packets/stream, opened only while the
@@ -62,6 +62,9 @@ type Dashboard struct {
 	dataDir  string                            // extracted pictures live in dataDir/items, dataDir/enemies
 	catalog  atomic.Pointer[gamedata.Catalog]  // item names and pictures; nil without disc data
 	bestiary atomic.Pointer[gamedata.Bestiary] // enemy names and pictures; nil without disc data
+	loot     atomic.Pointer[gamedata.Loot]     // drop tables; nil without disc data
+
+	screen screen // Watch tab: emulator video and narration (screen.go)
 }
 
 // SetMapsDir sets the directory holding map images and maps.json.
@@ -92,6 +95,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /{$}", d.index)
 	d.mux.Handle("GET /static/", http.FileServerFS(static)) // packets.js, network.js
 	d.mux.HandleFunc("GET /api/snapshot", d.snapshot)
+	d.mux.HandleFunc("GET /api/overview", d.overview)
 	d.mux.HandleFunc("GET /api/events", d.events)
 	d.mux.HandleFunc("GET /api/config", d.getConfig)
 	d.mux.HandleFunc("PUT /api/config", d.putConfig)
@@ -113,12 +117,18 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/meta", d.meta)
 	d.mux.HandleFunc("GET /api/items", d.itemCatalog)
 	d.mux.HandleFunc("GET /api/enemies", d.enemyList)
+	d.mux.HandleFunc("GET /api/loot", d.lootTables)
 	d.mux.HandleFunc("GET /api/stats", d.statsList)
 	d.mux.HandleFunc("GET /api/stats/{gc}", d.statsDetail)
 	d.mux.HandleFunc("GET /gamedata/{dir}/{file}", d.gameImage)
 	d.mux.HandleFunc("GET /api/sessions", d.sessionList)
 	d.mux.HandleFunc("GET /api/sessions/view", d.sessionView)
 	d.mux.HandleFunc("GET /api/sessions/raw", d.sessionRaw)
+	d.mux.HandleFunc("GET /api/screen", d.screenStream)
+	d.mux.HandleFunc("GET /api/screen.jpg", d.screenFrame)
+	d.mux.HandleFunc("GET /api/screen/status", d.screenStatus)
+	d.mux.HandleFunc("GET /api/narration", d.listNarration)
+	d.mux.HandleFunc("POST /api/narration", d.addNarration)
 	d.mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {
 		d.logMu.Lock()
 		defer d.logMu.Unlock()

@@ -7,6 +7,7 @@
 //	go run ./cmd/mockclient -scenario quest       # Milestone 3: download a quest
 //	go run ./cmd/mockclient -scenario combat -n 4 # fill the combat dashboard
 //	go run ./cmd/mockclient -scenario stress -n 50
+//	go run ./cmd/mockclient -scenario lobby -stay -card-to Bogo  # guild card to a real client
 //
 // Character names start with "Bot" so the dashboard can tell them apart.
 package main
@@ -36,6 +37,7 @@ var (
 	stay     = flag.Bool("stay", false, "stay connected (chatting/moving) until Ctrl-C")
 	join     = flag.String("join", "", "join this existing game (e.g. one a Dreamcast created) instead of creating BotGame")
 	quiet    = flag.Bool("q", false, "only print results, not every step")
+	cardTo   = flag.String("card-to", "", "after entering the lobby, send this client's guild card to the player with this name")
 )
 
 func main() {
@@ -111,6 +113,9 @@ func run(i int, nm string, stop chan struct{}) error {
 	c.Chat(fmt.Sprintf("Hello from %s!", nm))
 	c.Move(15, float32(10*i), 0, float32(5*i))
 	c.Drain(300 * time.Millisecond)
+	if *cardTo != "" {
+		sendCard(c, nm, *cardTo)
+	}
 
 	switch *scenario {
 	case "lobby", "chat", "stress":
@@ -183,6 +188,18 @@ func run(i int, nm string, stop chan struct{}) error {
 		log.Printf("[%s] OK: combat simulated", nm)
 	}
 	return idle(c, stop)
+}
+
+// sendCard sends c's guild card (6x06) to the lobby player named to.
+func sendCard(c *mockclient.Client, nm, to string) {
+	for _, p := range c.Lobby {
+		if p.Name == to && p.ClientID != c.ClientID {
+			c.SendGuildCard(p.ClientID, "Sent by mockclient")
+			log.Printf("[%s] sent guild card %d to %s (client %d, card %d)", nm, c.GuildCard, to, p.ClientID, p.GuildCard)
+			return
+		}
+	}
+	log.Printf("[%s] -card-to: no player named %q in this lobby", nm, to)
 }
 
 // idle keeps the client alive when -stay is set, wandering and chatting.
