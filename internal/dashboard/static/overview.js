@@ -10,12 +10,16 @@ const ovHours = s => s >= 3600 ? `${(s / 3600).toFixed(1)} h` : dur(s);
 function ovTile(label, value, sub) {
   return `<div class="ov-tile"><div class="ov-l">${esc(label)}</div><div class="ov-v">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
 }
-// ovBars: a ranked horizontal bar list, one hue; the value is printed in text ink.
-function ovBars(rows, fmt = ovNum, label = r => esc(r.name)) {
+// ovBars: a ranked horizontal bar list, one hue. Each bar is that row's
+// share of `total` (so a lone row is a full bar), labelled with the value
+// and the percentage; `what` names the total under the list.
+function ovBars(rows, total, what, fmt = ovNum, label = r => esc(r.name)) {
   if (!rows.length) return `<div class="empty">nothing yet</div>`;
-  const max = Math.max(...rows.map(r => r.v)) || 1;
-  return `<div class="ov-bars">${rows.map(r => `<div class="ov-row" title="${esc(r.name)}: ${fmt(r.v)}">
-    <span class="ov-name">${label(r)}</span><span class="ov-track"><i style="width:${Math.max(r.v / max * 100, r.v ? 1.5 : 0)}%"></i></span><span class="ov-val">${fmt(r.v)}</span></div>`).join("")}</div>`;
+  total = total || rows.reduce((a, r) => a + r.v, 0) || 1;
+  const pct = v => `${Math.round(v / total * 100)}%`;
+  return `<div class="ov-bars">${rows.map(r => `<div class="ov-row" title="${esc(r.name)}: ${fmt(r.v)}, ${pct(r.v)} of ${esc(what)}">
+    <span class="ov-name">${label(r)}</span><span class="ov-track"><i style="width:${Math.max(r.v / total * 100, r.v ? 1.5 : 0)}%"></i></span><span class="ov-val">${fmt(r.v)} <span class="sub">${pct(r.v)}</span></span></div>`).join("")}</div>
+    <div class="sub ov-cap">bar = share of ${esc(what)}</div>`;
 }
 // ovDays: one small column chart per measure over the last 14 days.
 function ovDays(days, key, title) {
@@ -54,12 +58,13 @@ async function renderOverview() {
     <tr class="clickable" onclick="openStats(${p.guild_card})"><td>${who(p)}</td><td class="num">${dur(p.game_seconds)}</td><td class="num">${ovNum(p.kills)}</td></tr>`).join("")}</table>` : `<div class="empty">No characters yet.</div>`;
   $("ov-recent").innerHTML = o.recent_players.length ? `<table><tr><th>Character</th><th>Last seen</th></tr>${o.recent_players.map(p => `
     <tr class="clickable" onclick="openStats(${p.guild_card})"><td>${who(p)}</td><td>${p.online ? "now" : ago(p.last_seen)}</td></tr>`).join("")}</table>` : `<div class="empty">No one has logged in yet.</div>`;
-  $("ov-enemies").innerHTML = ovBars(o.top_enemies.map(e => ({name: e.name, v: e.count})));
-  $("ov-floors").innerHTML = ovBars(o.floors.map(f => ({name: f.name, v: f.amount})), ovHours);
+  $("ov-enemies").innerHTML = ovBars(o.top_enemies.map(e => ({name: e.name, v: e.count})), L.kills, `all ${ovNum(L.kills)} kills`);
+  $("ov-floors").innerHTML = ovBars(o.floors.map(f => ({name: f.name, v: f.amount})), L.game_seconds, `${ovHours(L.game_seconds)} in games`, ovHours);
   const dist2 = m => Object.entries(m).map(([name, v]) => ({name, v})).sort((a, b) => b.v - a.v);
-  $("ov-classes").innerHTML = ovBars(dist2(o.classes));
-  $("ov-secids").innerHTML = ovBars(dist2(o.section_ids), ovNum, r => sec(r.name));
-  $("ov-levels").innerHTML = ovBars(o.levels.map(l => ({name: `Lv ${l.name}`, v: l.count})));
+  const chars = `${ovNum(L.characters)} character${L.characters === 1 ? "" : "s"}`;
+  $("ov-classes").innerHTML = ovBars(dist2(o.classes), L.characters, chars);
+  $("ov-secids").innerHTML = ovBars(dist2(o.section_ids), L.characters, chars, ovNum, r => sec(r.name));
+  $("ov-levels").innerHTML = ovBars(o.levels.map(l => ({name: `Lv ${l.name}`, v: l.count})), L.characters, chars);
   const d = o.data;
   $("ov-data").innerHTML = `<table>
     <tr><td>Recorded games</td><td class="num">${ovNum(o.recorded.games)}</td><td class="sub">${ovBytes(o.recorded.bytes)} in data/sessions</td></tr>

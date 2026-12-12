@@ -32,8 +32,9 @@ body.wide main{max-width:none}
 .ov-bars{display:flex;flex-direction:column;gap:6px}
 .ov-row{display:grid;grid-template-columns:minmax(80px,40%) 1fr auto;align-items:center;gap:8px;font-size:13px;padding:2px 0}
 .ov-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ov-track{height:8px;display:block}.ov-track i{display:block;height:100%;background:var(--acc);border-radius:0 4px 4px 0}
-.ov-val{font-variant-numeric:tabular-nums;color:var(--fg);min-width:44px;text-align:right}
+.ov-track{height:8px;display:block;background:var(--panel2);border-radius:4px}.ov-track i{display:block;height:100%;background:var(--acc);border-radius:0 4px 4px 0}
+.ov-val{font-variant-numeric:tabular-nums;color:var(--fg);min-width:44px;text-align:right;white-space:nowrap}.ov-val .sub{display:inline-block;min-width:34px}
+.ov-cap{margin-top:8px;font-size:11px}
 .ov-row:hover{background:var(--panel2)}
 .ov-dayrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
 .ov-cols{display:flex;align-items:flex-end;gap:2px;height:70px;border-bottom:1px solid var(--line);margin-top:6px}
