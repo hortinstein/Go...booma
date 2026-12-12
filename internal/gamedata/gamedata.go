@@ -36,7 +36,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 4
+const Version = 6
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {
@@ -198,6 +198,11 @@ func extractMaps(img *disc.Image, dir string, force bool, res *Result, logf func
 				res.Failed = append(res.Failed, name+": "+err.Error())
 				continue
 			}
+			if nav, err := json.Marshal(mapgeo.BuildNav(faces, mapgeo.NavCell)); err == nil {
+				if err := os.WriteFile(filepath.Join(dir, key+".nav.json"), nav, 0o644); err != nil {
+					return err
+				}
+			}
 			file := key + ".svg"
 			if err := os.WriteFile(filepath.Join(dir, file), svg, 0o644); err != nil {
 				return err
@@ -266,6 +271,16 @@ func saveJSON(path string, v any) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// LoadNav reads maps/AA-LL.nav.json, the walkability grid of one floor
+// layout that a bot routes over.
+func LoadNav(dataDir, key string) (*mapgeo.Nav, error) {
+	n, err := loadJSON[*mapgeo.Nav](filepath.Join(dataDir, "maps", key+".nav.json"))
+	if err == nil && (n == nil || len(n.Walk) == 0) {
+		err = errors.New("no walkability grid for " + key)
+	}
+	return n, err
 }
 
 // LoadSections reads maps/sections.json: each floor layout's map sections

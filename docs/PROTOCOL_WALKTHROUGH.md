@@ -395,8 +395,9 @@ parsers (`disc`, `mapgeo`, `ninja`, `pvr`, `avatar`).
 
 Floor plans are rendered from the game's collision mesh.
 It writes `data/maps/AA-LL.svg` (area, layout: `03-02` is Cave 1 layout 2),
-exact fits in `data/maps/maps.json` and the map sections in
-`data/maps/sections.json`, all under the git-ignored `data/`. Where things
+exact fits in `data/maps/maps.json`, the map sections in
+`data/maps/sections.json` and a walkability grid per floor in
+`data/maps/AA-LL.nav.json` (for routing bots round walls), all under the git-ignored `data/`. Where things
 are on the disc: geometry in `PSO/SCENE/MAP_*C.REL` (collision) and
 `MAP_*N.REL` (render data and the section table), enemy and object sets in
 `PSO/SET/`. Collision faces are 0x44 bytes (three vertices, normal, bounding

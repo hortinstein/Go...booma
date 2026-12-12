@@ -35,6 +35,7 @@ const jevKeep = 300
 
 type jevState struct {
 	sections atomic.Pointer[map[string][]mapgeo.Section]
+	navs     sync.Map // layout key -> *mapgeo.Nav
 
 	mu        sync.Mutex
 	decisions []jev.Decision
@@ -71,6 +72,69 @@ func (d *Dashboard) jevSections() map[string][]mapgeo.Section {
 	}
 	d.jev.sections.Store(&s)
 	return s
+}
+
+// GET /api/jev/path/{session}?x=&z= routes the character to (x, z) over
+// its floor's walkability grid: {"path": [[x, z], ...]}, corners in order,
+// each leg a straight walk. An empty path means no route was found.
+func (d *Dashboard) jevPath(w http.ResponseWriter, r *http.Request) {
+	session, err := strconv.Atoi(r.PathValue("session"))
+	tx, err2 := strconv.ParseFloat(r.URL.Query().Get("x"), 64)
+	tz, err3 := strconv.ParseFloat(r.URL.Query().Get("z"), 64)
+	if err != nil || err2 != nil || err3 != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("want /api/jev/path/{session}?x=&z="))
+		return
+	}
+	p, ok := d.World.PlayerDetail(session)
+	if !ok {
+		writeErr(w, http.StatusNotFound, fmt.Errorf("session %d is not connected", session))
+		return
+	}
+	room, ok := d.World.RoomDetail(p.RoomID, 0)
+	if !ok || room.Kind != world.KindGame {
+		writeErr(w, http.StatusNotFound, fmt.Errorf("session %d is not in a game", session))
+		return
+	}
+	floor := -1
+	for _, m := range room.Members {
+		if m.Session == session {
+			floor = m.Floor
+		}
+	}
+	var key string
+	for _, fl := range room.Layouts {
+		if fl.Floor == floor {
+			key = mapgeo.Key(fl.Area, fl.Layout)
+		}
+	}
+	nav, err := d.jevNav(key)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	path := nav.Path(float64(p.Position[0]), float64(p.Position[2]), tx, tz)
+	if path == nil {
+		path = [][2]float64{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"floor": p.Floor, "layout": key, "path": path})
+}
+
+func (d *Dashboard) jevNav(key string) (*mapgeo.Nav, error) {
+	if key == "" {
+		return nil, fmt.Errorf("the character's floor has no layout yet")
+	}
+	if n, ok := d.jev.navs.Load(key); ok {
+		return n.(*mapgeo.Nav), nil
+	}
+	if d.dataDir == "" {
+		return nil, fmt.Errorf("no data directory")
+	}
+	n, err := gamedata.LoadNav(d.dataDir, key)
+	if err != nil {
+		return nil, fmt.Errorf("%w (restart the server with -disc so it re-extracts)", err)
+	}
+	d.jev.navs.Store(key, n)
+	return n, nil
 }
 
 // GET /api/jev/{session}
@@ -156,6 +220,22 @@ func (d *Dashboard) jevInputs(session int, now time.Time) (jev.Inputs, error) {
 	}
 	if in.Field {
 		in.Enemies, in.PlacedNote = d.jevEnemies(room, floor)
+		for _, fl := range room.Layouts {
+			if fl.Floor != floor {
+				continue
+			}
+			if nav, err := d.jevNav(mapgeo.Key(fl.Area, fl.Layout)); err == nil {
+				route := nav.Distances(in.X, in.Z)
+				for i := range in.Enemies {
+					e := &in.Enemies[i]
+					if r, ok := route(e.X, e.Z); ok {
+						e.Route = max(r, 1)
+					} else {
+						e.Unreachable = true
+					}
+				}
+			}
+		}
 	}
 	return in, nil
 }
