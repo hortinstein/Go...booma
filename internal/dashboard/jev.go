@@ -1,0 +1,369 @@
+package dashboard
+
+// The Jev context harness's server side (internal/jev, cmd/jevbot):
+//
+//	GET  /api/jev/{session}       what Jev would be asked about this character now
+//	POST /api/jev/decisions       record a decision (with an optional screenshot)
+//	GET  /api/jev/decisions       recent decisions and running totals
+//	GET  /api/jev/shots/{file}    a decision's screenshot
+
+import (
+	"bufio"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"bogoma/internal/gamedata"
+	"bogoma/internal/jev"
+	"bogoma/internal/mapgeo"
+	"bogoma/internal/quest"
+	"bogoma/internal/world"
+)
+
+const jevKeep = 300
+
+type jevState struct {
+	sections atomic.Pointer[map[string][]mapgeo.Section]
+
+	mu        sync.Mutex
+	decisions []jev.Decision
+	last      map[int]*jev.Decision // by session
+	floors    map[int]floorSince    // by session
+	totals    jevTotals
+}
+
+type floorSince struct {
+	floor string
+	since time.Time
+}
+
+type jevTotals struct {
+	Decisions int            `json:"decisions"`
+	Asked     int            `json:"asked"` // decisions that called Jev (or the stand-in)
+	Tokens    int            `json:"tokens"`
+	CostUSD   float64        `json:"cost_usd"`
+	By        map[string]int `json:"by"`
+	First     time.Time      `json:"first"`
+	Last      time.Time      `json:"last"`
+}
+
+func (d *Dashboard) jevSections() map[string][]mapgeo.Section {
+	if s := d.jev.sections.Load(); s != nil {
+		return *s
+	}
+	if d.dataDir == "" {
+		return nil
+	}
+	s, err := gamedata.LoadSections(d.dataDir)
+	if err != nil {
+		return nil
+	}
+	d.jev.sections.Store(&s)
+	return s
+}
+
+// GET /api/jev/{session}
+func (d *Dashboard) jevContext(w http.ResponseWriter, r *http.Request) {
+	session, err := strconv.Atoi(r.PathValue("session"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("bad session id"))
+		return
+	}
+	in, err := d.jevInputs(session, time.Now())
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	c := jev.Build(in)
+	req := c.Request()
+	tokens := jev.EstimateTokens(req)
+	writeJSON(w, http.StatusOK, map[string]any{"context": c, "request": req, "estimated_tokens": tokens,
+		"estimated_cost_usd": jev.Cost(tokens, jev.DefaultPricePerMTok)})
+}
+
+// jevInputs gathers what the server knows about one character.
+func (d *Dashboard) jevInputs(session int, now time.Time) (jev.Inputs, error) {
+	p, ok := d.World.PlayerDetail(session)
+	if !ok {
+		return jev.Inputs{}, fmt.Errorf("session %d is not connected", session)
+	}
+	in := jev.Inputs{Session: session, Name: p.Name, Class: p.Class, Level: p.Level, SectionID: p.SectionID, Floor: p.Floor,
+		X: float64(p.Position[0]), Z: float64(p.Position[2]), HP: p.HP, Now: now, Joined: p.Since, Items: map[string]int{}}
+	for _, it := range p.Inventory {
+		if it.Category == "Tool" && it.Name != "" {
+			in.Items[it.Name]++
+		}
+	}
+	d.jev.mu.Lock()
+	if d.jev.floors == nil {
+		d.jev.floors = map[int]floorSince{}
+	}
+	fs := d.jev.floors[session]
+	if fs.floor != p.Floor {
+		fs = floorSince{p.Floor, now}
+		d.jev.floors[session] = fs
+	}
+	in.FloorSince = fs.since
+	if last := d.jev.last[session]; last != nil {
+		l := *last
+		in.Last = &l
+	}
+	d.jev.mu.Unlock()
+
+	if p.RoomID == 0 {
+		return in, nil
+	}
+	room, ok := d.World.RoomDetail(p.RoomID, 0)
+	if !ok || room.Kind != world.KindGame {
+		return in, nil
+	}
+	in.Difficulty, in.Quest, in.Joined = room.Difficulty, room.Quest, room.Created
+	floor := -1
+	for _, m := range room.Members {
+		if m.Session == session {
+			floor = m.Floor
+			in.Kills, in.Deaths = m.Combat.Kills, m.Combat.Deaths
+			continue
+		}
+		in.Party = append(in.Party, jev.Mate{Name: m.Name, X: float64(m.Position[0]), Z: float64(m.Position[2]), Floor: m.FloorName, HP: m.HP})
+	}
+	in.Field = floor > 0 && floor < 15
+	for _, f := range room.Floors {
+		if f.Floor != floor {
+			continue
+		}
+		for _, pt := range f.Points {
+			if pt.Session == session {
+				in.Trail = append(in.Trail, jev.Sample{T: pt.T, X: float64(pt.X), Z: float64(pt.Z)})
+			}
+		}
+		for _, e := range f.Events {
+			if e.Session == session && e.Kind == "hit" {
+				in.Hits = append(in.Hits, jev.Hit{T: e.T, Amount: e.Amount})
+			}
+		}
+	}
+	if in.Field {
+		in.Enemies, in.PlacedNote = d.jevEnemies(room, floor)
+	}
+	return in, nil
+}
+
+// jevEnemies places this floor's enemies in world coordinates and marks
+// the ones the room's hit reports say are dead.
+func (d *Dashboard) jevEnemies(room world.RoomDetail, floor int) ([]jev.Enemy, string) {
+	b := d.bestiary.Load()
+	if b == nil {
+		return nil, "no disc data (start the server with -disc)"
+	}
+	if b.Spots == nil {
+		return nil, "the extracted enemy data predates placements; restart the server with the disc so it re-extracts"
+	}
+	secs := d.jevSections()
+	if secs == nil {
+		return nil, "no map sections extracted (data/maps/sections.json)"
+	}
+	var layout *world.FloorLayout
+	var sets []gamedata.FloorSet
+	for i, fl := range room.Layouts {
+		sets = append(sets, gamedata.FloorSet{Floor: fl.Floor, Area: fl.Area, Layout: fl.Layout, Entities: fl.Entities})
+		if fl.Floor == floor {
+			layout = &room.Layouts[i]
+		}
+	}
+	if layout == nil {
+		return nil, fmt.Sprintf("floor %d has no layout", floor)
+	}
+	sections := secs[mapgeo.Key(layout.Area, layout.Layout)]
+	if len(sections) == 0 {
+		return nil, "no map sections for " + layout.Key
+	}
+	ultimate := room.Difficulty == "Ultimate"
+	var placed []gamedata.PlacedEnemy
+	if room.Quest != "" {
+		q, ok := d.Quests.Get(room.Quest)
+		if !ok {
+			return nil, "quest " + room.Quest + " is not in the catalog"
+		}
+		placed = questPlaced(q, b.NPCsCount)
+	} else {
+		placed = b.Placed(sets)
+	}
+	state := map[int]world.EnemyState{}
+	for _, e := range room.Enemies {
+		state[e.Index] = e
+	}
+	out := []jev.Enemy{}
+	for _, pe := range placed {
+		if pe.Floor != floor {
+			continue
+		}
+		var sec *mapgeo.Section
+		for i := range sections {
+			if int(sections[i].ID) == pe.Spot.Section {
+				sec = &sections[i]
+				break
+			}
+		}
+		if sec == nil {
+			continue // a section this layout doesn't have
+		}
+		pos := sec.ToWorld(pe.Spot.Pos)
+		st := state[pe.Index]
+		out = append(out, jev.Enemy{Index: pe.Index, Name: b.Name(pe.Kind, ultimate), Section: pe.Spot.Section, Wave: pe.Spot.Wave,
+			X: float64(pos[0]), Z: float64(pos[2]), Dead: st.Dead, Damage: st.Damage})
+	}
+	return out, ""
+}
+
+// questPlaced numbers a quest's enemies the way the game numbers a free
+// game's: across floors in floor order, each entry expanded into its
+// enemies and children. (Unchecked on a real client for quests.)
+func questPlaced(q *quest.Quest, npcsCount bool) []gamedata.PlacedEnemy {
+	floors := append([]quest.FloorData(nil), q.Floors...)
+	sort.Slice(floors, func(i, j int) bool { return floors[i].Floor < floors[j].Floor })
+	var out []gamedata.PlacedEnemy
+	idx := 0
+	for _, f := range floors {
+		for _, e := range f.Enemies {
+			for _, k := range gamedata.ExpandEntry(int(e.Type), int(e.NumChildren), e.Params[1], e.Params[2], e.Param6, e.Param7) {
+				if k < 0 && !npcsCount {
+					continue
+				}
+				if k > 0 {
+					out = append(out, gamedata.PlacedEnemy{Index: idx, Floor: int(f.Floor), Kind: k,
+						Spot: gamedata.Spot{Section: int(e.Room), Wave: int(e.Wave), Pos: [3]float32{e.Pos.X, e.Pos.Y, e.Pos.Z}}})
+				}
+				idx++
+			}
+		}
+	}
+	return out
+}
+
+var shotName = regexp.MustCompile(`^[A-Za-z0-9_.-]+\.jpg$`)
+
+// POST /api/jev/decisions: a jev.Decision as JSON, with an optional
+// "screenshot_jpeg" (base64) saved under data/jev/shots.
+func (d *Dashboard) jevRecord(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		jev.Decision
+		ShotJPEG string `json:"screenshot_jpeg"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	dec := body.Decision
+	if dec.Time.IsZero() {
+		dec.Time = time.Now()
+	}
+	dir := filepath.Join(d.dataDir, "jev")
+	if d.dataDir != "" && body.ShotJPEG != "" {
+		if img, err := base64.StdEncoding.DecodeString(body.ShotJPEG); err == nil {
+			name := fmt.Sprintf("%s-%d-%s.jpg", safeName(dec.Run), dec.Session, dec.Time.Format("150405.000"))
+			if os.MkdirAll(filepath.Join(dir, "shots"), 0o755) == nil && os.WriteFile(filepath.Join(dir, "shots", name), img, 0o644) == nil {
+				dec.Screenshot = name
+			}
+		}
+	}
+	if d.dataDir != "" && os.MkdirAll(dir, 0o755) == nil {
+		if f, err := os.OpenFile(filepath.Join(dir, dec.Time.Format("2006-01-02")+".jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			bw := bufio.NewWriter(f)
+			json.NewEncoder(bw).Encode(dec)
+			bw.Flush()
+			f.Close()
+		}
+	}
+	d.jev.mu.Lock()
+	if d.jev.last == nil {
+		d.jev.last = map[int]*jev.Decision{}
+	}
+	saved := dec
+	d.jev.last[dec.Session] = &saved
+	d.jev.decisions = append(d.jev.decisions, dec)
+	if len(d.jev.decisions) > jevKeep {
+		d.jev.decisions = d.jev.decisions[len(d.jev.decisions)-jevKeep:]
+	}
+	t := &d.jev.totals
+	if t.By == nil {
+		t.By = map[string]int{}
+		t.First = dec.Time
+	}
+	t.Decisions++
+	if dec.By == "jev" || dec.By == "stand-in" {
+		t.Asked++
+	}
+	t.Tokens += dec.Tokens
+	t.CostUSD += dec.CostUSD
+	t.By[dec.By]++
+	t.Last = dec.Time
+	d.jev.mu.Unlock()
+
+	p := dec.Probabilities[dec.Choice]
+	text := fmt.Sprintf("%s: %s picked %s", dec.Name, dec.By, dec.Choice)
+	if p > 0 {
+		text += fmt.Sprintf(" (%.2f)", p)
+	}
+	if dec.Taken != "" && dec.Taken != dec.Choice {
+		text += ", took " + dec.Taken
+	}
+	kind := "say"
+	if dec.Error != "" {
+		kind, text = "problem", fmt.Sprintf("%s: Jev not answering (%s); holding", dec.Name, dec.Error)
+	}
+	d.narrate(kind, text)
+	d.World.Broker.Publish(world.EvJev, dec)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "screenshot": dec.Screenshot})
+}
+
+func safeName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			return r
+		}
+		return '_'
+	}, s)
+	if s == "" {
+		return "run"
+	}
+	return s
+}
+
+// GET /api/jev/decisions?limit=N: newest last, with totals.
+func (d *Dashboard) jevDecisions(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if n <= 0 || n > jevKeep {
+		n = 50
+	}
+	d.jev.mu.Lock()
+	list := d.jev.decisions
+	if len(list) > n {
+		list = list[len(list)-n:]
+	}
+	out := map[string]any{"decisions": append([]jev.Decision{}, list...), "totals": d.jev.totals, "price_per_mtok": jev.DefaultPricePerMTok}
+	d.jev.mu.Unlock()
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GET /api/jev/shots/{file}
+func (d *Dashboard) jevShot(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("file")
+	if d.dataDir == "" || !shotName.MatchString(name) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "max-age=86400")
+	http.ServeFile(w, r, filepath.Join(d.dataDir, "jev", "shots", name))
+}

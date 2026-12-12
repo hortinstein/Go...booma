@@ -1,0 +1,463 @@
+// Command jevbot drives a real PSO client (Flycast in RetroArch) with Jev,
+// TypeSafe's decision model: each turn it reads what the server knows about
+// the character (GET /api/jev/{session}: state and priced options), takes a
+// screenshot of the emulator, asks Jev which option, checks the pick was
+// offered, presses the pad (xdotool on the emulator's X display) and
+// records the decision, screenshot and cost (POST /api/jev/decisions).
+//
+//	TYPESAFE_API_KEY=... go run ./cmd/jevbot -player Bogo -display :99
+//	go run ./cmd/jevbot -player Bogo -dry-run            # declared stand-in, no Jev calls, no cost
+//	go run ./cmd/jevbot -player Bogo -dry-run -no-pad    # just show what would be asked
+//
+// One jevbot per emulator: give each its own -display and character.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"math"
+	"math/rand"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"sort"
+	"strings"
+	"time"
+
+	"bogoma/internal/jev"
+)
+
+var (
+	dash     = flag.String("dash", "http://localhost:8080", "BoGoma dashboard URL")
+	player   = flag.String("player", "", "character name to drive (or -session)")
+	session  = flag.Int("session", 0, "session id to drive")
+	display  = flag.String("display", ":99", "the emulator's X display (pad and screenshots)")
+	dryRun   = flag.Bool("dry-run", false, "ask a declared stand-in instead of Jev (no API key, no cost)")
+	noPad    = flag.Bool("no-pad", false, "don't press anything: only ask and record")
+	noShots  = flag.Bool("no-shots", false, "don't take screenshots")
+	run      = flag.String("run", "", "run name for the flight record (default: player and start time)")
+	price    = flag.Float64("price", jev.DefaultPricePerMTok, "Jev's price in USD per million input tokens")
+	budget   = flag.Float64("budget", 1.00, "stop after spending this many USD on Jev")
+	maxTurns = flag.Int("turns", 0, "stop after this many decisions (0: no limit)")
+)
+
+func main() {
+	flag.Parse()
+	var decider jev.Decider
+	if *dryRun {
+		decider = nil // the stand-in is built per context from its priors
+	} else {
+		c, err := jev.NewClient()
+		if err != nil {
+			log.Fatal(err)
+		}
+		decider = c
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	sid, name, err := findSession()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *run == "" {
+		*run = fmt.Sprintf("%s-%s", name, time.Now().Format("20060102-1504"))
+	}
+	b := &bot{session: sid, name: name, decider: decider}
+	log.Printf("driving %s (session %d) on %s; run %s; %s", name, sid, *display, *run, map[bool]string{true: "dry run (stand-in)", false: "asking Jev"}[*dryRun])
+	b.loop(ctx)
+	log.Printf("done: %d decisions, %d asked, %d tokens, $%.4f", b.turns, b.asked, b.tokens, b.cost)
+}
+
+type bot struct {
+	session int
+	name    string
+	decider jev.Decider
+
+	turns, asked, tokens int
+	cost                 float64
+	last                 *jev.Decision
+	lastWhy              string
+}
+
+type contextReply struct {
+	Context jev.Context `json:"context"`
+}
+
+func (b *bot) loop(ctx context.Context) {
+	backoff := 0 * time.Second
+	for ctx.Err() == nil {
+		if *maxTurns > 0 && b.turns >= *maxTurns {
+			return
+		}
+		if b.cost >= *budget {
+			log.Printf("budget of $%.2f reached", *budget)
+			return
+		}
+		var cr contextReply
+		if err := getJSON(fmt.Sprintf("/api/jev/%d", b.session), &cr); err != nil {
+			log.Printf("context: %v", err)
+			sleep(ctx, 3*time.Second)
+			continue
+		}
+		c := cr.Context
+		if !c.Playable {
+			if c.Why != b.lastWhy {
+				log.Printf("waiting: %s", c.Why)
+				b.lastWhy = c.Why
+			}
+			sleep(ctx, 3*time.Second)
+			continue
+		}
+		b.lastWhy = ""
+		// Hold the last answer while the facts it rested on stand and its
+		// fight is not over (jevcraft holds an answer the same way).
+		if b.last != nil && b.last.Facts == c.Facts && b.last.Taken != "" && strings.HasPrefix(b.last.Taken, "fight") {
+			if o := find(c.Options, b.last.Taken); o != nil && o.Action.Target == actionOf(b.last).Target {
+				b.execute(ctx, *o)
+				continue
+			}
+		}
+		b.decide(ctx, c, &backoff)
+	}
+}
+
+func actionOf(d *jev.Decision) jev.Action {
+	if o := find(d.Options, d.Taken); o != nil {
+		return o.Action
+	}
+	return jev.Action{}
+}
+
+func find(opts []jev.Option, key string) *jev.Option {
+	for i := range opts {
+		if opts[i].Key == key {
+			return &opts[i]
+		}
+	}
+	return nil
+}
+
+func (b *bot) decide(ctx context.Context, c jev.Context, backoff *time.Duration) {
+	var shot []byte
+	if !*noShots {
+		shot = screenshot()
+	}
+	dec := jev.Decision{Time: time.Now(), Run: *run, Session: b.session, Name: b.name, Facts: c.Facts, State: c.State, Options: c.Options}
+	req := c.Request()
+	var d jev.Decider = b.decider
+	if d == nil {
+		d = jev.StandIn{Priors: c.Priors()}
+	}
+	dec.By = d.Name()
+	start := time.Now()
+	resp, err := d.Decide(ctx, req)
+	dec.LatencyMs = int(time.Since(start).Milliseconds())
+	if err != nil {
+		// No code fallback: hold and ask again (jevcraft note 707).
+		dec.Error = err.Error()
+		post(dec, nil)
+		*backoff = min(max(*backoff*2, 2*time.Second), 30*time.Second)
+		log.Printf("Jev not answering (%v); holding %s", err, *backoff)
+		sleep(ctx, *backoff)
+		return
+	}
+	*backoff = 0
+	a := resp.Answers["next"]
+	dec.Choice, dec.Probabilities = a.Choice, a.Probabilities
+	if dec.Tokens = resp.InputTokens(); dec.Tokens == 0 {
+		dec.Tokens, dec.Estimated = jev.EstimateTokens(req), true
+	}
+	if dec.By == "jev" {
+		dec.CostUSD = jev.Cost(dec.Tokens, *price)
+	}
+	b.turns++
+	b.asked++
+	b.tokens += dec.Tokens
+	b.cost += dec.CostUSD
+	// Take only what was offered; on none_good take the most likely listed.
+	taken := find(c.Options, a.Choice)
+	if taken == nil || a.Choice == "none_good" {
+		if taken == nil {
+			log.Printf("BUG: Jev chose %q, which was not offered", a.Choice)
+		}
+		keys := make([]string, 0, len(a.Probabilities))
+		for k := range a.Probabilities {
+			if k != "none_good" && find(c.Options, k) != nil {
+				keys = append(keys, k)
+			}
+		}
+		sort.Slice(keys, func(i, j int) bool { return a.Probabilities[keys[i]] > a.Probabilities[keys[j]] })
+		if len(keys) > 0 {
+			taken = find(c.Options, keys[0])
+		}
+	}
+	if taken == nil {
+		post(dec, shot)
+		return
+	}
+	dec.Taken = taken.Key
+	log.Printf("%s picked %s (%.2f) in %d ms, %d tokens%s, $%.5f; took %s", dec.By, dec.Choice, a.Probabilities[a.Choice], dec.LatencyMs, dec.Tokens,
+		map[bool]string{true: " (est.)", false: ""}[dec.Estimated], dec.CostUSD, dec.Taken)
+	dec.Outcome = b.execute(ctx, *taken)
+	post(dec, shot)
+	b.last = &dec
+}
+
+// ---------- the pad ----------
+
+// Flycast's RetroArch keyboard map (scripts/retroarch-bogoma.cfg and the
+// RetroArch defaults): z = A (attack/confirm), x = B, keypad = analog
+// stick, q = camera behind the player.
+func key(k string, hold time.Duration) {
+	if *noPad {
+		return
+	}
+	env := append(os.Environ(), "DISPLAY="+*display)
+	c := exec.Command("xdotool", "keydown", k)
+	c.Env = env
+	c.Run()
+	time.Sleep(hold)
+	c = exec.Command("xdotool", "keyup", k)
+	c.Env = env
+	c.Run()
+	time.Sleep(120 * time.Millisecond)
+}
+
+func (b *bot) execute(ctx context.Context, o jev.Option) string {
+	a := o.Action
+	if *noPad {
+		sleep(ctx, 3*time.Second) // pace the questions when nothing moves
+		return "not carried out (-no-pad)"
+	}
+	limit := time.Duration((a.Seconds*2 + 3) * float64(time.Second))
+	switch a.Kind {
+	case "hold":
+		sleep(ctx, time.Duration(a.Seconds*float64(time.Second)))
+		return "held"
+	case "walk":
+		return b.walkTo(ctx, a.X, a.Z, a.Radius, limit)
+	case "fight":
+		if r := b.walkTo(ctx, a.X, a.Z, 40, limit); r == "lost position" {
+			return r
+		}
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) && ctx.Err() == nil {
+			if dead, ok := b.enemyDead(a.Target); ok && dead {
+				return "enemy defeated"
+			}
+			b.face(a.X, a.Z)
+			for i := 0; i < 3; i++ { // a three-hit combo
+				key("z", 90*time.Millisecond)
+				time.Sleep(250 * time.Millisecond)
+			}
+		}
+		return "still fighting"
+	}
+	return "unknown action " + a.Kind
+}
+
+type snapPlayer struct {
+	SessionID int        `json:"session_id"`
+	Name      string     `json:"name"`
+	Floor     string     `json:"floor"`
+	RoomID    uint32     `json:"room_id"`
+	Position  [3]float64 `json:"position"`
+}
+
+func players() ([]snapPlayer, error) {
+	var s struct {
+		Players []snapPlayer `json:"players"`
+	}
+	err := getJSON("/api/snapshot", &s)
+	return s.Players, err
+}
+
+func (b *bot) me() (snapPlayer, bool) {
+	ps, err := players()
+	if err != nil {
+		return snapPlayer{}, false
+	}
+	for _, p := range ps {
+		if p.SessionID == b.session {
+			return p, true
+		}
+	}
+	return snapPlayer{}, false
+}
+
+func (b *bot) pos() (float64, float64, bool) {
+	p, ok := b.me()
+	return p.Position[0], p.Position[2], ok
+}
+
+func (b *bot) enemyDead(index int) (bool, bool) {
+	p, ok := b.me()
+	if !ok || p.RoomID == 0 {
+		return false, false
+	}
+	var r struct {
+		Room struct {
+			Enemies []struct {
+				Index int  `json:"index"`
+				Dead  bool `json:"dead"`
+			} `json:"enemies"`
+		} `json:"room"`
+	}
+	if getJSON(fmt.Sprintf("/api/rooms/%d?since=%d", p.RoomID, math.MaxInt32), &r) != nil {
+		return false, false
+	}
+	for _, e := range r.Room.Enemies {
+		if e.Index == index {
+			return e.Dead, true
+		}
+	}
+	return false, true
+}
+
+// heading steps forward briefly to learn which way the character faces
+// (the server only sees positions).
+func (b *bot) heading() (h, x, z float64, moved bool) {
+	key("q", 80*time.Millisecond) // camera behind the player
+	time.Sleep(300 * time.Millisecond)
+	x0, z0, _ := b.pos()
+	key("KP_8", 220*time.Millisecond)
+	x, z, _ = b.pos()
+	if math.Hypot(x-x0, z-z0) < 1 {
+		return 0, x, z, false
+	}
+	return math.Atan2(z-z0, x-x0), x, z, true
+}
+
+// face turns toward (tx, tz) with short stick taps.
+func (b *bot) face(tx, tz float64) {
+	h, x, z, ok := b.heading()
+	if !ok {
+		return
+	}
+	a := angleTo(h, math.Atan2(tz-z, tx-x))
+	switch {
+	case math.Abs(a) < math.Pi/6:
+	case math.Abs(a) > 5*math.Pi/6:
+		key("KP_2", 200*time.Millisecond)
+	case a < 0:
+		key("KP_4", 180*time.Millisecond)
+	default:
+		key("KP_6", 180*time.Millisecond)
+	}
+}
+
+func angleTo(from, to float64) float64 { return math.Mod(to-from+3*math.Pi, 2*math.Pi) - math.Pi }
+
+// walkTo steers to within radius of (tx, tz): step to learn the heading,
+// turn toward the target, run; back off and sidestep when blocked.
+func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		x, z, ok := b.pos()
+		if !ok {
+			return "lost position"
+		}
+		if math.Hypot(tx-x, tz-z) <= radius {
+			return "arrived"
+		}
+		h, x2, z2, moved := b.heading()
+		if !moved {
+			key("KP_2", 500*time.Millisecond)
+			key([]string{"KP_4", "KP_6"}[rand.Intn(2)], 600*time.Millisecond)
+			continue
+		}
+		a := angleTo(h, math.Atan2(tz-z2, tx-x2))
+		hold := time.Duration(min(150+math.Hypot(tx-x2, tz-z2)/RunPerMs, 800)) * time.Millisecond
+		switch {
+		case math.Abs(a) < math.Pi/4:
+			key("KP_8", hold)
+		case math.Abs(a) > 3*math.Pi/4:
+			key("KP_2", 300*time.Millisecond)
+		case a < 0:
+			key("KP_4", 300*time.Millisecond)
+		default:
+			key("KP_6", 300*time.Millisecond)
+		}
+	}
+	return "gave up walking"
+}
+
+// RunPerMs is world units a millisecond at a run.
+const RunPerMs = jev.RunSpeed / 1000
+
+// ---------- screenshots and the dashboard ----------
+
+// screenshot grabs the emulator's display at half size as a JPEG.
+func screenshot() []byte {
+	c := exec.Command("import", "-window", "root", "-resize", "50%", "-quality", "70", "jpg:-")
+	c.Env = append(os.Environ(), "DISPLAY="+*display)
+	out, err := c.Output()
+	if err != nil {
+		log.Printf("screenshot: %v", err)
+		return nil
+	}
+	return out
+}
+
+func post(d jev.Decision, shot []byte) {
+	body := struct {
+		jev.Decision
+		ShotJPEG string `json:"screenshot_jpeg,omitempty"`
+	}{Decision: d}
+	if len(shot) > 0 {
+		body.ShotJPEG = base64.StdEncoding.EncodeToString(shot)
+	}
+	b, _ := json.Marshal(body)
+	res, err := http.Post(*dash+"/api/jev/decisions", "application/json", bytes.NewReader(b))
+	if err != nil {
+		log.Printf("record: %v", err)
+		return
+	}
+	res.Body.Close()
+}
+
+func getJSON(path string, v any) error {
+	res, err := http.Get(*dash + path)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		json.NewDecoder(res.Body).Decode(&e)
+		return fmt.Errorf("%s: %d %s", path, res.StatusCode, e.Error)
+	}
+	return json.NewDecoder(res.Body).Decode(v)
+}
+
+func findSession() (int, string, error) {
+	ps, err := players()
+	if err != nil {
+		return 0, "", fmt.Errorf("dashboard at %s: %v", *dash, err)
+	}
+	for _, p := range ps {
+		if (*session != 0 && p.SessionID == *session) || (*player != "" && strings.EqualFold(p.Name, *player)) {
+			return p.SessionID, p.Name, nil
+		}
+	}
+	var names []string
+	for _, p := range ps {
+		names = append(names, fmt.Sprintf("%s (session %d)", p.Name, p.SessionID))
+	}
+	return 0, "", fmt.Errorf("no connected player matches -player %q / -session %d; connected: %s", *player, *session, strings.Join(names, ", "))
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
