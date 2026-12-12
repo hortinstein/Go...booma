@@ -112,13 +112,13 @@ Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 |-----------|---------------------------------|-----------------------------|
 | 1. DNS + encrypted handshake | cipher test vectors, DNS tests, mock login | ✅ verified (US Ver.2 disc, Flycast) |
 | 2. Login, live config, ship/block menus, character data | integration test; live banner/ship edits reach the next login | ✅ verified: custom banner, ship menu, character data |
-| 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement and chat bubbles verified; guild card exchange still to verify |
-| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | games and Forest 1 combat telemetry verified; quest counter still to verify |
-| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | to verify (`milestone5_quest_editor.pad`) |
+| 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement, chat bubbles, guild card exchange both ways (real client ↔ `mockclient -card-to`) |
+| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | ✅ games, Hunter's Guild counter (categories, quest list, download), Forest 1 combat telemetry |
+| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | ✅ title, description and dialogue edited from the dashboard show up at the counter and in the quest |
 | 6. Multi-client + docs | 30-client stress, ~18 MB RSS | ✅ real client + mock client in one lobby, 13 MB of Go runtime memory |
 
 What still needs a real disc: the menu timings in the `.pad` scripts, the
-built-in quests' scripts and object sets on hardware, and the
+built-in quests' Forest 1 enemy waves on hardware, and the
 emulator-network details flagged **(verify)** in the setup guide. EXP/Meseta/rare
 multipliers are stored and editable but PSO Ver.2 calculates those on the
 client, so the server can't apply them.

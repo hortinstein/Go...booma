@@ -43,6 +43,8 @@ input[type=checkbox]{width:auto}
 .btn.sec2{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
 .btn.small{padding:2px 8px;font-size:12px;margin:0}
 .preview{background:#000;border:1px solid #445;border-radius:4px;padding:10px;min-height:48px;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:13px;color:#fff;margin-top:6px}
+/* Quest dialogue (window_msg) is drawn in a white box on a real client: $C7 is invisible there. */
+.preview.window{background:#fff;color:#000}
 .msg{font-size:12px;margin-left:10px}
 .ok{color:var(--ok)}.err{color:var(--bad)}
 .row{display:flex;gap:10px;align-items:flex-end}.row>*{flex:1}
@@ -424,8 +426,8 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 });
 
 // ---------- PSO colour preview ----------
-function psoPreview(text) {
-  let out = "", color = "#ffffff", i = 0;
+function psoPreview(text, color = "#ffffff") {
+  let out = "", i = 0;
   text = text || "";
   while (i < text.length) {
     if (text[i] === "$" && text[i+1] === "C" && i + 2 < text.length) { color = META.colors[text[i+2]] || color; i += 3; continue; }
@@ -583,7 +585,7 @@ async function loadQuest(id) { QUEST = await (await fetch("/api/quests/" + encod
 function renderQuest() {
   const q = QUEST;
   const lines = q.generated
-    ? (q.dialogue||[]).map((d,i) => `<label>${["Briefing (Pioneer 2)","Arrival (Forest 1)"][i] || "Line "+(i+1)}</label><textarea oninput="QUEST.dialogue[${i}]=this.value;$('pd${i}').innerHTML=psoPreview(this.value)">${esc(d)}</textarea><div class="preview" id="pd${i}">${psoPreview(d)}</div>`).join("")
+    ? (q.dialogue||[]).map((d,i) => `<label>${["Briefing (Pioneer 2)","Arrival (Forest 1)"][i] || "Line "+(i+1)}</label><textarea oninput="QUEST.dialogue[${i}]=this.value;$('pd${i}').innerHTML=psoPreview(this.value,'#000')">${esc(d)}</textarea><div class="preview window" id="pd${i}">${psoPreview(d,'#000')}</div>`).join("")
     : (q.strings||[]).map((s,i) => `<label>String @${s.offset} (opcode ${s.opcode.toString(16)})</label><textarea oninput="QUEST.strings[${i}].text=this.value">${esc(s.text)}</textarea>`).join("") || `<div class="empty">No dialogue strings detected in this script.</div>`;
   $("q-form").innerHTML = `
     <div class="row"><div><label>Title (max 31)</label><input maxlength="31" value="${esc(q.name)}" oninput="QUEST.name=this.value"></div>

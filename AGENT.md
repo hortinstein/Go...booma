@@ -120,6 +120,29 @@ newserv's default value rather than inventing a meaning.
   position from `/api/players/{session}`, pick the keypad direction
   relative to the measured heading. The camera follows the player, so fixed
   directions drift.
+- Pixelbook Go / Crostini (2026-12): start RetroArch with
+  `scripts/headless_retroarch.sh` (otherwise it opens on the real screen
+  through Wayland). Build a setcap `bogoma` into the git-ignored `bin/`, not
+  `/tmp` (mounted `nosuid`, so file capabilities are ignored). Don't
+  `pkill -f`/`pgrep -f` a pattern that also appears in your own shell
+  command line: it kills the shell.
+- Soft keyboard (serial, access key, names, team name): **A** types the
+  highlighted key, B deletes, Start does nothing; move to the bottom row's
+  Enter and press A. From Enter, Up lands on `9`.
+- Hunter's Guild (verified 2026-12): a new game puts players on the
+  section 10 spawn points (`0x0000` objects in `MAP_CITY00_00O.DAT`). The
+  clerk is the only NPC in that room, type `0x1D`, at world ≈ (179, 342);
+  step toward it with the position loop below and press A, then A through
+  three lines to reach the categories. B at the list leaves the guild.
+- Quest text colours (verified 2026-12): `window_msg` draws a **white**
+  box, so `$C7` (white) is invisible there; `$C0`–`$C6` and `$C8` show,
+  and `$C9` draws nothing. Banners, ship info and quest descriptions are on
+  dark windows, where `$C7` is right. The quest editor previews dialogue on
+  white for this reason.
+- Guild card exchange (verified 2026-12): `mockclient -scenario lobby -stay
+  -card-to <name>` sends the bot's card to a real client, which asks "Do you
+  receive Guild Card?"; the real client sends back with Start → Chat → Guild
+  Card → MY Card → Send. Both show in the dashboard's exchanges.
 - Codespaces port forwarding probes the listening ports every few seconds.
   Those show up as short sessions with `unexpected EOF` and fill the
   dashboard's packet log. They aren't clients.

@@ -131,6 +131,10 @@ func Builtins() []*Quest {
 	}
 	hunt.Actions = append(append(actionsChain(1111), actionsChain(1112)...), actionsChain(0)...)
 
+	// Dialogue is shown with window_msg, which on a real Ver.2 client draws a
+	// white box: $C7 (white) text is invisible there, so lines use $C0
+	// (black). Checked on the Pixelbook Go client, 2026-12: $C0-$C6 and $C8
+	// show, $C7 doesn't, and $C9 draws nothing at all.
 	return []*Quest{
 		{
 			ID: "bogoma-forest-patrol", Number: 201, Category: "Retrieval", Generated: true, Source: "builtin",
@@ -138,8 +142,8 @@ func Builtins() []*Quest {
 			Short: "Sweep Forest 1\nfor hostiles.",
 			Long:  "Client: BoGoma Guild\nQuest:\n Patrol the first\n Forest area and clear\n out Rappies, Boomas\n and Wolves.\nReward: 500 Meseta",
 			Dialogue: []string{
-				"$C6Guild Clerk:$C7 Thanks for taking\nthe patrol. Use the Ragol warp\nto descend to Forest 1.",
-				"$C6Radio:$C7 You're on the ground.\nHostiles reported just ahead.",
+				"$C6Guild Clerk:$C0 Thanks for taking\nthe patrol. Use the Ragol warp\nto descend to Forest 1.",
+				"$C6Radio:$C0 You're on the ground.\nHostiles reported just ahead.",
 			},
 			Floors: []FloorData{pioneer2(), patrol},
 		},
@@ -149,8 +153,8 @@ func Builtins() []*Quest {
 			Short: "Three waves of\nBoomas await.",
 			Long:  "Client: BoGoma Guild\nQuest:\n Boomas, Goboomas and\n Gigoboomas are\n overrunning the\n forest. Thin them out.\nReward: 800 Meseta",
 			Dialogue: []string{
-				"$C6Guild Clerk:$C7 The Boomas are\nrestless. Head to Forest 1.",
-				"$C6Radio:$C7 Booma pack detected.\nWatch out for the Gigobooma!",
+				"$C6Guild Clerk:$C0 The Boomas are\nrestless. Head to Forest 1.",
+				"$C6Radio:$C0 Booma pack detected.\nWatch out for the Gigobooma!",
 			},
 			Floors: []FloorData{pioneer2(), hunt},
 		},
