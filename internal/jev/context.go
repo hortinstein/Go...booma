@@ -24,6 +24,11 @@ type Enemy struct {
 	Z       float64 `json:"z"`
 	Dead    bool    `json:"dead"`
 	Damage  int     `json:"damage"` // dealt to it so far
+	// Route is the walking distance from the character around walls (0 when
+	// the floor has no walkability grid: straight-line distance is used).
+	// Unreachable marks an enemy with no walking route at all.
+	Route       float64 `json:"route,omitempty"`
+	Unreachable bool    `json:"unreachable,omitempty"`
 }
 
 // Mate is another player in the game.
@@ -121,7 +126,7 @@ type State struct {
 // Threat is a live enemy near the character.
 type Threat struct {
 	Name      string `json:"name"`
-	Distance  int    `json:"distance"`
+	Distance  int    `json:"distance"` // walking, around walls, when the floor has a grid
 	Direction string `json:"direction"`
 	Hurt      int    `json:"damageTakenSoFar,omitempty"`
 	Group     string `json:"group"`
@@ -184,19 +189,45 @@ func Build(in Inputs) Context {
 	}
 	c.Playable = true
 
-	var alive []Enemy
+	// far is how far the character must walk to an enemy: by the route when
+	// known (a room behind a wall can be close in a straight line and a
+	// whole floor away on foot).
+	far := func(e Enemy) float64 {
+		if e.Route > 0 {
+			return e.Route
+		}
+		return dist(in.X, in.Z, e.X, e.Z)
+	}
+	// all: every live enemy. alive: the ones to act on, reachable and in
+	// their section's earliest live wave (a later wave doesn't exist until
+	// the one before it is cleared; seen on a real client, a wave-4 wolf
+	// was the "nearest" while wave 1's Boomas did the fighting).
+	var all, alive []Enemy
+	first := map[int]int{}
 	for _, e := range in.Enemies {
 		if !e.Dead {
+			all = append(all, e)
+			if w, ok := first[e.Section]; !ok || e.Wave < w {
+				first[e.Section] = e.Wave
+			}
+		}
+	}
+	later, unreachable := 0, 0
+	for _, e := range all {
+		switch {
+		case e.Wave != first[e.Section]:
+			later++
+		case e.Unreachable:
+			unreachable++
+		default:
 			alive = append(alive, e)
 		}
 	}
-	sort.Slice(alive, func(i, j int) bool {
-		return dist(in.X, in.Z, alive[i].X, alive[i].Z) < dist(in.X, in.Z, alive[j].X, alive[j].Z)
-	})
+	sort.Slice(alive, func(i, j int) bool { return far(alive[i]) < far(alive[j]) })
 	group := func(e Enemy) string { return fmt.Sprintf("section %d wave %d", e.Section, e.Wave) }
 	near := func(r float64) (n int) {
 		for _, e := range alive {
-			if dist(in.X, in.Z, e.X, e.Z) <= r {
+			if far(e) <= r {
 				n++
 			}
 		}
@@ -229,12 +260,18 @@ func Build(in Inputs) Context {
 	health["damageTakenLast30s"] = took
 	st.Health = health
 	waves := map[string]bool{}
-	for _, e := range alive {
+	for _, e := range all {
 		waves[group(e)] = true
 	}
-	st.FloorProgress = map[string]any{"enemiesPlaced": len(in.Enemies), "defeated": len(in.Enemies) - len(alive), "left": len(alive), "groupsLeft": len(waves)}
+	st.FloorProgress = map[string]any{"enemiesPlaced": len(in.Enemies), "defeated": len(in.Enemies) - len(all), "left": len(all), "groupsLeft": len(waves)}
+	if later > 0 {
+		st.FloorProgress["comingLater"] = later // later waves of rooms already started
+	}
+	if unreachable > 0 {
+		st.FloorProgress["noRouteYet"] = unreachable
+	}
 	for _, e := range alive {
-		d := dist(in.X, in.Z, e.X, e.Z)
+		d := far(e)
 		if d > 500 || len(st.Threats) == 6 {
 			break
 		}
@@ -262,7 +299,7 @@ func Build(in Inputs) Context {
 		"minutesOnThisFloor": math.Round(in.Now.Sub(in.FloorSince).Minutes()*10) / 10, "kills": in.Kills}
 
 	// Options. Every one says what it does, what it costs and what it gains.
-	left := len(alive)
+	left := len(all)
 	others := func(e Enemy, r float64) int {
 		n := 0
 		for _, o := range alive {
@@ -275,7 +312,7 @@ func Build(in Inputs) Context {
 	add := func(o Option) { c.Options = append(c.Options, o) }
 	if len(alive) > 0 {
 		e := alive[0]
-		d := dist(in.X, in.Z, e.X, e.Z)
+		d := far(e)
 		if d <= 600 {
 			add(Option{Key: "fight_nearest", Prior: 0.5, Action: Action{Kind: "fight", X: e.X, Z: e.Z, Target: e.Index, Seconds: secs(d) + 6},
 				Description: fmt.Sprintf("Walk %d units (about %.1f s) %s to the nearest live %s and attack with three-hit combos until it dies (a few seconds). "+
@@ -285,12 +322,12 @@ func Build(in Inputs) Context {
 		// The most hurt live enemy in reach, when it is not the nearest.
 		var hurt *Enemy
 		for i := range alive {
-			if alive[i].Damage > 0 && alive[i].Index != e.Index && dist(in.X, in.Z, alive[i].X, alive[i].Z) <= 300 && (hurt == nil || alive[i].Damage > hurt.Damage) {
+			if alive[i].Damage > 0 && alive[i].Index != e.Index && far(alive[i]) <= 300 && (hurt == nil || alive[i].Damage > hurt.Damage) {
 				hurt = &alive[i]
 			}
 		}
 		if hurt != nil {
-			hd := dist(in.X, in.Z, hurt.X, hurt.Z)
+			hd := far(*hurt)
 			add(Option{Key: "finish_hurt", Prior: 0.3, Action: Action{Kind: "fight", X: hurt.X, Z: hurt.Z, Target: hurt.Index, Seconds: secs(hd) + 4},
 				Description: fmt.Sprintf("Walk %d units (about %.1f s) %s to the %s that has already taken %d damage and finish it. Gain: one enemy, likely faster than a fresh one.",
 					int(hd), secs(hd), compass(in.X, in.Z, hurt.X, hurt.Z), hurt.Name, hurt.Damage)})
@@ -309,7 +346,7 @@ func Build(in Inputs) Context {
 				}
 			}
 			cx, cz := sx/float64(n), sz/float64(n)
-			gd := dist(in.X, in.Z, cx, cz)
+			gd := math.Max(dist(in.X, in.Z, cx, cz), far(e))
 			var ks []string
 			for k, v := range kinds {
 				ks = append(ks, fmt.Sprintf("%s x%d", k, v))

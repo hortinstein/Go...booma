@@ -241,9 +241,9 @@ func (b *bot) execute(ctx context.Context, o jev.Option) string {
 		sleep(ctx, time.Duration(a.Seconds*float64(time.Second)))
 		return "held"
 	case "walk":
-		return b.walkTo(ctx, a.X, a.Z, a.Radius, limit)
+		return b.goTo(ctx, a.X, a.Z, a.Radius, limit)
 	case "fight":
-		if r := b.walkTo(ctx, a.X, a.Z, 40, limit); r == "lost position" {
+		if r := b.goTo(ctx, a.X, a.Z, 40, limit); r == "lost position" {
 			return r
 		}
 		deadline := time.Now().Add(8 * time.Second)
@@ -354,6 +354,47 @@ func (b *bot) face(tx, tz float64) {
 
 func angleTo(from, to float64) float64 { return math.Mod(to-from+3*math.Pi, 2*math.Pi) - math.Pi }
 
+// goTo follows the dashboard's route to (tx, tz) around walls, leg by leg,
+// asking for a new route when a leg fails. Without a route (no grid
+// extracted) it walks straight. The time limit grows with the route.
+func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
+	start := time.Now()
+	for tries := 0; tries < 3 && ctx.Err() == nil; tries++ {
+		var r struct {
+			Path [][2]float64 `json:"path"`
+		}
+		if err := getJSON(fmt.Sprintf("/api/jev/path/%d?x=%.0f&z=%.0f", b.session, tx, tz), &r); err != nil || len(r.Path) == 0 {
+			return b.walkTo(ctx, tx, tz, radius, limit)
+		}
+		x, z, ok := b.pos()
+		if !ok {
+			return "lost position"
+		}
+		long := 0.0
+		for _, p := range r.Path {
+			long += math.Hypot(p[0]-x, p[1]-z)
+			x, z = p[0], p[1]
+		}
+		if tries == 0 {
+			limit = max(limit, time.Duration((long/jev.RunSpeed*2+5)*float64(time.Second)))
+		}
+		result := "arrived"
+		for k, p := range r.Path {
+			rad := 20.0
+			if k == len(r.Path)-1 {
+				rad = radius
+			}
+			if result = b.walkTo(ctx, p[0], p[1], rad, limit-time.Since(start)); result != "arrived" {
+				break
+			}
+		}
+		if result == "arrived" || result == "lost position" || time.Since(start) >= limit {
+			return result
+		}
+	}
+	return "gave up walking"
+}
+
 // walkTo steers to within radius of (tx, tz): step to learn the heading,
 // turn toward the target, run; back off and sidestep when blocked.
 func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
@@ -368,6 +409,10 @@ func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Dur
 		}
 		h, x2, z2, moved := b.heading()
 		if !moved {
+			// Blocked. A locked door's console is often what's in the way:
+			// A works it when the character stands at it (and swings at
+			// anything else, which does no harm).
+			key("z", 90*time.Millisecond)
 			key("KP_2", 500*time.Millisecond)
 			key([]string{"KP_4", "KP_6"}[rand.Intn(2)], 600*time.Millisecond)
 			continue

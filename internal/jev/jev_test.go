@@ -71,6 +71,27 @@ func TestBuild(t *testing.T) {
 		t.Errorf("far options %s", got)
 	}
 
+	// Behind a wall: the nearest in a straight line is a long walk, and one
+	// has no route at all. Targets go by the walk; progress still counts all.
+	walled := field(now)
+	walled.Enemies[0].Route = 1200
+	walled.Enemies[1].Unreachable = true
+	wc := Build(walled)
+	if o := wc.Options[0]; o.Key != "advance" || o.Action.X != 900 || !strings.Contains(o.Description, "Rag Rappy") {
+		t.Errorf("walled: first option %+v", o)
+	}
+	if wc.State.FloorProgress["left"] != 3 || wc.State.FloorProgress["noRouteYet"] != 1 {
+		t.Errorf("walled progress %+v", wc.State.FloorProgress)
+	}
+
+	// A later wave is not a target until its section's earlier wave is gone.
+	waves := field(now)
+	waves.Enemies = append(waves.Enemies, Enemy{Index: 44, Name: "Savage Wolf", Section: 2, Wave: 4, X: 5, Z: 0})
+	wv := Build(waves)
+	if wv.Options[0].Action.Target != 40 || wv.State.FloorProgress["comingLater"] != 1 || wv.State.FloorProgress["left"] != 4 {
+		t.Errorf("waves: %+v %+v", wv.Options[0], wv.State.FloorProgress)
+	}
+
 	city := field(now)
 	city.Field, city.Floor = false, "Pioneer 2"
 	if c := Build(city); c.Playable || !strings.Contains(c.Why, "Pioneer 2") {

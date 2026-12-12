@@ -42,6 +42,32 @@ choose between made-up outcomes. Here a real Flycast emulator plays, and:
      the dashboard's Live › Jev view and the Watch tab's narration
 ```
 
+## Routes around walls
+
+PSO's fields are rooms joined by corridors, and the room behind a wall can
+be 150 units away in a straight line and a whole floor away on foot (Forest
+1's exit room is right next to its start room). So distances and steering
+go by the walking route:
+
+- At extraction (`internal/gamedata`), each floor's collision mesh becomes a
+  walkability grid, `data/maps/AA-LL.nav.json` (`mapgeo.BuildNav`, 8-unit
+  cells): a cell is open when an upward floor triangle covers it and no
+  wall crosses it. Invisible barriers (flag `0x40000000`) don't block: on
+  Forest 1 they sit across the room openings.
+- Each question walks the grid outward from the character once
+  (`Nav.Distances`); every threat's distance is its walking distance, and
+  an enemy with no route at all is left out of the options (it still
+  counts in `floorProgress`, as `noRouteYet`).
+- `GET /api/jev/path/{session}?x=&z=` returns the route's corners
+  (A* with corner smoothing); jevbot walks it leg by leg and asks for a
+  new route when a leg fails.
+- Doors are not in the mesh. A `0x0080` door opens when its switch flag
+  (low byte of parameter 4) is set; a `0x0081` console in the same room
+  sets that flag when the character presses A at it. jevbot presses A
+  whenever it is blocked, which is how it got through Forest 1's first
+  door on a real client. The server does not yet track switch flags, so a
+  route can still lead to a locked door.
+
 As in jevcraft: there is no code fallback (if Jev doesn't answer, the bot
 holds and asks again with backoff), `none_good` is always offered and
 logged as a missing option, and a pick that was not offered is a bug.
@@ -115,19 +141,33 @@ hour) would hold three or four.
 
 ## What is checked and what is not
 
-- Checked: the context against real disc data (Forest 1 with 94–96 enemies
-  placed, threats with distances and directions), the client against a stub
+- Checked: the context against real disc data (Forest 1 with 94–127
+  enemies placed depending on the set variant), the client against a stub
   of the API, the stand-in, cost accounting, screenshots from a running
   emulator, the dashboard view.
-- Not yet checked on a real client:
-  - the section rotation that turns set-data positions into world
-    positions (`mapgeo.Section.ToWorld`). Check it by killing an enemy:
-    the player stands near the enemy's computed position.
-  - enemy numbering in quests (`questPlaced`); free games use the
-    numbering verified in December 2026.
-  - the steering and three-hit combo in `cmd/jevbot`. The steering is the
-    position-feedback loop that walked a real client before; the combo is
-    untested.
+- Checked on a real client (December 2026, dry runs with the stand-in):
+  - set-data positions in world coordinates: the character arrives on
+    Forest 1 at the computed spawn point to the unit, and the Boomas it
+    fought were 90–110 units from their computed spawn points (they walk
+    toward the player once they appear). Every Forest 1 section has angle
+    0, so the rotation in `mapgeo.Section.ToWorld` is still untested;
+  - routing: from the far corner of Forest 1 jevbot walked about 500 units
+    of route, round corners, to the first room, where the enemies
+    appeared;
+  - the three-hit combo lands: 6 hits, 94 damage, recorded by the server
+    against the right enemy numbers;
+  - doors: pressing A when blocked worked a door console.
+- Seen on a real client and not handled yet:
+  - a level 1 HUmar dies in the first room: health is unknown to the
+    context until the client reports it, so nothing suggested backing
+    off. After a death the game returns the character to Pioneer 2 and
+    the bot waits;
+  - enemies move, and fights aim at spawn points; the fight should follow
+    the enemies the server sees hitting and being hit;
+  - the server does not track switch flags, so a route can lead to a
+    locked door.
+- Not yet checked on a real client: enemy numbering in quests
+  (`questPlaced`); free games use the numbering verified in December 2026.
 - Not built yet: items (healing needs menu navigation), Pioneer 2 and the
   lobby, picking up drops, and an option's gain in minutes toward the goal
   (jevcraft's lesson 3).
