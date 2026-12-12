@@ -47,11 +47,95 @@ async function renderItems(refresh) {
   $("it-boxes").innerHTML = d.boxes?.length ? `<div class="sub" style="margin-bottom:8px">Dropped items show as boxes: ${["weapon", "armor, shield, unit or mag", "tool", "meseta"].map((n, k) => d.boxes[k] ? `${itemImg(d.boxes[k], "ico")} ${n}` : "").join(" · ")}</div>` : "";
   $("it-grid").innerHTML = list.slice(0, 600).map(i => {
     const h = d.holders[i.code] || 0;
-    return `<div class="gd-cell${h ? " held" : ""}" title="item code ${i.code}">${i.image ? itemImg(i.image, "") : `<div class="noimg">${itemIcon(i)}</div>`}
+    return `<div class="gd-cell clickable${h ? " held" : ""}${GD.src === i.code ? " sel" : ""}" title="item code ${i.code} · click for where it drops" onclick="lootSources('${i.code}')">${i.image ? itemImg(i.image, "") : `<div class="noimg">${itemIcon(i)}</div>`}
       <b>${esc(i.name)}</b><span class="sub">${esc(i.kind)} · <span class="mono">${i.code}</span>${h ? ` · held by ${h}` : ""}</span></div>`;
   }).join("") || `<div class="empty">nothing matches</div>`;
 }
 ["it-q", "it-kind", "it-held"].forEach(id => $(id).addEventListener("input", () => renderItems()));
+
+// ---------- Drop tables (Items tab) ----------
+// The odds are the disc's own: an enemy first rolls "drops anything"
+// (drop %), then its rare slot, else the common class. So the chance of
+// the rare from one kill is drop % × rare rate.
+async function loadLoot() {
+  if (!GD.loot) GD.loot = await (await fetch("/api/loot")).json();
+  return GD.loot;
+}
+const oneIn = r => !r ? "never" : r >= 0.5 ? `${Math.round(r * 100)}%` : `1/${Math.round(1 / r).toLocaleString()}`;
+function lootItem(code) {
+  const items = GD.items?.items || [];
+  return items.find(i => i.code === code) || items.find(i => i.code === code.slice(0, 4)) || {code, name: `item ${code}`, kind: ""};
+}
+function lootItemCell(code) {
+  const i = lootItem(code);
+  return `<span class="clickable" onclick="lootSources('${i.code}')">${i.image ? itemImg(i.image, "ico") : itemIcon(i)} ${esc(i.name)}</span>`;
+}
+function enemyName(d, kind, diff) {
+  return (diff === 3 ? d.ultimate_names?.[kind] : d.enemy_names?.[kind]) || d.enemy_names?.[kind] || `enemy ${kind}`;
+}
+
+async function renderLoot() {
+  const [d] = await Promise.all([loadLoot(), loadItems()]);
+  if (!d.available) { $("lt-body").innerHTML = `<div class="empty">No drop tables yet: start the server with <code>-disc path/to/your/pso.cdi</code> (drop tables were added in extraction version 3; older data re-extracts on the next start).</div>`; $("lt-note").textContent = ""; return; }
+  const L = d.loot;
+  const ds = $("lt-diff"), ss = $("lt-sec");
+  if (!ds.options.length) {
+    L.difficulties.forEach((n, k) => ds.add(new Option(n, k)));
+    L.section_ids.forEach((n, k) => ss.add(new Option(n, k)));
+  }
+  const diff = +ds.value, sid = +ss.value, rareOnly = $("lt-rare").checked;
+  const t = L.tables.find(t => t.difficulty === diff && t.section_id === sid);
+  if (!t) { $("lt-body").innerHTML = `<div class="empty">no table for this difficulty and Section ID</div>`; return; }
+  const cls = L.item_classes;
+  if ($("lt-view").value === "enemies") {
+    const list = t.enemies.filter(e => !rareOnly || e.rare);
+    $("lt-note").textContent = `${list.length} enemies · ${L.difficulties[diff]} · ${L.section_ids[sid]} · "per kill" = drop % × rare rate`;
+    $("lt-body").innerHTML = `<table><tr><th>Enemy</th><th class="num">Drops</th><th>Usually</th><th class="num">Meseta</th><th>Rare</th><th class="num">Rare rate</th><th class="num">Per kill</th></tr>${list.map(e => `
+      <tr><td><b>${esc(enemyName(d, e.kind, diff))}</b></td><td class="num">${e.drop_percent}%</td><td>${esc(cls[e.item_class] || "Nothing")}</td>
+      <td class="num">${e.meseta[1] ? `${e.meseta[0]}–${e.meseta[1]}` : "—"}</td>
+      <td>${e.rare ? lootItemCell(e.rare.code) : '<span class="sub">none</span>'}</td>
+      <td class="num">${e.rare ? oneIn(e.rare.rate) : ""}</td><td class="num">${e.rare ? oneIn(e.rare.rate * e.drop_percent / 100) : ""}</td></tr>`).join("")}</table>`;
+  } else {
+    $("lt-note").textContent = `${L.difficulties[diff]} · ${L.section_ids[sid]} · what an opened box gives, from the box weights`;
+    $("lt-body").innerHTML = `<table><tr><th>Area</th><th class="num">Meseta</th>${cls.map((c, k) => `<th class="num">${k === 6 ? "Empty" : esc(c)}</th>`).join("")}<th>Rare finds</th></tr>${t.boxes.map(b => {
+      const total = b.classes.reduce((a, w) => a + w, 0) || 1;
+      const rares = (t.box_rares || []).filter(r => r.area === b.area);
+      if (rareOnly && !rares.length) return "";
+      return `<tr><td><b>${esc(L.areas[b.area] || `area ${b.area}`)}</b></td><td class="num">${b.meseta[1] ? `${b.meseta[0]}–${b.meseta[1]}` : "—"}</td>
+        ${cls.map((c, k) => `<td class="num">${b.classes[k] ? `${Math.round(b.classes[k] * 100 / total)}%` : '<span class="sub">—</span>'}</td>`).join("")}
+        <td>${rares.map(r => `<div>${lootItemCell(r.code)} <span class="sub">${oneIn(r.rate)}</span></div>`).join("") || '<span class="sub">none</span>'}</td></tr>`;
+    }).join("")}</table>`;
+  }
+}
+["lt-diff", "lt-sec", "lt-view", "lt-rare"].forEach(id => $(id).addEventListener("input", () => renderLoot()));
+
+// lootSources lists every enemy and box, at every difficulty and Section ID,
+// whose rare slot is this item.
+async function lootSources(code) {
+  if (GD.src === code) { GD.src = ""; $("it-src").innerHTML = ""; renderItems(); return; }
+  GD.src = code;
+  const [d] = await Promise.all([loadLoot(), loadItems()]);
+  const it = lootItem(code);
+  let rows = [];
+  if (d.available) {
+    const L = d.loot, match = c => c === code || c.slice(0, 4) === code;
+    for (const t of L.tables) {
+      for (const e of t.enemies) if (e.rare && match(e.rare.code))
+        rows.push({t, from: enemyName(d, e.kind, t.difficulty), rate: e.rare.rate, kill: e.rare.rate * e.drop_percent / 100});
+      for (const r of t.box_rares || []) if (match(r.code))
+        rows.push({t, from: `box in ${L.areas[r.area] || `area ${r.area}`}`, rate: r.rate, kill: r.rate});
+    }
+    rows.sort((a, b) => b.kill - a.kill);
+  }
+  const L = d.loot || {};
+  $("it-src").innerHTML = `<div class="card" style="margin:0 0 10px"><h2>${it.image ? itemImg(it.image, "ico") : ""} ${esc(it.name)} <span class="sub">where it drops as a rare · best odds first</span>
+      <button style="float:right" onclick="lootSources('${code}')">close</button></h2>
+    ${!d.available ? `<div class="empty">no drop tables loaded</div>` : !rows.length ? `<div class="empty">not in any rare slot: it only comes from common drops, shops or quests (or not at all)</div>` :
+    `<table><tr><th>Difficulty</th><th>Section ID</th><th>From</th><th class="num">Rare rate</th><th class="num">Per kill / box</th></tr>${rows.slice(0, 200).map(r => `
+      <tr><td>${esc(L.difficulties[r.t.difficulty])}</td><td>${sec(L.section_ids[r.t.section_id])}</td><td>${esc(r.from)}</td><td class="num">${oneIn(r.rate)}</td><td class="num">${oneIn(r.kill)}</td></tr>`).join("")}</table>${rows.length > 200 ? `<div class="sub">…and ${rows.length - 200} more</div>` : ""}`}</div>`;
+  renderItems();
+  $("it-src").scrollIntoView({block: "nearest"});
+}
 
 // ---------- Enemies tab ----------
 // Rare forms aren't in the set data: the game rolls them in place of the common one.
@@ -82,7 +166,7 @@ async function renderStats() {
 
 document.addEventListener("tabchange", e => {
   clearInterval(GD.statsTimer); GD.statsTimer = 0;
-  if (e.detail === "items") renderItems(true);
+  if (e.detail === "items") { GD.loot = null; renderItems(true); renderLoot(); }
   if (e.detail === "enemies") renderEnemies();
   if (e.detail === "players") { renderStats(); GD.statsTimer = setInterval(renderStats, 5000); }
 });

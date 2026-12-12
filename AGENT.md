@@ -24,6 +24,7 @@ Last checked against commit `000c8adab70d` (2026-12-05).
 | Accounts, serial numbers, guild card numbers | `src/Account.cc`, `src/DCSerialNumbers.hh` | `internal/world/world.go` (`AssignGuildCard`) |
 | Quest `.bin` header and script opcodes | `src/QuestScript.hh` | `internal/quest/bin.go` |
 | PRS compression | `src/Compression.cc` | `internal/prs` |
+| Drop tables (`ITEMPT`/`ITEMRT`), rare rate byte | `src/CommonItemSet.hh`, `src/RareItemSet.cc` | `internal/gamedata/loot.go` |
 
 When you add or change a packet layout, also annotate it in
 `internal/protocol/describe.go` (the dashboard's Packets tab shows those

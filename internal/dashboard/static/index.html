@@ -166,6 +166,8 @@ input[type=checkbox]{width:auto}
 .gd-cell .noimg{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:28px}
 .gd-cell.held{border-color:var(--acc)}
 tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--panel2)}
+.clickable{cursor:pointer}.gd-cell.clickable:hover{border-color:var(--dim)}.gd-cell.sel{outline:2px solid var(--acc)}
+#lt-body{overflow:auto;max-height:65vh}#lt-body td,#it-src td{vertical-align:middle}#lt-body .ico{vertical-align:middle}
 .gd-cell b{display:block}.gd-cell .sub{font-size:11px}
 img.ico{width:36px;height:36px;object-fit:contain;vertical-align:middle;background:var(--panel2);border-radius:4px}
 .bar{height:8px;background:var(--acc);border-radius:4px;min-width:2px}
@@ -408,10 +410,18 @@ img.ico.sm{width:22px;height:22px}
   <div class="card"><h2>Every character seen <span class="sub">lifetime, saved in data/players · click one for its profile and log</span></h2><div id="st-list"></div></div>
 </section>
 <section class="tab" id="tab-items">
+  <div class="card" id="lt-card">
+    <h2>Drop tables <span class="sub">read from your disc's ITEMPT/ITEMRT · what each enemy and box drops, per difficulty and Section ID</span></h2>
+    <div class="gd-tools"><select id="lt-diff"></select><select id="lt-sec"></select>
+      <select id="lt-view"><option value="enemies">enemies</option><option value="boxes">boxes</option></select>
+      <label><input type="checkbox" id="lt-rare"> only rare drops</label><span class="sub" id="lt-note"></span></div>
+    <div id="lt-body"></div>
+  </div>
   <div class="card">
     <div class="gd-tools"><input id="it-q" placeholder="filter items…"><select id="it-kind"><option value="">all kinds</option></select>
       <label><input type="checkbox" id="it-held"> only items players have had</label><span class="sub" id="it-count"></span></div>
     <div id="it-boxes"></div>
+    <div id="it-src"></div>
     <div id="it-grid" class="gd-grid"></div>
   </div>
 </section>

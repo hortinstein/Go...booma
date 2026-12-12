@@ -53,7 +53,10 @@ the Network map shows each player's actual character, rendered by the
 server; without the disc it draws a sketch from the appearance data. The
 same extraction names every item and enemy from the game's own text and
 tables and draws weapons, mags and enemies from their models (**Items** and
-**Enemies** tabs). Hits name the enemy, inventories show item names and
+**Enemies** tabs). It also reads the drop tables (`ITEMPT.AFS` and
+`ITEMRT.AFS`): the Items tab shows, for every difficulty and Section ID,
+what each enemy and box drops, its meseta, its rare item and the odds, and
+clicking an item lists everywhere it drops as a rare. Hits name the enemy, inventories show item names and
 pictures, and every character gets a lifetime record in `data/players`
 (**Player stats** tab): time online and in games, time and distance per
 floor, enemies fought and defeated by kind, damage, deaths, levels,
@@ -95,7 +98,7 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── stats/          # Persistent per-character stats and event logs (data/players)
 │   ├── recording/      # Every packet saved to data/sessions, one JSON-lines file per game
 │   ├── history/        # Rebuilds a recorded game: timeline, paths, drops, kills, packet coverage
-│   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies
+│   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies, drop tables
 │   ├── disc/ mapgeo/ ninja/ pvr/ arc/ avatar/  # disc image, floor plans, models, textures, archives, portraits
 │   ├── server/         # Login gate and ship sessions: menus, lobbies, games, quests
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)

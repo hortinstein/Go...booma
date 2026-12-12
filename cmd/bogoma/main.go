@@ -159,6 +159,10 @@ func main() {
 			dash.SetBestiary(b)
 			log.Printf("item and enemy names loaded (%d enemy layouts)", len(b.Sets))
 		}
+		if l, err := gamedata.LoadLoot(*dataDir); err == nil {
+			dash.SetLoot(l)
+			log.Printf("drop tables loaded (%d difficulty/Section ID tables)", len(l.Tables))
+		}
 	}()
 	httpSrv := &http.Server{Addr: cfg.Network.DashboardAddr, Handler: dash, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

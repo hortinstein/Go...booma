@@ -62,6 +62,7 @@ type Dashboard struct {
 	dataDir  string                            // extracted pictures live in dataDir/items, dataDir/enemies
 	catalog  atomic.Pointer[gamedata.Catalog]  // item names and pictures; nil without disc data
 	bestiary atomic.Pointer[gamedata.Bestiary] // enemy names and pictures; nil without disc data
+	loot     atomic.Pointer[gamedata.Loot]     // drop tables; nil without disc data
 
 	screen screen // Watch tab: emulator video and narration (screen.go)
 }
@@ -115,6 +116,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/meta", d.meta)
 	d.mux.HandleFunc("GET /api/items", d.itemCatalog)
 	d.mux.HandleFunc("GET /api/enemies", d.enemyList)
+	d.mux.HandleFunc("GET /api/loot", d.lootTables)
 	d.mux.HandleFunc("GET /api/stats", d.statsList)
 	d.mux.HandleFunc("GET /api/stats/{gc}", d.statsDetail)
 	d.mux.HandleFunc("GET /gamedata/{dir}/{file}", d.gameImage)
