@@ -190,6 +190,26 @@ When a quest is picked, every player in the game receives, per file:
 The files are PRS-compressed. PSO Ver.2 starts the quest by itself once both
 files have arrived.
 
+### `.qst` — sharing quests (`internal/quest/qst.go`)
+
+Quest packs come as `.qst` files, and a `.qst` is exactly the download
+above written to disk: the `44` open-file packets, then the `13` chunks,
+unencrypted, headers included (the chunk index stays in the flag byte).
+`EncodeQST` writes them the way `SendQuestFiles` sends them, so every saved
+quest is also exported as `data/quests/export/<id>.qst`, and the quest editor
+has a ⬇ .qst link.
+
+`DecodeQST` reads what other tools write. The first four bytes tell the
+framing apart (`44 ?? 3C 00` is DC/GC, `3C 00 44 ??` is PC, `58 00 44 00` is
+Blue Burst, which is refused). DC and GC share the header but not the
+open-file body: DC has a 1-byte type and the file name at 0x23, GC a 2-byte
+type and the name at 0x24, so a DC file read as GC shows an impossible type
+(newserv tells them apart the same way). Download quests use `A6`/`A7`
+instead, and each file is encrypted with the same V2 cipher as the network
+traffic (`internal/crypto`), keyed by the second u32 of the file. A `.qst`
+dropped into `data/quests` is loaded at startup, and the import form takes
+one too.
+
 ### `.bin` — script (`internal/quest/bin.go`)
 
 | Offset | Field |
@@ -251,6 +271,9 @@ The server never computes damage on v2; it watches what clients tell each other:
 | `6x4B` / `6x4C` | player hit (small / big): new HP | `playerHit` (damage = old HP − new HP) |
 | `6x4D` | player died | `playerDied` |
 | `6x1F` / `6x21` | floor change / warp | `setFloor` |
+| `6x70` | a player already in the game describes itself to a newcomer, current HP included | `playerSynced` (HP becomes known, so the next hit has a damage figure) |
+| `6x5F` / `6x5D` / `6x2A` | an item appears on the floor: leader's drop from an enemy or box / part of a stack / a player putting something down | `itemDropped`, `playerDropped` (`items.go`) |
+| `6x59` | the leader announces who picked an item up | `pickedUp` |
 
 Each event becomes a `CombatEvent` on the dashboard and updates the per-player
 `Combat` totals. Totals of players who disconnect are kept by name for the
@@ -286,8 +309,18 @@ to `data/players/<gc>.jsonl`. It tracks:
 
 Gains and losses come from comparing the inventory in each 61/98 against
 the last one as a multiset, because clients renumber item ids between
-games. Item pickup subcommands aren't parsed. Open sessions are credited
-on disconnect and on shutdown. Mock-client bots aren't recorded.
+games. Open sessions are credited on disconnect and on shutdown. Mock-client
+bots aren't recorded.
+
+**Pickups.** Each game keeps the items lying on its floors, keyed by item
+id, from 6x5F (with the enemy's name when the drop came from one), 6x5D and
+6x2A (looked up in the player's inventory, since only the id is sent).
+When 6x59 says who picked an id up, the world knows what it was and where
+it came from. It shows on the combat feed, as a square on the match map and
+in the player view's *Picked up* list. The stats store logs the pickup and
+holds it until the next character data. The inventory diff then explains
+the gain: "gained Monomate (picked up from Booma on Forest 1)". A stack
+that grew matches by item kind, because its count changed.
 
 ## 9. Live configuration — `internal/config`, `internal/dashboard`
 
@@ -507,6 +540,12 @@ before they reach the disk. Lines are buffered and written every two
 seconds, and on shutdown open games get a `close` line saying so. Recording
 is on by default; `-record=false` turns it off.
 
+Recordings are pruned at startup and then hourly, using the config's
+`recording` section (`keep_days`, default 30; `max_mb`, default 1024; 0
+turns either limit off). Files past the age limit are deleted first, then
+the oldest ones while the total is over the size limit. Files still being
+written are never deleted (`Recorder.Prune`).
+
 `history.Load` replays a file and builds the game: players with their time
 per floor, distance, swings, hits, damage, deaths and boxes broken; a
 timeline; position paths (four samples a second, split at warps); drops and
@@ -536,8 +575,12 @@ What a real client showed (Bogo, solo, Forest 1, 12 minutes, 879 packets):
 - **Enemy waves** start with 6x67 (an event number).
 - 6x4B/4C carry only the HP left. The character data's HP field (20 for a
   level 1 HUmar) is a stat, not maximum HP (40), so the first hit after
-  joining or respawning can't be given a damage figure, and the timeline
-  says so.
+  creating a game or respawning can't be given a damage figure, and the
+  timeline says so. Players who were already in a game when someone joined
+  have sent 6x70 with their current HP, so their first hit is counted
+  (6x70's layout is newserv's and still to be checked on a real client).
+  No published formula gives maximum HP from level and class, and newserv
+  doesn't compute one, so BoGoma doesn't guess.
 - Still undecoded, from that game: 6x22/23 (visibility around warps),
   6x2C (talking to an NPC), 6x2D, 6x31/32 (medical centre), 6x3A, 6x3B,
   6x46 (what an attack touched), 6x4A, 6x52 and 6x75 (quest flags).

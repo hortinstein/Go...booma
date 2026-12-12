@@ -92,6 +92,7 @@ func main() {
 		if w.Recorder, err = recording.Open(filepath.Join(*dataDir, "sessions"), 2*time.Second); err != nil {
 			log.Fatalf("recordings: %v", err)
 		}
+		go pruneRecordings(w.Recorder, store)
 	}
 	srv := server.New(store, w, catalog)
 	srv.Verbose = *verbose
@@ -151,6 +152,7 @@ func main() {
 		if c, err := gamedata.LoadCatalog(*dataDir); err == nil {
 			items.Store(c)
 			dash.SetCatalog(c)
+			w.SetCatalog(c)
 		}
 		if b, err := gamedata.LoadBestiary(*dataDir); err == nil {
 			w.SetBestiary(b)
@@ -249,4 +251,26 @@ func dashboardURL(addr string) string {
 		host = "localhost"
 	}
 	return "http://" + net.JoinHostPort(host, port)
+}
+
+// pruneRecordings applies the recording retention limits (config
+// "recording") now and then every hour. The limits are read each time, so
+// changing them on the dashboard takes effect at the next pass.
+func pruneRecordings(r *recording.Recorder, store *config.Store) {
+	for {
+		lim := store.Get().Recording
+		keep := time.Duration(lim.KeepDays) * 24 * time.Hour
+		removed, err := r.Prune(keep, int64(lim.MaxMB)<<20)
+		if err != nil {
+			log.Printf("recordings: pruning: %v", err)
+		}
+		if len(removed) > 0 {
+			var bytes int64
+			for _, in := range removed {
+				bytes += in.Size
+			}
+			log.Printf("recordings: deleted %d old recordings (%.1f MB; limits: %d days, %d MB)", len(removed), float64(bytes)/(1<<20), lim.KeepDays, lim.MaxMB)
+		}
+		time.Sleep(time.Hour)
+	}
 }

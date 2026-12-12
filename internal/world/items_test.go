@@ -1,0 +1,77 @@
+package world
+
+import (
+	"testing"
+
+	"bogoma/internal/protocol"
+)
+
+func TestDropsAndPickups(t *testing.T) {
+	w := New(16)
+	a := newChar(t, w, "Alice")
+	b := newChar(t, w, "Bob")
+	res, err := w.CreateGame(a, "g", "", 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := res.Room
+	if _, err := w.JoinGame(b, g.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	mate := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00}, ID: 0x00810001}
+	cash := protocol.FloorItem{Data1: [12]byte{0x04}, ID: 0x00810002, Amount: 37}
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromEnemy, 5, 10, 20, mate), nil)
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromBox, 9, 30, 40, cash), nil)
+	// The leader announces Bob (client 1) picking both up, then an unknown ID.
+	w.ObserveSubcommands(a, protocol.BuildPickUp(1, 1, mate.ID), nil)
+	w.ObserveSubcommands(a, protocol.BuildPickUp(1, 1, cash.ID), nil)
+	w.ObserveSubcommands(a, protocol.BuildPickUp(1, 1, 0x1234), nil)
+
+	d, ok := w.PlayerDetail(b.SessionID)
+	if !ok || len(d.PickedUp) != 3 {
+		t.Fatalf("picked up %+v", d.PickedUp)
+	}
+	if p := d.PickedUp[0]; p.Source != "enemy" || p.Floor != "Forest 1" || p.Item.Kind == "" {
+		t.Fatalf("first pickup %+v", p)
+	}
+	if p := d.PickedUp[1]; p.Source != "box" || p.Amount != 37 || p.Item.Kind != "Meseta" {
+		t.Fatalf("meseta pickup %+v", p)
+	}
+	if p := d.PickedUp[2]; p.Source != "unknown" {
+		t.Fatalf("unknown pickup %+v", p)
+	}
+	if d, _ := w.PlayerDetail(a.SessionID); len(d.PickedUp) != 0 {
+		t.Fatalf("Alice picked up %+v", d.PickedUp)
+	}
+	// Picked-up items leave the floor.
+	w.mu.RLock()
+	left := len(g.drops)
+	w.mu.RUnlock()
+	if left != 0 {
+		t.Fatalf("%d drops still on the floor", left)
+	}
+	var picks int
+	for _, e := range w.Snapshot().Combat {
+		if e.Kind == "pickup" && e.Player == "Bob" {
+			picks++
+		}
+	}
+	if picks != 3 {
+		t.Fatalf("%d pickup events, want 3", picks)
+	}
+}
+
+func TestPlayerSyncMakesFirstHitCount(t *testing.T) {
+	w := New(16)
+	a := newChar(t, w, "Alice")
+	if _, err := w.CreateGame(a, "g", "", 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	// Alice describes herself to a newcomer with 6x70: 40 HP.
+	w.ObserveSubcommands(a, protocol.BuildPlayerSync(0, 1, 2, 3, 40), nil)
+	w.ObserveSubcommands(a, protocol.BuildPlayerHit(0, 31), nil)
+	v := w.PlayerView(a)
+	if v.Combat.DamageTaken != 9 {
+		t.Fatalf("damage taken %d, want 9 (40 -> 31)", v.Combat.DamageTaken)
+	}
+}

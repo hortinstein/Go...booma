@@ -215,6 +215,18 @@ func TestFullLifecycle(t *testing.T) {
 		}
 		return alice.Combat.Kills == 3 && bob.Combat.Deaths == 1 && alice.Combat.DamageDealt > 0 && bob.Combat.DamageTaken > 0
 	})
+	// Each fight ended with a drop that the fighter picked up.
+	for _, name := range []string{"Alice", "BotBob"} {
+		var sess int
+		for _, p := range srv.World.Snapshot().Players {
+			if p.Name == name {
+				sess = p.SessionID
+			}
+		}
+		if d, ok := srv.World.PlayerDetail(sess); !ok || len(d.PickedUp) != 1 || d.PickedUp[0].Source != "enemy" {
+			t.Fatalf("%s picked up %+v", name, d.PickedUp)
+		}
+	}
 
 	// Dashboard-facing snapshot is coherent.
 	snap := srv.World.Snapshot()

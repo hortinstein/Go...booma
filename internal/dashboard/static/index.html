@@ -34,7 +34,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .t{color:var(--dim);font-size:11px;margin-right:6px;font-variant-numeric:tabular-nums}
 .pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;background:var(--panel2);border:1px solid var(--line)}
 .sec{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#111}
-.dmg{color:#ffa657}.kill{color:var(--ok)}.death{color:var(--bad)}.hit{color:#d2a8ff}
+.dmg{color:#ffa657}.pick{color:#79c0ff}.kill{color:var(--ok)}.death{color:var(--bad)}.hit{color:#d2a8ff}
 label{display:block;font-size:12px;color:var(--dim);margin:8px 0 3px}
 input,textarea,select{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font:inherit}
 textarea{min-height:70px;font-family:ui-monospace,monospace;font-size:13px}
@@ -167,7 +167,7 @@ svg.av{display:block;flex:none}
 .m-trails polyline{fill:none;stroke-width:2;stroke-opacity:.55;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .m-kill{stroke:#56d364;stroke-width:2.5;vector-effect:non-scaling-stroke}
 .m-death circle{fill:none;stroke:#f85149;stroke-width:2.5;vector-effect:non-scaling-stroke}.m-death path{stroke:#f85149;stroke-width:2;vector-effect:non-scaling-stroke}
-.m-hit{fill:#d2a8ff;fill-opacity:.8}.m-dmg{fill:#ffa657;fill-opacity:.55}
+.m-hit{fill:#d2a8ff;fill-opacity:.8}.m-pick{fill:#79c0ff;fill-opacity:.85}.m-dmg{fill:#ffa657;fill-opacity:.55}
 .m-player circle{stroke:#0d1117;stroke-width:2;vector-effect:non-scaling-stroke}
 .m-player text{fill:#e6edf3;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
 .mv-cal{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1c2330;border:1px solid var(--acc);border-radius:6px;padding:6px 8px;margin-bottom:8px}
@@ -281,8 +281,15 @@ img.ico.sm{width:22px;height:22px}
         <div><label>EXP rate</label><input id="c-exp" type="number" step="0.1" min="0.1"></div>
         <div><label>Meseta rate</label><input id="c-meseta" type="number" step="0.1" min="0.1"></div>
         <div><label><input type="checkbox" id="c-rare"> Rare drop boost</label></div>
+        <div><label><input type="checkbox" id="c-cheats"> Test cheats ($warp, $unlock)</label></div>
       </div>
       <p class="sub">PSO v2 computes EXP and drops on the client; these values are stored and shown to players, and enforced only where the server controls the result. See docs/PROTOCOL_WALKTHROUGH.md.</p>
+      <h2 style="margin-top:18px">Recordings (data/sessions)</h2>
+      <div class="row">
+        <div><label>Keep for (days, 0 = forever)</label><input id="c-keepdays" type="number" step="1" min="0"></div>
+        <div><label>Size limit (MB, 0 = none)</label><input id="c-maxmb" type="number" step="64" min="0"></div>
+      </div>
+      <p class="sub">Checked at startup and every hour. The oldest recordings go first; games still being recorded are never deleted.</p>
       <button class="btn" onclick="saveConfig()">Apply live</button>
     </div>
     <div class="card">
@@ -307,6 +314,8 @@ img.ico.sm{width:22px;height:22px}
         <div style="flex:0"><button class="btn sec2" onclick="document.getElementById('q-import').style.display='block'">Import…</button></div>
       </div>
       <div id="q-import" style="display:none" class="card">
+        <label>.qst (DC, PC or GC quest file)</label><input type="file" id="q-qst" accept=".qst">
+        <p class="sub">or a pair of PRS-compressed files:</p>
         <label>.bin (PRS)</label><input type="file" id="q-bin"><label>.dat (PRS)</label><input type="file" id="q-dat">
         <button class="btn" onclick="importQuest()">Import</button>
       </div>
@@ -506,8 +515,9 @@ const addChat = c => prepend("chat", `<span class="t">${tm(c.time)}</span><b>${e
 const addLog = (t, m) => prepend("log", `<span class="t">${tm(t)}</span>${esc(m)}`);
 function addCombat(e) {
   const txt = {damage:`hit enemy #${e.enemy} for <b>${e.amount}</b>`, kill:`defeated enemy #${e.enemy}`,
-    hit: e.amount ? `took <b>${e.amount}</b> damage` : `was hit`, death:`<b>DIED</b>`, revive:`was revived`}[e.kind] || e.kind;
-  const cls = {damage:"dmg",kill:"kill",hit:"hit",death:"death"}[e.kind] || "";
+    hit: e.amount ? `took <b>${e.amount}</b> damage` : `was hit`, death:`<b>DIED</b>`, revive:`was revived`,
+    pickup:`picked up <b>${esc(e.item || "an item")}</b>`}[e.kind] || e.kind;
+  const cls = {damage:"dmg",kill:"kill",hit:"hit",death:"death",pickup:"pick"}[e.kind] || "";
   prepend("combat", `<span class="t">${tm(e.time)}</span><span class="${cls}">${esc(e.player)} ${txt}</span> <span class="sub">${esc(e.floor||"")} ${esc(e.details||"")}</span>`);
 }
 // ---------- SSE ----------
@@ -533,6 +543,8 @@ function fillConfig() {
   ["banner","shipinfo","greeting"].forEach(k => $("p-"+k).innerHTML = psoPreview($("c-"+k).value));
   $("c-servername").value = CFG.server_name;
   $("c-exp").value = CFG.gameplay.exp_rate; $("c-meseta").value = CFG.gameplay.meseta_rate; $("c-rare").checked = CFG.gameplay.rare_drop_boost;
+  $("c-cheats").checked = CFG.gameplay.allow_cheats;
+  $("c-keepdays").value = CFG.recording.keep_days; $("c-maxmb").value = CFG.recording.max_mb;
   renderShips(); renderOffers();
   const n = CFG.network;
   $("netinfo").innerHTML = `login ports: ${n.login_ports.join(", ")}<br>ship ports: ${n.ship_port}…${n.ship_port + CFG.ships.length + 2}<br>dashboard: ${esc(n.dashboard_addr)}<br>DNS: ${n.dns_enabled ? esc(n.dns_addr) + (n.dns_catch_all ? " (answers every name)" : "") : "disabled"}<br>advertised IP: ${esc(n.advertised_ip || "auto")}`;
@@ -563,7 +575,10 @@ async function saveConfig() {
   w.banner = $("c-banner").value; w.ship_info = $("c-shipinfo").value; w.lobby_greeting = $("c-greeting").value;
   w.ticker_message = $("c-ticker").value; w.show_banner_on_login = $("c-showbanner").checked;
   CFG.server_name = $("c-servername").value;
-  CFG.gameplay = {exp_rate: +$("c-exp").value, meseta_rate: +$("c-meseta").value, rare_drop_boost: $("c-rare").checked};
+  // Keep fields this form doesn't show (spread first), so saving never resets them.
+  CFG.gameplay = {...CFG.gameplay, exp_rate: +$("c-exp").value, meseta_rate: +$("c-meseta").value, rare_drop_boost: $("c-rare").checked,
+    allow_cheats: $("c-cheats").checked};
+  CFG.recording = {...CFG.recording, keep_days: +$("c-keepdays").value, max_mb: +$("c-maxmb").value};
   const r = await fetch("/api/config", {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(CFG)});
   const j = await r.json();
   $("m-config").className = "msg " + (r.ok ? "ok" : "err");
@@ -594,6 +609,7 @@ function renderQuest() {
     <button class="btn" onclick="saveQuest()">Save &amp; compile (PRS)</button>
     <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/bin">⬇ .bin</a>
     <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/dat">⬇ .dat</a>
+    <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/qst" title="DC v2 .qst for other servers and tools">⬇ .qst</a>
     <button class="btn sec2" onclick="resetQuest()">Reset built-in</button>
     <span class="msg" id="m-quest"></span>`;
   renderEnemies();
@@ -626,7 +642,9 @@ async function saveQuest() {
 }
 async function resetQuest() { const r = await fetch(`/api/quests/${encodeURIComponent(QUEST.id)}/reset`, {method:"POST"}); if (r.ok) loadQuest(QUEST.id); else $("m-quest").textContent = (await r.json()).error; }
 async function importQuest() {
-  const fd = new FormData(); fd.append("bin", $("q-bin").files[0]); fd.append("dat", $("q-dat").files[0]);
+  const fd = new FormData();
+  if ($("q-qst").files[0]) fd.append("qst", $("q-qst").files[0]);
+  else { fd.append("bin", $("q-bin").files[0]); fd.append("dat", $("q-dat").files[0]); }
   const r = await fetch("/api/quests/import", {method:"POST", body: fd}); const j = await r.json();
   if (r.ok) { $("q-import").style.display = "none"; await loadQuestList(); loadQuest(j.id); } else alert(j.error);
 }
