@@ -71,7 +71,7 @@ func TestIndexAndMeta(t *testing.T) {
 	}
 	b, _ := io.ReadAll(r.Body)
 	r.Body.Close()
-	for _, want := range []string{"Live Sessions", "Characters", "Combat Telemetry", "Server Controls", "Quest Editor", config.Default().ServerName} {
+	for _, want := range []string{"Live Sessions", "Characters", "Combat Telemetry", "Server Controls", "Overview", config.Default().ServerName} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("index missing %q", want)
 		}

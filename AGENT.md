@@ -144,8 +144,9 @@ newserv's default value rather than inventing a meaning.
 - Quest text colours (verified 2026-12): `window_msg` draws a **white**
   box, so `$C7` (white) is invisible there; `$C0`–`$C6` and `$C8` show,
   and `$C9` draws nothing. Banners, ship info and quest descriptions are on
-  dark windows, where `$C7` is right. The quest editor previews dialogue on
-  white for this reason.
+  dark windows, where `$C7` is right. (The parked quest editor tab previewed
+  dialogue on white for this reason; it is in git history before the
+  Overview tab was added.)
 - Guild card exchange (verified 2026-12): `mockclient -scenario lobby -stay
   -card-to <name>` sends the bot's card to a real client, which asks "Do you
   receive Guild Card?"; the real client sends back with Start → Chat → Guild

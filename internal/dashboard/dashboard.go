@@ -95,6 +95,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /{$}", d.index)
 	d.mux.Handle("GET /static/", http.FileServerFS(static)) // packets.js, network.js
 	d.mux.HandleFunc("GET /api/snapshot", d.snapshot)
+	d.mux.HandleFunc("GET /api/overview", d.overview)
 	d.mux.HandleFunc("GET /api/events", d.events)
 	d.mux.HandleFunc("GET /api/config", d.getConfig)
 	d.mux.HandleFunc("PUT /api/config", d.putConfig)

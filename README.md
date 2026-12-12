@@ -36,9 +36,13 @@ To play from RetroArch/Flycast, follow [docs/RETROARCH_SETUP.md](docs/RETROARCH_
 (BBA options, DNS, US/EU discs and the Hunter's License). To learn how the
 protocol works, read [docs/PROTOCOL_WALKTHROUGH.md](docs/PROTOCOL_WALKTHROUGH.md).
 
-The dashboard's tabs include live sessions and chat, **Watch** (the emulator's
-screen, live), characters and guild cards, combat telemetry, server controls,
-the quest editor, **Runtime** (heap, goroutines, packet rates), **Packets**
+The dashboard opens on an **Overview**: who is online and how many games are
+running, all-time totals across every character (time played, games, kills,
+deaths, items, distance), the last 14 days of activity, the most active and
+most recent characters, enemies defeated, time per floor, and the spread of
+classes, Section IDs and levels. Its other tabs include live sessions and
+chat, **Watch** (the emulator's screen, live), characters and guild cards,
+combat telemetry, server controls, **Runtime** (heap, goroutines, packet rates), **Packets**
 (every packet as it arrives, its raw hex next to a decoded field list) and
 **Network map** (ships, rooms and clients as nodes with packets flowing
 between them: RECV, SEND and client-to-client relays). Clicking a room (in
@@ -104,7 +108,7 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
-│   └── dashboard/      # Embedded web UI (13 tabs), SSE, config/quest APIs, live packet stream
+│   └── dashboard/      # Embedded web UI (13 tabs), SSE, config/quest APIs (the quest editor tab is parked; its API remains), live packet stream
 ├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
 ├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
 ├── docs/               # Protocol walkthrough and emulator setup
@@ -119,7 +123,7 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 | 2. Login, live config, ship/block menus, character data | integration test; live banner/ship edits reach the next login | ✅ verified: custom banner, ship menu, character data |
 | 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement, chat bubbles, guild card exchange both ways (real client ↔ `mockclient -card-to`) |
 | 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | ✅ games, Hunter's Guild counter (categories, quest list, download), Forest 1 combat telemetry |
-| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | ✅ title, description and dialogue edited from the dashboard show up at the counter and in the quest |
+| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | ✅ title, description and dialogue edited through the dashboard show up at the counter and in the quest (the editor tab is parked for now; `/api/quests` still edits) |
 | 6. Multi-client + docs | 30-client stress, ~18 MB RSS | ✅ real client + mock client in one lobby, 13 MB of Go runtime memory |
 
 What still needs a real disc: the menu timings in the `.pad` scripts, the
