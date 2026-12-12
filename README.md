@@ -36,8 +36,9 @@ To play from RetroArch/Flycast, follow [docs/RETROARCH_SETUP.md](docs/RETROARCH_
 (BBA options, DNS, US/EU discs and the Hunter's License). To learn how the
 protocol works, read [docs/PROTOCOL_WALKTHROUGH.md](docs/PROTOCOL_WALKTHROUGH.md).
 
-The dashboard has seven tabs: live sessions and chat, characters and guild
-cards, combat telemetry, server controls, the quest editor, **Packets**
+The dashboard's tabs include live sessions and chat, **Watch** (the emulator's
+screen, live), characters and guild cards, combat telemetry, server controls,
+the quest editor, **Runtime** (heap, goroutines, packet rates), **Packets**
 (every packet as it arrives, its raw hex next to a decoded field list) and
 **Network map** (ships, rooms and clients as nodes with packets flowing
 between them: RECV, SEND and client-to-client relays). Clicking a room (in
@@ -100,7 +101,7 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
-│   └── dashboard/      # Embedded web UI (11 tabs), SSE, config/quest APIs, live packet stream
+│   └── dashboard/      # Embedded web UI (13 tabs), SSE, config/quest APIs, live packet stream
 ├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
 ├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
 ├── docs/               # Protocol walkthrough and emulator setup
