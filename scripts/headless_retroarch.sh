@@ -25,8 +25,18 @@ if ! xdpyinfo -display ":$NUM" >/dev/null 2>&1 && [ ! -e "/tmp/.X11-unix/X$NUM" 
   sleep 2
 fi
 
+# Force the X context, and make the window exactly fill the 1280x960 screen
+# (Dreamcast 640x480 at scale 2). With the default scale 3 the window is
+# 1440x1080 and the right and bottom of the picture fall off the screen,
+# so screenshots and the dashboard's Watch tab show a clipped game.
 X11CFG="test_artifacts/retroarch-x11.cfg"
-echo 'video_context_driver = "x"' >"$X11CFG"
+cat >"$X11CFG" <<CFG
+video_context_driver = "x"
+video_scale = "2"
+video_window_save_positions = "false"
+video_windowed_fullscreen = "false"
+video_fullscreen = "false"
+CFG
 
 env -u WAYLAND_DISPLAY -u WAYLAND_DISPLAY_LOW_DENSITY XDG_SESSION_TYPE=x11 DISPLAY=":$NUM" \
   nohup retroarch -L "$CORE" --appendconfig "scripts/retroarch-bogoma.cfg|$X11CFG" "$DISC" \
