@@ -60,6 +60,16 @@ input[type=checkbox]{width:auto}
 .watch .narr time{color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
 .watch .n-keys{color:var(--dim);font-family:ui-monospace,monospace;font-size:12px}
 .watch .n-ok{color:var(--ok)}.watch .n-problem{color:var(--bad)}
+/* Landscape: video on the left at the largest 4:3 size that fits under the
+   header, narration beside it filling the rest. Portrait keeps it below. */
+@media (orientation: landscape) and (min-width: 700px) {
+  .watch{max-width:none;display:grid;grid-template-columns:auto minmax(260px,1fr);gap:16px;align-items:start}
+  .watch .screen{width:min(calc(100vw - 330px), max(280px, calc((100vh - 150px) * 4 / 3)));margin:0}
+  .watch .side{display:flex;flex-direction:column;min-width:0;max-height:calc(100vh - 150px)}
+  .watch .now{text-align:left;padding:0 2px 10px}
+  .watch .side .card{flex:1;min-height:0;display:flex;flex-direction:column}
+  .watch .narr{max-height:none;flex:1;min-height:0}
+}
 .row{display:flex;gap:10px;align-items:flex-end}.row>*{flex:1}
 .hex{font-family:ui-monospace,monospace;font-size:11px;color:var(--dim);word-break:break-all}
 .mono{font-family:ui-monospace,monospace}
@@ -255,8 +265,10 @@ img.ico.sm{width:22px;height:22px}
 <section class="tab" id="tab-watch">
   <div class="watch">
     <div class="screen" id="watch-screen"><span id="watch-msg">Open this tab to start the video.</span></div>
-    <div class="now" id="watch-now"></div>
-    <div class="card"><h2>What's happening</h2><div class="narr" id="watch-narr"><div class="empty">Nothing yet.</div></div></div>
+    <div class="side">
+      <div class="now" id="watch-now"></div>
+      <div class="card"><h2>What's happening</h2><div class="narr" id="watch-narr"><div class="empty">Nothing yet.</div></div></div>
+    </div>
   </div>
 </section>
 
