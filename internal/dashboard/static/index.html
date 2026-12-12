@@ -47,6 +47,16 @@ input[type=checkbox]{width:auto}
 .preview.window{background:#fff;color:#000}
 .msg{font-size:12px;margin-left:10px}
 .ok{color:var(--ok)}.err{color:var(--bad)}
+/* Watch tab */
+.watch{max-width:960px;margin:0 auto}
+.watch .screen{background:#000;border-radius:8px;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.watch .screen img{width:100%;height:100%;object-fit:contain;image-rendering:auto}
+.watch .now{font-size:17px;padding:10px 4px;min-height:24px}
+.watch .narr{max-height:300px;overflow:auto;font-size:14px}
+.watch .narr div{padding:5px 0;border-bottom:1px dashed var(--line);display:flex;gap:10px}
+.watch .narr time{color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+.watch .n-keys{color:var(--dim);font-family:ui-monospace,monospace;font-size:12px}
+.watch .n-ok{color:var(--ok)}.watch .n-problem{color:var(--bad)}
 .row{display:flex;gap:10px;align-items:flex-end}.row>*{flex:1}
 .hex{font-family:ui-monospace,monospace;font-size:11px;color:var(--dim);word-break:break-all}
 .mono{font-family:ui-monospace,monospace}
@@ -213,6 +223,7 @@ img.ico.sm{width:22px;height:22px}
 </header>
 <nav>
   <button data-tab="sessions" class="active">Live Sessions &amp; World</button>
+  <button data-tab="watch">Watch</button>
   <button data-tab="characters">Characters &amp; Guild Cards</button>
   <button data-tab="combat">Combat Telemetry</button>
   <button data-tab="controls">Server Controls</button>
@@ -233,6 +244,15 @@ img.ico.sm{width:22px;height:22px}
     <div class="card"><h2>Active lobbies &amp; games</h2><div id="rooms"></div></div>
     <div class="card"><h2>Lobby chat (live)</h2><div class="feed" id="chat"></div></div>
     <div class="card"><h2>Server log (live)</h2><div class="feed" id="log"></div></div>
+  </div>
+</section>
+
+<!-- ============ Watch: emulator video + narration (screen.go) ============ -->
+<section class="tab" id="tab-watch">
+  <div class="watch">
+    <div class="screen" id="watch-screen"><span id="watch-msg">Open this tab to start the video.</span></div>
+    <div class="now" id="watch-now"></div>
+    <div class="card"><h2>What's happening</h2><div class="narr" id="watch-narr"><div class="empty">Nothing yet.</div></div></div>
   </div>
 </section>
 
@@ -512,6 +532,33 @@ function addCombat(e) {
   const cls = {damage:"dmg",kill:"kill",hit:"hit",death:"death"}[e.kind] || "";
   prepend("combat", `<span class="t">${tm(e.time)}</span><span class="${cls}">${esc(e.player)} ${txt}</span> <span class="sub">${esc(e.floor||"")} ${esc(e.details||"")}</span>`);
 }
+// ---------- Watch tab ----------
+// The <img> points at the MJPEG stream only while the tab is showing: the
+// server stops ffmpeg a few seconds after the last viewer leaves.
+const WATCH = {lines: []};
+function watchOn(on) {
+  const box = $("watch-screen");
+  if (!on) { box.innerHTML = `<span id="watch-msg">Video paused (tab hidden).</span>`; return; }
+  fetch("/api/screen/status").then(r => r.json()).then(st => {
+    if (!st.display) { box.innerHTML = `<span>No emulator display. Start bogoma with <code>-screen :99</code>.</span>`; return; }
+    box.innerHTML = `<img alt="emulator" src="/api/screen?t=${Date.now()}">`;
+    box.querySelector("img").onerror = () => setTimeout(() => { if ($("tab-watch").classList.contains("active")) watchOn(true); }, 2000);
+  });
+}
+function addNarration(n) {
+  const list = $("watch-narr");
+  if (!WATCH.lines.length) list.innerHTML = "";
+  WATCH.lines.push(n);
+  const t = new Date(n.time).toLocaleTimeString();
+  const row = document.createElement("div");
+  row.innerHTML = `<time>${t}</time><span class="n-${n.kind}">${esc(n.text)}</span>`;
+  list.prepend(row);
+  while (list.children.length > 200) list.lastChild.remove();
+  if (n.kind !== "keys") $("watch-now").innerHTML = `<span class="n-${n.kind}">${esc(n.text)}</span>`;
+}
+fetch("/api/narration").then(r => r.json()).then(ns => ns.forEach(addNarration));
+document.addEventListener("tabchange", e => watchOn(e.detail === "watch"));
+
 // ---------- SSE ----------
 function connect() {
   const es = new EventSource("/api/events");
@@ -523,6 +570,7 @@ function connect() {
   es.addEventListener("log", e => { const v = JSON.parse(e.data); addLog(v.time, v.data); });
   es.addEventListener("config", e => { CFG = JSON.parse(e.data).data; fillConfig(); if (window.NET) NET.snapshot(SNAP); });
   es.addEventListener("quest", () => loadQuestList());
+  es.addEventListener("narration", e => addNarration(JSON.parse(e.data).data));
   es.addEventListener("session", e => { const d = JSON.parse(e.data).data; if (d.action === "disconnect" && window.NET) NET.disconnected(d.session); });
 }
 
@@ -644,8 +692,9 @@ async function importQuest() {
     renderSnapshot(await (await fetch("/api/snapshot")).json());
     (await (await fetch("/api/logs")).json()).forEach(v => addLog(v.time, v.data));
     $("conn").textContent = "static";
-    if (qs.get("tab")) document.querySelector(`nav button[data-tab=${qs.get("tab")}]`)?.click();
   } else connect();
+  // ?tab=watch etc. opens a tab directly (bookmarkable).
+  if (/^[a-z]+$/.test(qs.get("tab") || "")) document.querySelector(`nav button[data-tab=${qs.get("tab")}]`)?.click();
 })();
 </script>
 <script src="/static/packets.js"></script>

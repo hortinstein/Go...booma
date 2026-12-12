@@ -42,6 +42,7 @@ func main() {
 	dashAddr := flag.String("dashboard", "", "override dashboard listen address (e.g. :8080)")
 	advertise := flag.String("ip", "", "override the IP address sent to clients and returned by DNS")
 	discPath := flag.String("disc", "", "your PSO disc image (.cdi/.gdi/.iso): builds floor plans and character portraits into -data (default: the only image in roms/, when -data has none yet)")
+	screenDisplay := flag.String("screen", "", "X display the emulator runs on (e.g. :99): the dashboard's Watch tab streams it (needs ffmpeg)")
 	flag.Parse()
 
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
@@ -139,6 +140,7 @@ func main() {
 	// Dashboard
 	dash := dashboard.New(store, w, catalog)
 	dash.SetMapsDir(filepath.Join(*dataDir, "maps"))
+	dash.SetScreen(*screenDisplay)
 	dash.SetStats(w.Stats, *dataDir)
 	// A first extraction reads the whole disc image (seconds, or a minute on
 	// a slow disk), so it runs alongside the servers starting up.

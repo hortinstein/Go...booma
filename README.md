@@ -72,7 +72,8 @@ recordings already on disk. See sections 8, 11 and 12 of the walkthrough.
 Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 `-verbose` (log every packet), `-dns :53`, `-no-dns`, `-ip 192.168.1.20`
 (address sent to clients), `-dashboard :8080`, `-data data`, `-record=false`
-(stop saving games to `data/sessions`).
+(stop saving games to `data/sessions`), `-screen :99` (the **Watch** tab streams
+the emulator's X display, via ffmpeg, while anyone has it open).
 
 ## 📦 Directory Structure
 

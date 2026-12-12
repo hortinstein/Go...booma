@@ -126,6 +126,12 @@ newserv's default value rather than inventing a meaning.
   `/tmp` (mounted `nosuid`, so file capabilities are ignored). Don't
   `pkill -f`/`pgrep -f` a pattern that also appears in your own shell
   command line: it kills the shell.
+- Watch tab: run `bogoma -screen :99` and open `http://localhost:8080/?tab=watch`
+  to show the person the emulator live. Say what you're doing with
+  `curl -d 'Walking to the guild counter' localhost:8080/api/narration` (or
+  JSON `{"text":..., "kind":"say|keys|ok|problem"}`); post button presses as
+  `keys`. Headless `chromium --screenshot` exits before the first frame
+  arrives, so check the video with `/api/screen.jpg` instead.
 - Soft keyboard (serial, access key, names, team name): **A** types the
   highlighted key, B deletes, Start does nothing; move to the bottom row's
   Enter and press A. From Enter, Up lands on `9`.
