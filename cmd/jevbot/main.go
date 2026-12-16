@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"math/rand"
 	"net/http"
 	"os"
 	"os/exec"
@@ -83,6 +82,8 @@ type bot struct {
 	cost                 float64
 	last                 *jev.Decision
 	lastWhy              string
+
+	stick // which way each stick direction moves the character, learned
 }
 
 type contextReply struct {
@@ -301,34 +302,96 @@ func (b *bot) pos() (float64, float64, bool) {
 }
 
 // heading steps forward briefly to learn which way the character faces
-// (the server only sees positions).
-func (b *bot) heading() (h, x, z float64, moved bool) {
-	key("q", 80*time.Millisecond) // camera behind the player
-	time.Sleep(300 * time.Millisecond)
+
+// The stick moves the character relative to the camera, and the camera
+// swings slowly behind a running character, so no fixed key means a fixed
+// direction (the camera-reset button turned out not to be mapped).
+// stick learns it instead: each press is measured, and what it did updates
+// the camera's direction and which side the left key goes. It only needs a
+// forward press and one sideways press to start.
+type stick struct {
+	cam   float64 // world direction (atan2 z, x) that up moves toward
+	known bool
+	side  float64 // +1 if right moves toward cam+90 degrees, -1 if cam-90; 0 unknown
+}
+
+var stickOffset = map[string]float64{"KP_8": 0, "KP_6": math.Pi / 2, "KP_2": math.Pi, "KP_4": -math.Pi / 2}
+
+func (s *stick) dir(k string) float64 {
+	off := stickOffset[k]
+	if k == "KP_4" || k == "KP_6" {
+		off *= s.side
+	}
+	return angleTo(0, s.cam+off)
+}
+
+func (s *stick) learn(k string, moved float64) {
+	switch k {
+	case "KP_8", "KP_2":
+		s.cam, s.known = angleTo(0, moved-stickOffset[k]), true
+	default:
+		if !s.known {
+			return
+		}
+		side := 1.0
+		if angleTo(s.cam, moved) < 0 {
+			side = -1
+		}
+		if k == "KP_4" {
+			side = -side
+		}
+		s.side = side
+		s.cam = angleTo(0, moved-s.dir(k)+s.cam)
+	}
+}
+
+// press holds a stick key and reports which way the character went.
+func (b *bot) press(k string, hold time.Duration) (dir, x, z float64, moved bool) {
 	x0, z0, _ := b.pos()
-	key("KP_8", 220*time.Millisecond)
+	key(k, hold)
+	time.Sleep(250 * time.Millisecond)
 	x, z, _ = b.pos()
-	if math.Hypot(x-x0, z-z0) < 1 {
+	if math.Hypot(x-x0, z-z0) < 2 {
 		return 0, x, z, false
 	}
 	return math.Atan2(z-z0, x-x0), x, z, true
 }
 
-// face turns toward (tx, tz) with short stick taps.
+// best lists the stick keys by how close each goes to direction want.
+func (b *bot) best(want float64) []string {
+	ks := []string{"KP_8", "KP_6", "KP_2", "KP_4"}
+	sort.Slice(ks, func(i, j int) bool {
+		return math.Abs(angleTo(b.dir(ks[i]), want)) < math.Abs(angleTo(b.dir(ks[j]), want))
+	})
+	return ks
+}
+
+// calibrate makes sure the camera direction and the sideways sign are known.
+func (b *bot) calibrate() {
+	for tries := 0; tries < 4 && (!b.known || b.side == 0); tries++ {
+		k := "KP_8"
+		if b.known {
+			k = "KP_6"
+		}
+		if d, _, _, ok := b.press(k, 250*time.Millisecond); ok {
+			b.learn(k, d)
+		} else {
+			key("KP_2", 300*time.Millisecond)
+		}
+	}
+}
+
+// face turns toward (tx, tz) with a tap of the stick key that goes nearest
+// it (a quarter-turn's accuracy; a three-hit combo's arc covers the rest).
 func (b *bot) face(tx, tz float64) {
-	h, x, z, ok := b.heading()
-	if !ok {
+	b.calibrate()
+	x, z, ok := b.pos()
+	if !ok || b.side == 0 {
 		return
 	}
-	a := angleTo(h, math.Atan2(tz-z, tx-x))
-	switch {
-	case math.Abs(a) < math.Pi/6:
-	case math.Abs(a) > 5*math.Pi/6:
-		key("KP_2", 200*time.Millisecond)
-	case a < 0:
-		key("KP_4", 180*time.Millisecond)
-	default:
-		key("KP_6", 180*time.Millisecond)
+	k := b.best(math.Atan2(tz-z, tx-x))[0]
+	if d, _, _, ok := b.press(k, 90*time.Millisecond); ok {
+		b.learn(k, d)
 	}
 }
 
@@ -480,39 +543,35 @@ func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Durat
 	return "gave up walking"
 }
 
-// walkTo steers to within radius of (tx, tz): step to learn the heading,
-// turn toward the target, run; back off and sidestep when blocked.
+// walkTo steers to within radius of (tx, tz): press the stick key that
+// goes nearest the target, learn from where it went, and when blocked
+// sidestep with the next best key (A first: a locked door's console is
+// often what's in the way, and A works it).
 func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
 	deadline := time.Now().Add(limit)
+	b.calibrate()
 	for time.Now().Before(deadline) && ctx.Err() == nil {
 		x, z, ok := b.pos()
 		if !ok {
 			return "lost position"
 		}
-		if math.Hypot(tx-x, tz-z) <= radius {
+		d := math.Hypot(tx-x, tz-z)
+		if d <= radius {
 			return "arrived"
 		}
-		h, x2, z2, moved := b.heading()
-		if !moved {
-			// Blocked. A locked door's console is often what's in the way:
-			// A works it when the character stands at it (and swings at
-			// anything else, which does no harm).
-			key("z", 90*time.Millisecond)
-			key("KP_2", 500*time.Millisecond)
-			key([]string{"KP_4", "KP_6"}[rand.Intn(2)], 600*time.Millisecond)
+		if !b.known || b.side == 0 {
+			b.calibrate()
 			continue
 		}
-		a := angleTo(h, math.Atan2(tz-z2, tx-x2))
-		hold := time.Duration(min(150+math.Hypot(tx-x2, tz-z2)/RunPerMs, 800)) * time.Millisecond
-		switch {
-		case math.Abs(a) < math.Pi/4:
-			key("KP_8", hold)
-		case math.Abs(a) > 3*math.Pi/4:
-			key("KP_2", 300*time.Millisecond)
-		case a < 0:
-			key("KP_4", 300*time.Millisecond)
-		default:
-			key("KP_6", 300*time.Millisecond)
+		ks := b.best(math.Atan2(tz-z, tx-x))
+		hold := time.Duration(min(150+d/RunPerMs, 500)) * time.Millisecond
+		if dir, _, _, moved := b.press(ks[0], hold); moved {
+			b.learn(ks[0], dir)
+			continue
+		}
+		key("z", 90*time.Millisecond)
+		if dir, _, _, moved := b.press(ks[1], 400*time.Millisecond); moved {
+			b.learn(ks[1], dir)
 		}
 	}
 	return "gave up walking"

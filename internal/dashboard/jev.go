@@ -286,6 +286,12 @@ func (d *Dashboard) jevInputs(session int, now time.Time) (jev.Inputs, error) {
 	}
 	in := jev.Inputs{Session: session, Name: p.Name, Class: p.Class, Level: p.Level, SectionID: p.SectionID, Floor: p.Floor,
 		X: float64(p.Position[0]), Z: float64(p.Position[2]), HP: p.HP, Now: now, Joined: p.Since, Items: map[string]int{}}
+	if p.HP != nil && *p.HP <= 0 && p.Floor != "" {
+		// A living character reporting 0 is the last hit before a death:
+		// revival restores HP without a hit to report it. Jev read the 0 as
+		// "dead" and answered none_good until the next hit (live run 5).
+		in.HP = nil
+	}
 	for _, it := range p.Inventory {
 		if it.Category == "Tool" && it.Name != "" {
 			n := 1 // a stack's detail reads "x4"
