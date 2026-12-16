@@ -115,8 +115,8 @@ type Catalog struct {
 	cache  map[string]Files
 }
 
-// NewCatalog loads built-in quests, imported .bin/.dat pairs found in dir, and
-// saved edits (<id>.quest.json) which take precedence.
+// NewCatalog loads built-in quests, imported .bin/.dat pairs and .qst files
+// found in dir, and saved edits (<id>.quest.json) which take precedence.
 func NewCatalog(dir string) (*Catalog, []error) {
 	c := &Catalog{dir: dir, quests: map[string]*Quest{}, cache: map[string]Files{}}
 	var errs []error
@@ -149,6 +149,22 @@ func NewCatalog(dir string) (*Catalog, []error) {
 			continue
 		}
 		q.Source = "imported:" + filepath.Base(binPath)
+		c.quests[q.ID] = q
+	}
+	qsts, _ := filepath.Glob(filepath.Join(dir, "*.qst"))
+	for _, p := range qsts {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		base := strings.TrimSuffix(filepath.Base(p), ".qst")
+		q, err := ImportQST(base, data)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("quest %s: %w", filepath.Base(p), err))
+			continue
+		}
+		q.Source = "imported:" + filepath.Base(p)
 		c.quests[q.ID] = q
 	}
 	saved, _ := filepath.Glob(filepath.Join(dir, "*.quest.json"))
@@ -222,7 +238,7 @@ func (c *Catalog) Files(id string) (Files, error) {
 }
 
 // Save validates, compiles and stores a quest (persisting it as JSON plus the
-// exported .bin/.dat under dir/export for use with other tools).
+// exported .bin/.dat and .qst under dir/export for use with other tools).
 func (c *Catalog) Save(q *Quest) (Files, error) {
 	if q.ID == "" {
 		return Files{}, fmt.Errorf("quest id required")
@@ -251,6 +267,7 @@ func (c *Catalog) Save(q *Quest) (Files, error) {
 		os.MkdirAll(exp, 0o755)
 		os.WriteFile(filepath.Join(exp, q.ID+".bin"), f.Bin, 0o644)
 		os.WriteFile(filepath.Join(exp, q.ID+".dat"), f.Dat, 0o644)
+		os.WriteFile(filepath.Join(exp, q.ID+".qst"), EncodeQST(q.Name, map[string][]byte{q.BinFilename(): f.Bin, q.DatFilename(): f.Dat}), 0o644)
 	}
 	return f, nil
 }

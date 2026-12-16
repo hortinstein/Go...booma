@@ -169,26 +169,27 @@ var known = map[byte]bool{
 	subDropItem: true, subPickUp: true, subPickUpRequest: true, subPlayerDrop: true, subDropStacked: true,
 	subUseItem: true, subEquip: true, subUnequip: true, subChangeLevel: true,
 	protocol.SubAttack1: true, protocol.SubAttack2: true, protocol.SubAttack3: true, protocol.SubPlayerRevivable: true,
-	subDestroyObject: true, subSetKiller: true, subTriggerSetEvent: true, subDeleteItem: true, subDropRequest: true,
+	subDestroyObject: true, subSetKiller: true, subTriggerSetEvent: true, subDeleteItem: true, subDropRequest: true, subSyncPlayer: true,
 }
 
-// Item subcommands (layouts from newserv's CommandFormats.hh, DC v2 sizes;
-// marked where checked against a real client).
+// Item and object subcommands. The drop and pickup layouts live in
+// internal/protocol (items.go), shared with the live world.
 const (
 	subEquip           = 0x25 // header, u32 item_id, u32 equip_slot
 	subUnequip         = 0x26 // header, u32 item_id, u32 unused
 	subUseItem         = 0x27 // header, u32 item_id
-	subPlayerDrop      = 0x2A // header, u16 unknown, u16 floor, u32 item_id, f32 x, y, z
+	subPlayerDrop      = protocol.SubPlayerDrop
 	subChangeLevel     = 0x30 // header, u16 atp, mst, evp, hp, dfp, ata, u32 level (0-based)
-	subPickUp          = 0x59 // header, u16 client_id, u16 floor, u32 item_id
-	subPickUpRequest   = 0x5A // header, u32 item_id, u8 floor, 3 unused
-	subDropStacked     = 0x5D // header, u16 floor, u16 unused, f32 x, z, item (20 bytes)
-	subDropItem        = 0x5F // header, u8 floor, u8 source (1 enemy, 2 box), u16 entity, f32 x, z, u16, u16, item (20 bytes), u32 (checked)
-	subDropRequest     = 0x60 // header, u8 floor, u8 rare table, u16 entity, f32 x, z, ... (checked: sent to the leader, who answers with 6x5F)
-	subDeleteItem      = 0x29 // header, u32 item_id (0xFFFFFFFF: meseta), u32 amount (checked)
+	subPickUp          = protocol.SubPickUp
+	subPickUpRequest   = protocol.SubPickUpRequest
+	subDropStacked     = protocol.SubDropStacked
+	subDropItem        = protocol.SubDropItem
+	subDropRequest     = protocol.SubDropRequest
+	subDeleteItem      = protocol.SubDeleteItem
 	subDestroyObject   = 0x0B // header, u16 entity (0x4000 + object), u16, u32, u32 object (checked: a box breaking)
 	subTriggerSetEvent = 0x67 // header (client 0x4080?), u32, u32 event, u32: an enemy wave starting
 	subSetKiller       = 0x89 // header, u16 entity (0x1000 + enemy index) that killed the sender (checked)
+	subSyncPlayer      = protocol.SubSyncPlayer
 )
 
 // maxStep: longer moves between two reports are jumps, not walking.
@@ -417,19 +418,6 @@ func (b *builder) itemName(d gamedata.Described, amount int) string {
 	return d.Name
 }
 
-// floorItem reads the 20-byte ItemData at off: data1[12], u32 id, data2[4].
-func floorItem(d []byte, off int) (data1 [12]byte, id uint32, amount int, ok bool) {
-	if len(d) < off+20 {
-		return data1, 0, 0, false
-	}
-	copy(data1[:], d[off:off+12])
-	id = protocol.U32At(d, off+12)
-	if data1[0] == 0x04 {
-		amount = int(protocol.U32At(d, off+16))
-	}
-	return data1, id, amount, true
-}
-
 func (b *builder) subcommand(t float64, p *Player, s protocol.Subcommand) {
 	d := s.Data
 	switch s.Num {
@@ -531,51 +519,46 @@ func (b *builder) subcommand(t float64, p *Player, s protocol.Subcommand) {
 				b.event(t, "level", v, fmt.Sprintf("%s reached Lv.%d", v.Name, lv), lv)
 			}
 		}
-	case subDropItem:
-		if len(d) < 0x14 {
-			return
-		}
-		data1, id, amount, ok := floorItem(d, 0x14)
+	case subDropItem, subDropStacked:
+		dr, ok := s.ItemDrop()
 		if !ok {
 			return
 		}
-		src := map[byte]string{1: "enemy", 2: "box"}[d[5]]
-		if src == "" {
-			src = fmt.Sprintf("source %d", d[5])
+		src := p.Name
+		if s.Num == subDropItem {
+			src = map[int]string{protocol.DropFromEnemy: "enemy", protocol.DropFromBox: "box"}[dr.Source]
+			if src == "" {
+				src = fmt.Sprintf("source %d", dr.Source)
+			}
 		}
-		b.drop(t, &Drop{ID: id, Floor: int(d[4]), X: protocol.F32At(d, 8), Z: protocol.F32At(d, 12), Source: src, Amount: amount,
-			Item: b.d.Items.Describe(data1), Raw: fmt.Sprintf("%x", d)})
-	case subDropStacked:
-		data1, id, amount, ok := floorItem(d, 0x10)
-		if !ok {
-			return
-		}
-		b.drop(t, &Drop{ID: id, Floor: int(protocol.U16At(d, 4)), X: protocol.F32At(d, 8), Z: protocol.F32At(d, 12), Source: p.Name, Amount: amount,
-			Item: b.d.Items.Describe(data1), Raw: fmt.Sprintf("%x", d)})
+		b.drop(t, &Drop{ID: dr.Item.ID, Floor: dr.Floor, X: dr.X, Z: dr.Z, Source: src, Amount: dr.Item.Amount,
+			Item: b.d.Items.Describe(dr.Item.Data1), Raw: fmt.Sprintf("%x", d)})
 	case subPlayerDrop:
-		if len(d) < 0x18 {
+		pd, ok := s.PlayerDrop()
+		if !ok {
 			return
 		}
-		id := protocol.U32At(d, 8)
+		id := pd.ItemID
 		it, ok := p.items[id]
 		if !ok {
 			it = gamedata.Described{Name: fmt.Sprintf("item %08X", id)}
 		}
 		p.Discarded++
-		dr := &Drop{ID: id, T: t, Floor: int(protocol.U16At(d, 6)), X: protocol.F32At(d, 12), Z: protocol.F32At(d, 20), Source: p.Name, Item: it, Raw: fmt.Sprintf("%x", d)}
+		dr := &Drop{ID: id, T: t, Floor: pd.Floor, X: pd.X, Z: pd.Z, Source: p.Name, Item: it, Raw: fmt.Sprintf("%x", d)}
 		b.drops[id] = dr
 		b.h.Drops = append(b.h.Drops, dr)
 		e := b.event(t, "discard", p, fmt.Sprintf("%s dropped %s", p.Name, b.itemName(it, 0)), 0)
 		e.X, e.Z, e.Pos, e.Image = dr.X, dr.Z, true, it.Image
 	case subPickUp:
-		if len(d) < 0x0C {
+		pu, ok := s.PickUp()
+		if !ok {
 			return
 		}
-		v := b.bySlot(int(protocol.U16At(d, 4)))
+		v := b.bySlot(pu.ClientID)
 		if v == nil {
 			v = p
 		}
-		id := protocol.U32At(d, 8)
+		id := pu.ItemID
 		dr := b.drops[id]
 		text := fmt.Sprintf("%s picked up item %08X", v.Name, id)
 		if dr != nil && dr.PickedBy == 0 {
@@ -589,6 +572,14 @@ func (b *builder) subcommand(t float64, p *Player, s protocol.Subcommand) {
 		e := b.event(t, "pickup", v, text, 0)
 		if dr != nil {
 			e.Image = dr.Item.Image
+		}
+	case subSyncPlayer:
+		// 6x70: a player already in the game describes itself to a newcomer,
+		// current HP included, so the next hit's damage is known.
+		if ps, ok := s.PlayerSync(); ok {
+			if v := b.bySlot(ps.ClientID); v != nil && ps.CurrentHP > 0 {
+				v.hp, v.hpKnown = ps.CurrentHP, true
+			}
 		}
 	case subUseItem:
 		if len(d) >= 8 {

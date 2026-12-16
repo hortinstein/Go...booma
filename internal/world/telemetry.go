@@ -37,6 +37,14 @@ func (w *World) ObserveSubcommands(p *Player, payload []byte, target *Player) {
 			if cid, floor, ok := sub.FloorChange(); ok {
 				w.setFloor(p, cid, floor)
 			}
+		case protocol.SubDropItem, protocol.SubDropStacked:
+			w.itemDropped(p, sub)
+		case protocol.SubPlayerDrop:
+			w.playerDropped(p, sub)
+		case protocol.SubPickUp:
+			w.pickedUp(p, sub)
+		case protocol.SubSyncPlayer:
+			w.playerSynced(p, sub)
 		case protocol.SubSendGuildCard:
 			if gc, ok := protocol.ParseGuildCard(sub.Data); ok {
 				w.RecordGuildCard(p, target, gc)

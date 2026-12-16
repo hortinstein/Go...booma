@@ -137,3 +137,42 @@ func TestRunningTimeAndClose(t *testing.T) {
 		t.Error("profile for guild card 0")
 	}
 }
+
+func TestPickupsExplainInventoryGains(t *testing.T) {
+	s, err := Open(t.TempDir(), func() *gamedata.Catalog { return nil }, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const gc = 42000002
+	var nilCat *gamedata.Catalog
+	s.Character(gc, char(4, 100, saber))
+	s.Joined(gc, `Game "Duo"`, true, true, "Pioneer 2")
+	s.PickedUp(gc, nilCat.Describe(frame), 0, "Booma", "Forest 1")
+	s.PickedUp(gc, nilCat.Describe([12]byte{0x04}), 25, "box", "Forest 1")
+	s.Left(gc)
+	s.Character(gc, char(4, 125, saber, frame))
+
+	p, _ := s.Profile(gc)
+	if p.PickedUp != 1 || p.MesetaFound != 25 || p.PickedFrom["Booma"] != 1 || p.PickedFrom["box"] != 1 {
+		t.Fatalf("profile %+v", p)
+	}
+	log, err := s.Log(gc, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gained, picks int
+	for _, e := range log {
+		switch e.Kind {
+		case "gained":
+			gained++
+			if !strings.Contains(e.Detail, "picked up from Booma on Forest 1") {
+				t.Errorf("gained event without its pickup: %+v", e)
+			}
+		case "pickup":
+			picks++
+		}
+	}
+	if gained != 1 || picks != 2 {
+		t.Fatalf("gained %d, pickups %d in %+v", gained, picks, log)
+	}
+}

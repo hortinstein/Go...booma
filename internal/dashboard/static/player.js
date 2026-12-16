@@ -147,6 +147,9 @@ function pvRender() {
       <div class="card"><h2>Inventory <span class="sub">(${(d.inventory || []).length} items${(d.inventory || []).some(i => i.name) ? "; names and pictures from your disc" : "; start the server with -disc for names"})</span></h2>
         ${inv ? `<table><tr><th class="num">Slot</th><th></th><th>Item</th><th>Item code</th><th>ID</th></tr>${inv}</table>` : `<div class="sub">empty</div>`}
         ${d.guild_card ? `<div class="sub"><a class="roomlink" onclick="closePlayer();openStats(${d.guild_card})">lifetime stats and log</a></div>` : ""}</div>
+      <div class="card"><h2>Picked up <span class="sub">this connection (6x59), with where each item came from</span></h2>
+        ${(d.picked_up || []).length ? `<table><tr><th>Time</th><th></th><th>Item</th><th>From</th><th>Floor</th></tr>${d.picked_up.slice().reverse().map(p => `<tr><td>${tm(p.time)}</td><td>${itemIcon(p.item)}</td>
+          <td><b>${esc(p.item.kind === "Meseta" ? p.amount + " Meseta" : p.item.name)}</b> ${esc(p.item.detail || "")}</td><td>${esc(p.source)}</td><td>${esc(p.floor)}</td></tr>`).join("")}</table>` : `<div class="sub">nothing yet</div>`}</div>
     </div>
     <div class="pv-traffic card"><h2>Live traffic <span class="sub">to, from and relayed for this player · click a packet for its hex</span></h2>
       <div id="pv-traffic"></div></div>

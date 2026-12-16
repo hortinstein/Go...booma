@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "needs gofmt:"; echo "$out"; exit 1; fi
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -race ./...
+      - name: full stack with the mock client (no emulator)
+        run: go run ./cmd/testrunner -mock testdata/scenarios/mock_only.pad
+      - name: fuzz smoke (every parser that reads untrusted bytes)
+        run: |
+          go test -run XXX -fuzz FuzzDescribe -fuzztime 20s ./internal/protocol
+          go test -run XXX -fuzz FuzzDecodeQST -fuzztime 20s ./internal/quest
+          go test -run XXX -fuzz FuzzRoundTrip -fuzztime 10s ./internal/prs
+          go test -run XXX -fuzz FuzzParse -fuzztime 10s ./internal/mapgeo
+          go test -run XXX -fuzz FuzzParse -fuzztime 10s ./internal/ninja
+          go test -run XXX -fuzz FuzzDecode -fuzztime 10s ./internal/pvr

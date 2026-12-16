@@ -146,6 +146,23 @@ func TestQuestEditAndDownload(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(string(ib), "Edited Patrol") {
 		t.Fatalf("import: %d %s", resp.StatusCode, ib)
 	}
+
+	// The same quest as a .qst, downloaded and imported back.
+	qst := download(t, srv.URL+"/api/quests/"+q.ID+"/qst")
+	buf.Reset()
+	mw = multipart.NewWriter(&buf)
+	fw, _ = mw.CreateFormFile("qst", "Pack-Quest.qst")
+	fw.Write(qst)
+	mw.Close()
+	resp, err = http.Post(srv.URL+"/api/quests/import", mw.FormDataContentType(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ib, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(ib), `"id":"pack-quest"`) || !strings.Contains(string(ib), "Edited Patrol") {
+		t.Fatalf("qst import: %d %s", resp.StatusCode, ib)
+	}
 }
 
 func download(t *testing.T, url string) []byte {

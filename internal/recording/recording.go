@@ -385,3 +385,73 @@ func (r *Recorder) SetClock(now func() time.Time) {
 	r.now = now
 	r.mu.Unlock()
 }
+
+// Prune deletes old recordings: those last written more than keep ago
+// (keep <= 0: no age limit), then the oldest ones while all of them
+// together take more than maxBytes (maxBytes <= 0: no size limit). Files
+// still being written (open games and today's connections.jsonl) are never
+// deleted, and day directories left empty are removed. It returns what was
+// deleted.
+func (r *Recorder) Prune(keep time.Duration, maxBytes int64) ([]Info, error) {
+	if r == nil {
+		return nil, nil
+	}
+	r.mu.Lock()
+	open := map[string]bool{}
+	for _, f := range r.rooms {
+		open[f.rel] = true
+	}
+	if r.conn != nil {
+		open[r.conn.rel] = true
+	}
+	now := r.now()
+	r.mu.Unlock()
+	return prune(r.dir, now, keep, maxBytes, open)
+}
+
+func prune(dir string, now time.Time, keep time.Duration, maxBytes int64, open map[string]bool) ([]Info, error) {
+	all, err := List(dir)
+	if err != nil {
+		return nil, err
+	}
+	// Oldest first: by modification time, then name.
+	sort.Slice(all, func(i, j int) bool {
+		if !all[i].Modified.Equal(all[j].Modified) {
+			return all[i].Modified.Before(all[j].Modified)
+		}
+		return all[i].File < all[j].File
+	})
+	var total int64
+	for _, in := range all {
+		total += in.Size
+	}
+	var removed []Info
+	var firstErr error
+	for _, in := range all {
+		tooOld := keep > 0 && now.Sub(in.Modified) > keep
+		tooBig := maxBytes > 0 && total > maxBytes
+		if !tooOld && !tooBig {
+			continue
+		}
+		if open[in.File] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(in.File))); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		total -= in.Size
+		removed = append(removed, in)
+	}
+	// Remove day directories that are now empty.
+	if ents, err := os.ReadDir(dir); err == nil {
+		for _, e := range ents {
+			if e.IsDir() {
+				os.Remove(filepath.Join(dir, e.Name())) // fails unless empty
+			}
+		}
+	}
+	return removed, firstErr
+}
