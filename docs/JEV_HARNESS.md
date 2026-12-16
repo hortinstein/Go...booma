@@ -63,10 +63,22 @@ go by the walking route:
   new route when a leg fails.
 - Doors are not in the mesh. A `0x0080` door opens when its switch flag
   (low byte of parameter 4) is set; a `0x0081` console in the same room
-  sets that flag when the character presses A at it. jevbot presses A
-  whenever it is blocked, which is how it got through Forest 1's first
-  door on a real client. The server does not yet track switch flags, so a
-  route can still lead to a locked door.
+  sets that flag when the character presses A at it. Doors start locked
+  and the grid closes them; while any live enemy can be reached, routes
+  keep to open ways. When none can, Jev is offered `open_door` (walk to
+  the nearest reachable console of a shut door and press A), and once the
+  harness has used a console it counts that door as open.
+
+### Steering
+
+The stick moves the character relative to the camera, and the camera
+swings slowly behind a running character. The camera-reset button is not
+mapped on the emulator's pad, so no key means a fixed direction. jevbot
+learns it: every stick press is measured, and where the character went
+updates the camera's direction and which way the sideways keys go; walking
+and facing press the key that goes nearest the target. The earlier fixed
+rule (turn left when the target is to the left) walked into rock in
+Forest 1's narrow passes and never left the Medical Center.
 
 As in jevcraft: there is no code fallback (if Jev doesn't answer, the bot
 holds and asks again with backoff), `none_good` is always offered and
@@ -160,17 +172,46 @@ hour) would hold three or four.
   - the three-hit combo lands: 6 hits, 94 damage, recorded by the server
     against the right enemy numbers;
   - doors: pressing A when blocked worked a door console.
+- Live runs with Jev deciding (December 2026, runs `jev-live-1` to `-5`,
+  about 150 decisions, under $0.01 in all):
+  - Jev's picks were sensible for what it was told: `none_good` when no
+    option could reach an enemy (run 1, the character stood in a doorway
+    pocket; fixed by seeding searches from every open cell nearby),
+    `fight_nearest` when one could, `back_off` at 23 of 40 HP;
+  - a locked door stopped run 2 (fixed: consoles and `open_door`);
+  - no kills yet. A level 1 HUmar meets Forest 1's packs of three Savage
+    Wolves, which bite for about 9; the character died four times, dealing
+    up to 59 damage a fight. Fights still aim at spawn points, because
+    the server never learns where a monster has walked to;
+  - after a death the last reported HP is 0 until the next hit, and Jev
+    read that as dead (`none_good` at 0.8 for a dozen questions); a living
+    character's 0 now reads as unknown;
+  - not every hit reaches the HP the server knows: one fight went from 23
+    to 0 between two checks.
 - Seen on a real client and not handled yet:
-  - a level 1 HUmar dies in the first room: health is unknown to the
-    context until the client reports it, so nothing suggested backing
-    off. After a death the game returns the character to Pioneer 2 and
-    the bot waits;
-  - enemies move, and fights aim at spawn points; the fight should follow
-    the enemies the server sees hitting and being hit;
-  - the server does not track switch flags, so a route can lead to a
-    locked door.
+  - fights aim at the enemy's spawn point; the screen shows where it is
+    (see "Faster decisions" below);
+  - after a death the game returns the character to Pioneer 2 and the bot
+    waits: Pioneer 2 has no route grid (its doors are solid in the mesh),
+    so getting back to the warp is a script's job.
 - Not yet checked on a real client: enemy numbering in quests
   (`questPlaced`); free games use the numbering verified in December 2026.
-- Not built yet: items (healing needs menu navigation), Pioneer 2 and the
-  lobby, picking up drops, and an option's gain in minutes toward the goal
-  (jevcraft's lesson 3).
+- Not built yet: picking up drops, Pioneer 2 and the lobby, and an
+  option's gain in minutes toward the goal (jevcraft's lesson 3). Healing
+  is offered (`heal`, below 70% of an estimated max HP of twice the HP
+  stat) and presses the palette's B slot, which holds the Monomates on a
+  new character; that it heals has not been seen yet.
+
+## Faster decisions
+
+Jev answers in 50–400 ms; the loop is slow because an action runs until it
+ends (a fight lasts up to 20 seconds) before Jev is asked again. Two ways
+to make it quicker, neither built:
+
+- Ask again every second or two during a fight, with the HP and hits since
+  the last question, and let a new pick interrupt the action.
+- Read the screen. Jev takes text, not pictures, so a screenshot would
+  first go through something that turns it into facts: where the enemies
+  on screen are relative to the character, the HP bar, the lock-on name.
+  That would fix aiming at spawn points. It costs a vision step per
+  question, which is far dearer and slower than Jev itself.
