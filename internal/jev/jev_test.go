@@ -106,6 +106,20 @@ func TestBuild(t *testing.T) {
 		t.Error("facts don't change when the console on offer does")
 	}
 
+	// Hurt with a Monomate: heal is offered, and HP reads against the max.
+	hurt := field(now)
+	low := 10
+	hurt.HP, hurt.MaxHP, hurt.Items = &low, 40, map[string]int{"Monomate": 4}
+	hc := Build(hurt)
+	if !strings.Contains(keys(hc), "heal") || hc.State.Health["hp"] != "10 of about 40 (25%)" {
+		t.Errorf("hurt: options %s, hp %v", keys(hc), hc.State.Health["hp"])
+	}
+	full := 40
+	hurt.HP = &full
+	if strings.Contains(keys(Build(hurt)), "heal") {
+		t.Error("heal offered at full HP")
+	}
+
 	city := field(now)
 	city.Field, city.Floor = false, "Pioneer 2"
 	if c := Build(city); c.Playable || !strings.Contains(c.Why, "Pioneer 2") {

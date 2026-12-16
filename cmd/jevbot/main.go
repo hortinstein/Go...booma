@@ -244,6 +244,12 @@ func (b *bot) execute(ctx context.Context, o jev.Option) string {
 		return b.goTo(ctx, a.X, a.Z, a.Radius, limit)
 	case "fight":
 		return b.fight(ctx, a, limit)
+	case "item":
+		// The action palette's B slot holds the Monomates on a new
+		// character's palette.
+		key("x", 90*time.Millisecond)
+		time.Sleep(1500 * time.Millisecond)
+		return "used the B palette slot (Monomate)"
 	case "use":
 		// A console: get to it, face it, press A (twice: the first can be
 		// eaten by the end of a run).
@@ -361,8 +367,16 @@ func (b *bot) fight(ctx context.Context, a jev.Action, limit time.Duration) stri
 				return fmt.Sprintf("defeated %s #%d", e.Name, idx)
 			}
 		}
-		if before.hp != nil && now.hp != nil && *now.hp*10 < *before.hp*4 {
-			return fmt.Sprintf("broke off: HP %d of %d at the start", *now.hp, *before.hp)
+		// Break off low or after losing 15 HP, so Jev is asked with the new
+		// health. HP is often unknown when a fight starts (it is reported
+		// on hits), so the first HP seen is the baseline.
+		if now.hp != nil {
+			if before.hp == nil {
+				before.hp = now.hp
+			}
+			if *now.hp <= 15 || *before.hp-*now.hp >= 15 {
+				return fmt.Sprintf("broke off: HP %d (was %d)", *now.hp, *before.hp)
+			}
 		}
 		if d := now.dealt(); d > dealt {
 			dealt, misses = d, 0

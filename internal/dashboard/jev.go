@@ -42,6 +42,7 @@ type jevState struct {
 	last      map[int]*jev.Decision   // by session
 	floors    map[int]floorSince      // by session
 	opened    map[uint32]map[int]bool // room -> switch flags set by a console jevbot used
+	maxHP     map[int]int             // by session: the highest HP reported
 	totals    jevTotals
 }
 
@@ -287,10 +288,25 @@ func (d *Dashboard) jevInputs(session int, now time.Time) (jev.Inputs, error) {
 		X: float64(p.Position[0]), Z: float64(p.Position[2]), HP: p.HP, Now: now, Joined: p.Since, Items: map[string]int{}}
 	for _, it := range p.Inventory {
 		if it.Category == "Tool" && it.Name != "" {
-			in.Items[it.Name]++
+			n := 1 // a stack's detail reads "x4"
+			if c, err := strconv.Atoi(strings.TrimPrefix(it.Detail, "x")); err == nil && c > 0 {
+				n = c
+			}
+			in.Items[it.Name] += n
 		}
 	}
+	// Max HP isn't sent: the character data has the HP stat (20 for a level
+	// 1 HUmar, whose max is 40), and hits report the HP left. Estimate it
+	// as twice the stat, raised by the highest HP seen.
+	in.MaxHP = 2 * int(p.Stats["HP stat"])
 	d.jev.mu.Lock()
+	if d.jev.maxHP == nil {
+		d.jev.maxHP = map[int]int{}
+	}
+	if p.HP != nil && *p.HP > d.jev.maxHP[session] {
+		d.jev.maxHP[session] = *p.HP
+	}
+	in.MaxHP = max(in.MaxHP, d.jev.maxHP[session])
 	if d.jev.floors == nil {
 		d.jev.floors = map[int]floorSince{}
 	}

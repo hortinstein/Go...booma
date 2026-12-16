@@ -63,6 +63,7 @@ type Inputs struct {
 	Field      bool // a floor with enemies (not Pioneer 2 or a lobby)
 	X, Z       float64
 	HP         *int
+	MaxHP      int // estimated; 0 when unknown
 	Deaths     int
 	Kills      int
 	Difficulty string
@@ -92,7 +93,7 @@ type Console struct {
 
 // Action is what an option makes the pad do (cmd/jevbot).
 type Action struct {
-	Kind    string  `json:"kind"`             // walk, fight, use (press A at a console), hold
+	Kind    string  `json:"kind"`             // walk, fight, use (press A at a console), item (the B palette slot), hold
 	X       float64 `json:"x,omitempty"`      // walk / fight: where to go
 	Z       float64 `json:"z,omitempty"`      //
 	Target  int     `json:"target,omitempty"` // fight: enemy index (fight until it is dead)
@@ -260,8 +261,12 @@ func Build(in Inputs) Context {
 		st.Where["routes"] = in.RouteNote
 	}
 	health := map[string]any{"deathsThisSession": in.Deaths}
-	if in.HP != nil {
+	if in.HP != nil && in.MaxHP > 0 {
+		health["hp"] = fmt.Sprintf("%d of about %d (%d%%)", *in.HP, in.MaxHP, *in.HP*100/in.MaxHP)
+	} else if in.HP != nil {
 		health["hp"] = *in.HP
+	} else if in.MaxHP > 0 {
+		health["hp"] = fmt.Sprintf("unknown until the client reports damage (about %d when unhurt)", in.MaxHP)
 	} else {
 		health["hp"] = "unknown until the client reports damage"
 	}
@@ -398,6 +403,11 @@ func Build(in Inputs) Context {
 			Description: fmt.Sprintf("Every live enemy left is behind a locked door. Walk %d units (about %.1f s) %s to the console of the locked door %d units %s of here, and press A at it to unlock that door. "+
 				"Gain: opens the way on toward the %d enemies left; nothing on this floor can be reached until a door opens.",
 				int(k.Route), secs(k.Route), compass(in.X, in.Z, k.X, k.Z), int(dist(in.X, in.Z, k.DoorX, k.DoorZ)), compass(in.X, in.Z, k.DoorX, k.DoorZ), len(all))})
+	}
+	if in.HP != nil && in.MaxHP > 0 && *in.HP*10 < in.MaxHP*7 && in.Items["Monomate"] > 0 {
+		add(Option{Key: "heal", Prior: 0.4, Action: Action{Kind: "item", Seconds: 2},
+			Description: fmt.Sprintf("Use a Monomate from the action palette (about 1 s, standing still): HP is %d of about %d. %d Monomates carried. "+
+				"Gain: more HP before the next exchange; nothing toward the floor.", *in.HP, in.MaxHP, in.Items["Monomate"])})
 	}
 	add(Option{Key: "hold", Prior: 0.05, Action: Action{Kind: "hold", Seconds: 4},
 		Description: "Stand still for 4 seconds, then be asked again. Enemies that have noticed the character come to it; nothing else changes."})
