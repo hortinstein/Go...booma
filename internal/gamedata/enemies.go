@@ -27,13 +27,14 @@ const (
 
 // Bestiary is data/enemies/enemies.json.
 type Bestiary struct {
-	Names         []string          `json:"names"`          // by kind
-	UltimateNames []string          `json:"ultimate_names"` // by kind
-	Images        map[int]string    `json:"images"`         // kind -> file in data/enemies
-	Areas         map[int][]string  `json:"areas"`          // kind -> area names it appears in
-	Sets          map[string][]int  `json:"sets"`           // "AA-LL-EE" -> kind of each enemy index on that floor
-	Spots         map[string][]Spot `json:"spots"`          // "AA-LL-EE" -> where each of those enemies is placed
-	NPCsCount     bool              `json:"npcs_count"`     // whether Pioneer 2's NPC entries take enemy indexes
+	Names         []string          `json:"names"`           // by kind
+	UltimateNames []string          `json:"ultimate_names"`  // by kind
+	Images        map[int]string    `json:"images"`          // kind -> file in data/enemies
+	Areas         map[int][]string  `json:"areas"`           // kind -> area names it appears in
+	Sets          map[string][]int  `json:"sets"`            // "AA-LL-EE" -> kind of each enemy index on that floor
+	Spots         map[string][]Spot `json:"spots"`           // "AA-LL-EE" -> where each of those enemies is placed
+	Doors         map[string][]Door `json:"doors,omitempty"` // "AA-LL-EE" -> the floor's doors (see DoorTypes)
+	NPCsCount     bool              `json:"npcs_count"`      // whether Pioneer 2's NPC entries take enemy indexes
 }
 
 // Spot is where an enemy is placed: the map section ("room") it belongs to,
@@ -265,7 +266,7 @@ func extractEnemies(img *disc.Image, text Text, dir string, res *Result) error {
 	// Booma of the first wave, where the player stood) after Pioneer 2's 20
 	// NPCs.
 	b := &Bestiary{Names: text[textEnemies], UltimateNames: text[textEnemiesUltimate],
-		Images: map[int]string{}, Areas: map[int][]string{}, Sets: map[string][]int{}, Spots: map[string][]Spot{}, NPCsCount: true}
+		Images: map[int]string{}, Areas: map[int][]string{}, Sets: map[string][]int{}, Spots: map[string][]Spot{}, Doors: map[string][]Door{}, NPCsCount: true}
 	for _, a := range mapgeo.Areas {
 		layouts := max(a.Layouts, 1)
 		for l := 0; l < layouts; l++ {
@@ -290,6 +291,11 @@ func extractEnemies(img *disc.Image, text Text, dir string, res *Result) error {
 				}
 				b.Sets[SetKey(a.ID, l, e)] = kinds
 				b.Spots[SetKey(a.ID, l, e)] = spots
+				if objs, err := img.ReadFile(objFile(setFile(a, l, e))); err == nil {
+					if doors := parseDoors(objs); len(doors) > 0 {
+						b.Doors[SetKey(a.ID, l, e)] = doors
+					}
+				}
 			}
 		}
 	}

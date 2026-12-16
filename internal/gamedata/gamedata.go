@@ -36,7 +36,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 6
+const Version = 8
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {

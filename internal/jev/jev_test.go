@@ -92,6 +92,20 @@ func TestBuild(t *testing.T) {
 		t.Errorf("waves: %+v %+v", wv.Options[0], wv.State.FloorProgress)
 	}
 
+	// Everything behind locked doors: a console in reach becomes open_door.
+	locked := field(now)
+	for i := range locked.Enemies {
+		locked.Enemies[i].Unreachable = true
+	}
+	locked.Console = &Console{Flag: 6, X: 30, Z: 40, Route: 50, DoorX: 0, DoorZ: 100}
+	lc := Build(locked)
+	if o := lc.Options[0]; o.Key != "open_door" || o.Action.Kind != "use" || o.Action.Target != 6 || !strings.Contains(o.Description, "press A") {
+		t.Errorf("locked: first option %+v", o)
+	}
+	if lc.Facts == Build(func() Inputs { l := locked; l.Console = nil; return l }()).Facts {
+		t.Error("facts don't change when the console on offer does")
+	}
+
 	city := field(now)
 	city.Field, city.Floor = false, "Pioneer 2"
 	if c := Build(city); c.Playable || !strings.Contains(c.Why, "Pioneer 2") {

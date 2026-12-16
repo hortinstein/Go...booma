@@ -39,8 +39,9 @@ type jevState struct {
 
 	mu        sync.Mutex
 	decisions []jev.Decision
-	last      map[int]*jev.Decision // by session
-	floors    map[int]floorSince    // by session
+	last      map[int]*jev.Decision   // by session
+	floors    map[int]floorSince      // by session
+	opened    map[uint32]map[int]bool // room -> switch flags set by a console jevbot used
 	totals    jevTotals
 }
 
@@ -107,9 +108,17 @@ func (d *Dashboard) jevPath(w http.ResponseWriter, r *http.Request) {
 			key = mapgeo.Key(fl.Area, fl.Layout)
 		}
 	}
-	nav, err := d.jevNav(key)
-	if err != nil {
+	if _, err := d.jevNav(key); err != nil {
 		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	var live []jev.Enemy
+	if floor > 0 && floor < 15 {
+		live, _ = d.jevEnemies(room, floor)
+	}
+	nav, _, _ := d.jevRouting(room, floor, float64(p.Position[0]), float64(p.Position[2]), live)
+	if nav == nil {
+		writeErr(w, http.StatusNotFound, fmt.Errorf("no walkability grid for %s", key))
 		return
 	}
 	path := nav.Path(float64(p.Position[0]), float64(p.Position[2]), tx, tz)
@@ -117,6 +126,118 @@ func (d *Dashboard) jevPath(w http.ResponseWriter, r *http.Request) {
 		path = [][2]float64{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"floor": p.Floor, "layout": key, "path": path})
+}
+
+// doorRadius closes a door's doorway in the walkability grid.
+const doorRadius = 36
+
+// jevRouting picks the grid to route on. Field doors start locked and the
+// server doesn't track switch flags yet, so a door is closed unless jevbot
+// has used its console in this game. While some live enemy can be reached
+// with the doors as they are, routes keep to that. When none can, routes
+// may go through doors (the game opens some when a room is cleared), and
+// the nearest reachable console of a locked door is returned for Jev's
+// open_door option.
+func (d *Dashboard) jevRouting(room world.RoomDetail, floor int, x, z float64, enemies []jev.Enemy) (*mapgeo.Nav, string, *jev.Console) {
+	var fl *world.FloorLayout
+	for i := range room.Layouts {
+		if room.Layouts[i].Floor == floor {
+			fl = &room.Layouts[i]
+		}
+	}
+	if fl == nil {
+		return nil, "", nil
+	}
+	key := mapgeo.Key(fl.Area, fl.Layout)
+	open, err := d.jevNav(key)
+	if err != nil {
+		return nil, "", nil
+	}
+	b := d.bestiary.Load()
+	if b == nil || room.Quest != "" {
+		return open, "", nil
+	}
+	doors := b.Doors[gamedata.SetKey(fl.Area, fl.Layout, fl.Entities)]
+	if len(doors) == 0 {
+		return open, "", nil
+	}
+	d.jev.mu.Lock()
+	opened := map[int]bool{}
+	for f := range d.jev.opened[room.ID] {
+		opened[f] = true
+	}
+	d.jev.mu.Unlock()
+	type placed struct {
+		gamedata.Door
+		x, z float64
+	}
+	var all []placed
+	var shut [][2]float64
+	for _, dr := range doors {
+		for _, s := range d.jevSections()[key] {
+			if int(s.ID) == dr.Section {
+				w := s.ToWorld(dr.Pos)
+				p := placed{dr, float64(w[0]), float64(w[2])}
+				all = append(all, p)
+				if !dr.Console && !opened[dr.Flag] {
+					shut = append(shut, [2]float64{p.x, p.z})
+				}
+			}
+		}
+	}
+	closed := open.Block(shut, doorRadius)
+	route := closed.Distances(x, z)
+	for _, e := range enemies {
+		if _, ok := route(e.X, e.Z); ok && !e.Dead {
+			return closed, fmt.Sprintf("%d of the floor's doors are locked (a door opens when its console is used or its room is cleared); distances keep to open ways", len(shut)), nil
+		}
+	}
+	// Nothing reachable: the nearest console, reachable as things stand,
+	// whose door is still shut.
+	var best *jev.Console
+	for _, k := range all {
+		if !k.Console || opened[k.Flag] {
+			continue
+		}
+		r, ok := route(k.x, k.z)
+		if !ok || (best != nil && r >= best.Route) {
+			continue
+		}
+		for _, dr := range all {
+			if !dr.Console && dr.Flag == k.Flag {
+				best = &jev.Console{Flag: k.Flag, X: k.x, Z: k.z, Route: max(r, 1), DoorX: dr.x, DoorZ: dr.z}
+				break
+			}
+		}
+	}
+	return open, "no live enemy is reachable without passing a locked door: distances go through doors", best
+}
+
+// jevOpened remembers a console jevbot pressed A at, so its door counts as
+// open for the rest of the game.
+func (d *Dashboard) jevOpened(dec jev.Decision) {
+	var a *jev.Action
+	for i := range dec.Options {
+		if dec.Options[i].Key == dec.Taken {
+			a = &dec.Options[i].Action
+		}
+	}
+	if a == nil || a.Kind != "use" {
+		return
+	}
+	p, ok := d.World.PlayerDetail(dec.Session)
+	if !ok || p.RoomID == 0 {
+		return
+	}
+	d.jev.mu.Lock()
+	defer d.jev.mu.Unlock()
+	if d.jev.opened == nil {
+		d.jev.opened = map[uint32]map[int]bool{}
+	}
+	if d.jev.opened[p.RoomID] == nil {
+		d.jev.opened[p.RoomID] = map[int]bool{}
+	}
+	d.jev.opened[p.RoomID][a.Target] = true
 }
 
 func (d *Dashboard) jevNav(key string) (*mapgeo.Nav, error) {
@@ -220,19 +341,15 @@ func (d *Dashboard) jevInputs(session int, now time.Time) (jev.Inputs, error) {
 	}
 	if in.Field {
 		in.Enemies, in.PlacedNote = d.jevEnemies(room, floor)
-		for _, fl := range room.Layouts {
-			if fl.Floor != floor {
-				continue
-			}
-			if nav, err := d.jevNav(mapgeo.Key(fl.Area, fl.Layout)); err == nil {
-				route := nav.Distances(in.X, in.Z)
-				for i := range in.Enemies {
-					e := &in.Enemies[i]
-					if r, ok := route(e.X, e.Z); ok {
-						e.Route = max(r, 1)
-					} else {
-						e.Unreachable = true
-					}
+		if nav, note, console := d.jevRouting(room, floor, in.X, in.Z, in.Enemies); nav != nil {
+			in.RouteNote, in.Console = note, console
+			route := nav.Distances(in.X, in.Z)
+			for i := range in.Enemies {
+				e := &in.Enemies[i]
+				if r, ok := route(e.X, e.Z); ok {
+					e.Route = max(r, 1)
+				} else {
+					e.Unreachable = true
 				}
 			}
 		}
@@ -366,6 +483,7 @@ func (d *Dashboard) jevRecord(w http.ResponseWriter, r *http.Request) {
 			f.Close()
 		}
 	}
+	d.jevOpened(dec)
 	d.jev.mu.Lock()
 	if d.jev.last == nil {
 		d.jev.last = map[int]*jev.Decision{}

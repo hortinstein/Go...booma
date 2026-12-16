@@ -85,3 +85,31 @@ func TestNavPathGoesThroughTheGap(t *testing.T) {
 		t.Errorf("unconnected goal has a walking distance %.0f", d)
 	}
 }
+
+// A door closes the gap; a character standing in a one-cell pocket (wall
+// slivers round a doorway) still gets routes.
+func TestNavBlockAndPocket(t *testing.T) {
+	faces := floorQuad(-200, -200, 200, 200)
+	faces = append(faces, wall(0, -200, 150, 0x920)...)
+	faces = append(faces, wall(0, 200, 210, 0x920)...)
+	n := BuildNav(faces, NavCell)
+	if p := n.Path(-100, 0, 100, 0); p == nil {
+		t.Fatal("no route through the open gap")
+	}
+	closed := n.Block([][2]float64{{0, 175}}, 36)
+	if p := closed.Path(-100, 0, 100, 0); p != nil {
+		t.Errorf("route through a closed door: %v", p)
+	}
+	if _, ok := closed.Distances(-100, 0)(100, 0); ok {
+		t.Error("walking distance through a closed door")
+	}
+	if n.Walkable(0, 0) {
+		t.Fatal("test setup: (0, 0) should be a wall")
+	}
+	// next to the wall, the cell under the character is closed off:
+	// searches start from the open cells around it
+	pocket := n.Block([][2]float64{{-12, 0}}, 6)
+	if d, ok := pocket.Distances(-12, 0)(-100, 0); !ok || d > 120 {
+		t.Errorf("from a pocket: %.0f, %v", d, ok)
+	}
+}

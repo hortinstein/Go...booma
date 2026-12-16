@@ -67,8 +67,10 @@ type Inputs struct {
 	Kills      int
 	Difficulty string
 	Quest      string
-	Enemies    []Enemy // this floor's; nil when placements are unknown
-	PlacedNote string  // why Enemies is empty, when it is
+	Enemies    []Enemy  // this floor's; nil when placements are unknown
+	PlacedNote string   // why Enemies is empty, when it is
+	RouteNote  string   // how walking distances treat doors, when known
+	Console    *Console // a locked door's console in reach, when every enemy is behind doors
 	Party      []Mate
 	Trail      []Sample
 	Hits       []Hit
@@ -79,9 +81,18 @@ type Inputs struct {
 	Now        time.Time
 }
 
+// Console is the console of a locked door: pressing A at it sets the
+// door's switch flag and opens it.
+type Console struct {
+	Flag         int
+	X, Z         float64
+	Route        float64 // walking distance to it
+	DoorX, DoorZ float64
+}
+
 // Action is what an option makes the pad do (cmd/jevbot).
 type Action struct {
-	Kind    string  `json:"kind"`             // walk, fight, hold
+	Kind    string  `json:"kind"`             // walk, fight, use (press A at a console), hold
 	X       float64 `json:"x,omitempty"`      // walk / fight: where to go
 	Z       float64 `json:"z,omitempty"`      //
 	Target  int     `json:"target,omitempty"` // fight: enemy index (fight until it is dead)
@@ -245,6 +256,9 @@ func Build(in Inputs) Context {
 	if in.Quest != "" {
 		st.Where["quest"] = in.Quest
 	}
+	if in.RouteNote != "" {
+		st.Where["routes"] = in.RouteNote
+	}
 	health := map[string]any{"deathsThisSession": in.Deaths}
 	if in.HP != nil {
 		health["hp"] = *in.HP
@@ -379,6 +393,12 @@ func Build(in Inputs) Context {
 			}
 		}
 	}
+	if k := in.Console; k != nil {
+		add(Option{Key: "open_door", Prior: 0.6, Action: Action{Kind: "use", X: k.X, Z: k.Z, Target: k.Flag, Radius: 15, Seconds: secs(k.Route) + 2},
+			Description: fmt.Sprintf("Every live enemy left is behind a locked door. Walk %d units (about %.1f s) %s to the console of the locked door %d units %s of here, and press A at it to unlock that door. "+
+				"Gain: opens the way on toward the %d enemies left; nothing on this floor can be reached until a door opens.",
+				int(k.Route), secs(k.Route), compass(in.X, in.Z, k.X, k.Z), int(dist(in.X, in.Z, k.DoorX, k.DoorZ)), compass(in.X, in.Z, k.DoorX, k.DoorZ), len(all))})
+	}
 	add(Option{Key: "hold", Prior: 0.05, Action: Action{Kind: "hold", Seconds: 4},
 		Description: "Stand still for 4 seconds, then be asked again. Enemies that have noticed the character come to it; nothing else changes."})
 	add(Option{Key: "none_good", Prior: 0.01, Action: Action{Kind: "hold", Seconds: 1},
@@ -394,7 +414,11 @@ func Build(in Inputs) Context {
 	if len(alive) > 0 {
 		nearest = alive[0].Index
 	}
-	sum := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%d|%d|%d|%d", in.Floor, len(alive), nearest, near(80), near(150), hp)))
+	console := -1
+	if in.Console != nil {
+		console = in.Console.Flag
+	}
+	sum := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%d|%d|%d|%d|%d", in.Floor, len(alive), nearest, near(80), near(150), hp, console)))
 	c.Facts = hex.EncodeToString(sum[:6])
 	if in.Last != nil {
 		why := "the facts it rested on changed (an enemy died or came close, health changed, or the floor changed)"

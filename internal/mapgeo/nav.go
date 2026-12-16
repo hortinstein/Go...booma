@@ -100,6 +100,29 @@ func (n *Nav) centre(i, j int) (float64, float64) {
 
 func (n *Nav) in(i, j int) bool { return i >= 0 && j >= 0 && i < n.W && j < n.H }
 
+// Block returns a copy with every cell within radius of each point closed:
+// locked doors, which the collision mesh doesn't have.
+func (n *Nav) Block(points [][2]float64, radius float64) *Nav {
+	c := *n
+	c.Walk = append([]byte(nil), n.Walk...)
+	r := int(radius/n.Cell) + 1
+	for _, p := range points {
+		ci, cj := n.cellOf(p[0], p[1])
+		for dj := -r; dj <= r; dj++ {
+			for di := -r; di <= r; di++ {
+				i, j := ci+di, cj+dj
+				if !n.in(i, j) {
+					continue
+				}
+				if x, z := n.centre(i, j); math.Hypot(x-p[0], z-p[1]) <= radius {
+					c.Walk[j*n.W+i] = 0
+				}
+			}
+		}
+	}
+	return &c
+}
+
 // Walkable reports whether the world point (x, z) is on open floor.
 func (n *Nav) Walkable(x, z float64) bool {
 	i, j := n.cellOf(x, z)
@@ -132,6 +155,35 @@ func (n *Nav) nearest(i, j, r int) (int, int, bool) {
 	return 0, 0, false
 }
 
+// seeds are the open cells a search starts from: every one within about
+// 32 units of the character, at its straight-line distance. Starting from
+// one cell fails when the character stands where wall slivers cut the grid
+// into pockets (a doorway's frame did this on Forest 1); further out, the
+// nearest open cell within 48 units.
+func (n *Nav) seeds(x, z float64) map[int]float64 {
+	ci, cj := n.cellOf(x, z)
+	out := map[int]float64{}
+	for dj := -4; dj <= 4; dj++ {
+		for di := -4; di <= 4; di++ {
+			i, j := ci+di, cj+dj
+			if !n.in(i, j) || n.Walk[j*n.W+i] == 0 {
+				continue
+			}
+			cx, cz := n.centre(i, j)
+			if d := math.Hypot(cx-x, cz-z); d <= 4*n.Cell {
+				out[j*n.W+i] = d
+			}
+		}
+	}
+	if len(out) == 0 {
+		if i, j, ok := n.nearest(ci, cj, 6); ok {
+			cx, cz := n.centre(i, j)
+			out[j*n.W+i] = math.Hypot(cx-x, cz-z)
+		}
+	}
+	return out
+}
+
 func abs(v int) int {
 	if v < 0 {
 		return -v
@@ -147,18 +199,21 @@ func (n *Nav) Path(fx, fz, tx, tz float64) [][2]float64 {
 	if len(n.Walk) == 0 {
 		return nil
 	}
-	si, sj := n.cellOf(fx, fz)
 	gi, gj := n.cellOf(tx, tz)
-	si, sj, ok1 := n.nearest(si, sj, 6)
-	gi, gj, ok2 := n.nearest(gi, gj, 12)
-	if !ok1 || !ok2 {
+	gi, gj, ok := n.nearest(gi, gj, 12)
+	seeds := n.seeds(fx, fz)
+	if !ok || len(seeds) == 0 {
 		return nil
 	}
-	start, goal := sj*n.W+si, gj*n.W+gi
-	came := map[int]int{start: -1}
-	cost := map[int]float64{start: 0}
+	goal := gj*n.W + gi
+	came := map[int]int{}
+	cost := map[int]float64{}
 	h := func(c int) float64 { return math.Hypot(float64(c%n.W-gi), float64(c/n.W-gj)) }
-	open := &pq{{start, h(start)}}
+	open := &pq{}
+	for c, d := range seeds {
+		came[c], cost[c] = -1, d/n.Cell
+		heap.Push(open, node{c, d/n.Cell + h(c)})
+	}
 	for open.Len() > 0 {
 		cur := heap.Pop(open).(node).cell
 		if cur == goal {
@@ -220,18 +275,19 @@ func (n *Nav) Distances(fx, fz float64) func(x, z float64) (float64, bool) {
 	if len(n.Walk) == 0 {
 		return none
 	}
-	si, sj := n.cellOf(fx, fz)
-	si, sj, ok := n.nearest(si, sj, 6)
-	if !ok {
+	seeds := n.seeds(fx, fz)
+	if len(seeds) == 0 {
 		return none
 	}
 	d := make([]float64, len(n.Walk))
 	for i := range d {
 		d[i] = -1
 	}
-	start := sj*n.W + si
-	d[start] = 0
-	open := &pq{{start, 0}}
+	open := &pq{}
+	for c, sd := range seeds {
+		d[c] = sd
+		heap.Push(open, node{c, sd})
+	}
 	for open.Len() > 0 {
 		cur := heap.Pop(open).(node)
 		if cur.f > d[cur.cell] {

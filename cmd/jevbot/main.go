@@ -243,21 +243,19 @@ func (b *bot) execute(ctx context.Context, o jev.Option) string {
 	case "walk":
 		return b.goTo(ctx, a.X, a.Z, a.Radius, limit)
 	case "fight":
-		if r := b.goTo(ctx, a.X, a.Z, 40, limit); r == "lost position" {
+		return b.fight(ctx, a, limit)
+	case "use":
+		// A console: get to it, face it, press A (twice: the first can be
+		// eaten by the end of a run).
+		if r := b.goTo(ctx, a.X, a.Z, a.Radius, limit); r == "lost position" {
 			return r
 		}
-		deadline := time.Now().Add(8 * time.Second)
-		for time.Now().Before(deadline) && ctx.Err() == nil {
-			if dead, ok := b.enemyDead(a.Target); ok && dead {
-				return "enemy defeated"
-			}
-			b.face(a.X, a.Z)
-			for i := 0; i < 3; i++ { // a three-hit combo
-				key("z", 90*time.Millisecond)
-				time.Sleep(250 * time.Millisecond)
-			}
+		b.face(a.X, a.Z)
+		for i := 0; i < 2; i++ {
+			key("z", 90*time.Millisecond)
+			time.Sleep(700 * time.Millisecond)
 		}
-		return "still fighting"
+		return fmt.Sprintf("pressed A at the console for switch flag %d", a.Target)
 	}
 	return "unknown action " + a.Kind
 }
@@ -296,30 +294,6 @@ func (b *bot) pos() (float64, float64, bool) {
 	return p.Position[0], p.Position[2], ok
 }
 
-func (b *bot) enemyDead(index int) (bool, bool) {
-	p, ok := b.me()
-	if !ok || p.RoomID == 0 {
-		return false, false
-	}
-	var r struct {
-		Room struct {
-			Enemies []struct {
-				Index int  `json:"index"`
-				Dead  bool `json:"dead"`
-			} `json:"enemies"`
-		} `json:"room"`
-	}
-	if getJSON(fmt.Sprintf("/api/rooms/%d?since=%d", p.RoomID, math.MaxInt32), &r) != nil {
-		return false, false
-	}
-	for _, e := range r.Room.Enemies {
-		if e.Index == index {
-			return e.Dead, true
-		}
-	}
-	return false, true
-}
-
 // heading steps forward briefly to learn which way the character faces
 // (the server only sees positions).
 func (b *bot) heading() (h, x, z float64, moved bool) {
@@ -353,6 +327,103 @@ func (b *bot) face(tx, tz float64) {
 }
 
 func angleTo(from, to float64) float64 { return math.Mod(to-from+3*math.Pi, 2*math.Pi) - math.Pi }
+
+// fight walks to the target, faces it once and swings three-hit combos.
+// Enemies walk toward the character once they appear, so it does not keep
+// turning back to the spawn point (the first real-client run did, and
+// swung at air): while combos land it holds its facing, and after two
+// combos that deal nothing it turns 45 degrees to look for one. Any kill
+// ends the fight, as does HP falling below 40% of what it started with,
+// so Jev is asked again with the new health.
+func (b *bot) fight(ctx context.Context, a jev.Action, limit time.Duration) string {
+	if r := b.goTo(ctx, a.X, a.Z, 50, limit); r == "lost position" {
+		return r
+	}
+	before, ok := b.room()
+	if !ok {
+		return "lost the room"
+	}
+	b.face(a.X, a.Z)
+	dealt, misses := before.dealt(), 0
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		for i := 0; i < 3; i++ { // a three-hit combo
+			key("z", 90*time.Millisecond)
+			time.Sleep(250 * time.Millisecond)
+		}
+		time.Sleep(300 * time.Millisecond)
+		now, ok := b.room()
+		if !ok {
+			return "lost the room"
+		}
+		for idx, e := range now.enemies {
+			if e.Dead && !before.enemies[idx].Dead {
+				return fmt.Sprintf("defeated %s #%d", e.Name, idx)
+			}
+		}
+		if before.hp != nil && now.hp != nil && *now.hp*10 < *before.hp*4 {
+			return fmt.Sprintf("broke off: HP %d of %d at the start", *now.hp, *before.hp)
+		}
+		if d := now.dealt(); d > dealt {
+			dealt, misses = d, 0
+		} else if misses++; misses >= 2 {
+			key("KP_4", 250*time.Millisecond)
+			misses = 0
+		}
+	}
+	return "still fighting"
+}
+
+type roomEnemy struct {
+	Name   string `json:"name"`
+	Dead   bool   `json:"dead"`
+	Damage int    `json:"damage"`
+}
+
+type roomState struct {
+	enemies map[int]roomEnemy
+	hp      *int
+}
+
+func (r roomState) dealt() (n int) {
+	for _, e := range r.enemies {
+		n += e.Damage
+	}
+	return
+}
+
+// room reads the game's enemy state and this character's last HP.
+func (b *bot) room() (roomState, bool) {
+	p, ok := b.me()
+	if !ok || p.RoomID == 0 {
+		return roomState{}, false
+	}
+	var r struct {
+		Room struct {
+			Enemies []struct {
+				Index int `json:"index"`
+				roomEnemy
+			} `json:"enemies"`
+			Members []struct {
+				Session int  `json:"session"`
+				HP      *int `json:"current_hp"`
+			} `json:"members"`
+		} `json:"room"`
+	}
+	if getJSON(fmt.Sprintf("/api/rooms/%d?since=%d", p.RoomID, math.MaxInt32), &r) != nil {
+		return roomState{}, false
+	}
+	st := roomState{enemies: map[int]roomEnemy{}}
+	for _, e := range r.Room.Enemies {
+		st.enemies[e.Index] = e.roomEnemy
+	}
+	for _, m := range r.Room.Members {
+		if m.Session == b.session {
+			st.hp = m.HP
+		}
+	}
+	return st, true
+}
 
 // goTo follows the dashboard's route to (tx, tz) around walls, leg by leg,
 // asking for a new route when a leg fails. Without a route (no grid
