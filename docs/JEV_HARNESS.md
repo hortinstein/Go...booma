@@ -136,13 +136,34 @@ multiple of 640x480:
   camera barely turns. A radar that turns with the camera is not ruled out
   yet (see the camera-reset note above).
 
+- **Target box** (lower left, the enemy's name and attribute in a blue
+  frame like the radar's): PSO shows it when an enemy is in front and in
+  lock-on range. It is read from the frame's top and left borders and the
+  dark inside, and it was right on every saved frame checked (true on the
+  three with a box, false on the others, the death screen and a town NPC).
+  A swing waits for it: jevbot taps toward the enemy, then by the other
+  stick keys, until it shows, and does not swing if it never does. Jev's
+  attack option says whether the box is up.
+
 This is the screen as a sensor, not a vision model: no per-question cost,
 a few milliseconds, and no reading errors to price in.
 
+### Prices on every move
+
+Each fight option carries what it has cost and gained so far in this fight
+("taken 22 times; 0% of max HP lost and 0 damage dealt"), and the state
+says how many times in a row the last move was taken. This is jevcraft's
+lesson that every option needs a price in units that compare. Before it,
+one run spent 54 of 59 moves sidestepping. With it Jev mixes moves, but a
+move that costs nothing and gains nothing (stepping in place while an
+enemy holds still) can still repeat; its price reads as free.
+
 ### Getting back after a death
 
-The death prompt is answered (Up to Yes; menus take the d-pad, not the
-stick), the Medical Center's greeting and menu are closed, and jevbot walks
+The death prompt is answered (it comes up a few seconds after the fall
+with the cursor on No, so jevbot waits, presses Up twice, since Up stops at
+Yes rather than wrapping, answers, and tries again while the HUD still
+reads 0 HP; menus take the d-pad, not the stick), the Medical Center's greeting and menu are closed, and jevbot walks
 fixed waypoints from the Medical Center (or Pioneer 2's spawn point) to
 the Ragol warp and takes it. Pioneer 2 has no route grid, because its
 doors are solid in the mesh. In town the walker never presses A, which
@@ -295,12 +316,27 @@ hour) would hold three or four.
     character's 0 now reads as unknown;
   - not every hit reaches the HP the server knows: one fight went from 23
     to 0 between two checks.
-- Seen on a real client and not handled yet:
-  - fights aim at the enemy's spawn point; the screen shows where it is
-    (see "Faster decisions" below);
-  - after a death the game returns the character to Pioneer 2 and the bot
-    waits: Pioneer 2 has no route grid (its doors are solid in the mesh),
-    so getting back to the warp is a script's job.
+- Live runs with Jev taking every fight move (runs `jev-live-6` to `-9`,
+  about 600 decisions, about $0.03 in all; 40 to 110 ms an answer, a move
+  every 1.5 to 2 s):
+  - the loop works end to end: radar, fight questions, moves, death,
+    revive, the walk back through Pioneer 2 and the warp, the next fight,
+    all unattended;
+  - still no kills. The fights are against Savage Wolf packs: they knock a
+    level 1 HUmar down (moves come back "blocked") and bite for about 17.
+    Across these runs the server recorded one hit (4 damage) for 69 taken
+    and three deaths;
+  - what went wrong, in order: sidestep loops (fixed with prices), combos
+    swung facing away (fixed: the target box gates a swing), stepping in
+    place 8 units at a time just outside the 45-unit reach (attack is now
+    offered out to 1.5 times reach), and a walk caught on scenery for
+    minutes (a stalled walk now ends after 8 s and asks for a new route);
+  - next: try weaker rooms first (Boomas and Rag Rappies), a level or two
+    from the scripted fighter, and the server's hit counter in each
+    attack's price, so a swing that whiffs costs something.
+- Seen on a real client and not handled yet: the radar dot is the enemy's
+  real place, but which enemy number it is isn't known, so kills are
+  matched by name.
 - Not yet checked on a real client: enemy numbering in quests
   (`questPlaced`); free games use the numbering verified in December 2026.
 - Not built yet: picking up drops, Pioneer 2 and the lobby, and an
