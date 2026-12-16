@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"math/rand"
 	"net/http"
 	"os"
 	"os/exec"
@@ -589,6 +590,7 @@ func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Dur
 	deadline := time.Now().Add(limit)
 	b.calibrate()
 	lastLook := time.Now()
+	bestD, bestAt := math.Inf(1), time.Now()
 	for time.Now().Before(deadline) && ctx.Err() == nil {
 		// Glance at the radar every second and a half: an enemy close by
 		// ends the walk, and the next question is a fight step.
@@ -605,6 +607,19 @@ func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Dur
 		d := math.Hypot(tx-x, tz-z)
 		if d <= radius {
 			return "arrived"
+		}
+		// Stalled: no real progress for 8 s (caught on scenery the route
+		// grid doesn't have). Run the other way for a moment and let goTo
+		// ask for a fresh route.
+		if d < bestD-10 {
+			bestD, bestAt = d, time.Now()
+		} else if time.Since(bestAt) > 8*time.Second {
+			if b.known && b.side != 0 {
+				ks := b.best(math.Atan2(tz-z, tx-x))
+				b.press(ks[3], 800*time.Millisecond)
+				b.press(ks[1+rand.Intn(2)], 800*time.Millisecond)
+			}
+			return "stalled"
 		}
 		if !b.known || b.side == 0 {
 			b.calibrate()

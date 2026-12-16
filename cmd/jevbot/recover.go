@@ -23,16 +23,23 @@ var (
 func (b *bot) revive(ctx context.Context) {
 	log.Printf("dead: returning to Pioneer 2")
 	b.fielded = true
-	// The cursor to Yes (menus take the d-pad, not the stick). Up stops at
-	// Yes rather than wrapping, so pressing it twice, with a pause, is safe
-	// even when the first press lands before the prompt is ready.
-	for i := 0; i < 2; i++ {
-		sleep(ctx, 600*time.Millisecond)
+	// The prompt comes up a few seconds after the fall, with the cursor on
+	// No; presses before that are lost, and a stray A then answers No. So
+	// wait, put the cursor on Yes (Up stops at Yes rather than wrapping),
+	// answer, and try again while the HUD still reads 0 HP.
+	for try := 0; try < 6 && ctx.Err() == nil; try++ {
+		sleep(ctx, 3*time.Second)
 		key("Up", 120*time.Millisecond)
+		sleep(ctx, 500*time.Millisecond)
+		key("Up", 120*time.Millisecond)
+		sleep(ctx, 500*time.Millisecond)
+		key("z", 90*time.Millisecond)
+		sleep(ctx, 4*time.Second)
+		if _, s := b.look(); s.HP != 0 {
+			break
+		}
 	}
-	sleep(ctx, 400*time.Millisecond)
-	key("z", 90*time.Millisecond)
-	sleep(ctx, 20*time.Second)
+	sleep(ctx, 16*time.Second)
 	b.leaveCounter(ctx)
 }
 

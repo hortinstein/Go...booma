@@ -159,7 +159,9 @@ func BuildFight(in FightInputs) Context {
 		c.Options = append(c.Options, Option{Key: key, Description: desc, Action: a, Prior: prior})
 	}
 
-	if near.Dist <= reach || in.Locked {
+	// The radar reading is rough (a few units a pixel), and a swing waits
+	// for the game's own target box, so attack is offered a little past reach.
+	if near.Dist <= reach*1.5 || in.Locked {
 		aim := "The game shows no target box yet, so the character turns first and swings only if one appears in front"
 		if in.Locked {
 			aim = "The game's target box is up: an enemy is in front and in reach right now"
@@ -172,9 +174,10 @@ func BuildFight(in FightInputs) Context {
 				Action{Kind: "swing", X: o.X, Z: o.Z, Seconds: 1.3}, 0.1)
 		}
 	} else {
+		run := math.Max(0.5, math.Min((near.Dist-reach/2)/RunSpeed, 1.2))
 		add("close_in", fmt.Sprintf("Run toward the nearest enemy (%s, %d units away; a combo reaches about %d): about %.1f s.",
-			near.Bearing, int(near.Dist), int(reach), math.Min((near.Dist-reach)/RunSpeed, 1.2)),
-			Action{Kind: "step", X: near.X, Z: near.Z, Seconds: math.Max(0.3, math.Min((near.Dist-reach)/RunSpeed, 1.2))}, 0.4)
+			near.Bearing, int(near.Dist), int(reach), run),
+			Action{Kind: "step", X: near.X, Z: near.Z, Seconds: run}, 0.4)
 	}
 	// Away from the enemies' middle.
 	var mx, mz float64

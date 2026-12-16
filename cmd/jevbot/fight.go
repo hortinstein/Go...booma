@@ -263,9 +263,11 @@ func (b *bot) move(ctx context.Context, a jev.Action) string {
 		if !locked {
 			return "turned, but no target box appeared, so did not swing"
 		}
+		// A combo's next press has to land near the end of the swing before
+		// it (about half a second); quicker presses are dropped.
 		for i := 0; i < 3; i++ {
 			key("z", 90*time.Millisecond)
-			time.Sleep(250 * time.Millisecond)
+			time.Sleep(450 * time.Millisecond)
 		}
 		time.Sleep(200 * time.Millisecond)
 		return "swung a combo at a locked target"
