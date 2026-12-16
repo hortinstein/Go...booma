@@ -97,7 +97,7 @@ function jvTiers(t) {
       <div><b>${esc(t.goal || "–")}</b> <span class="sub">set ${age} min ago${t.goal_asked ? ` · asked because: ${esc(t.goal_asked)}` : ""}</span></div>
       ${t.goal_why ? `<div class="jv-why">“${esc(t.goal_why)}”</div>` : ""}
       <div class="sub">${t.claude_calls} calls · ${usd(t.claude_usd)} · median ${(t.claude_p50_ms / 1000).toFixed(1)} s · asked: ${asked}</div></div>
-    <div class="jv-tier" style="border-color:#00a888"><div class="sub">2 · Pilot: no model, steers every 150 ms, reads the screen every 0.5 s</div>
+    <div class="jv-tier" style="border-color:#00a888"><div class="sub">2 · Pilot: no model; measured stick presses along the map's route, reads the screen every 0.5 s</div>
       <div><b>${ovNum(t.pilot_runs)}</b> runs of the goal · <b>${ovNum(t.pilot_fails)}</b> failed (stalled, blocked, no route); two in a row go back to Claude</div></div>
   </div>`;
 }

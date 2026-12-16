@@ -81,9 +81,14 @@ never left the Medical Center.
 
 The camera-reset button is now mapped too: the Dreamcast's L trigger,
 which Flycast takes from RetroArch's L2, is `c` (and the R trigger is `v`)
-in `scripts/retroarch-bogoma.cfg`. Before each walk the pilot presses it;
-the camera swings behind the character, which faces the way it last moved,
-so the camera's direction is known exactly instead of estimated. A
+in `scripts/retroarch-bogoma.cfg`. After a sideways press long enough that
+the character faces where it went, the pilot presses it: the camera swings
+behind, its direction is then known exactly, and the next presses are
+forward ones, which run straight. What didn't work: holding a key down and
+steering every 150 ms (the client reports its position only about every
+0.6 s while running, and a sideways key held down runs in circles as the
+camera follows), and short turn taps before the reset (a 120 ms tap only
+partly turns the character, so the facing it gave was wrong). A
 RetroArch that saves its config on exit keeps its own `input_player1_l2`;
 set it there as well, or the appended file's binding is what applies.
 
@@ -98,7 +103,7 @@ logged as a missing option, and a pick that was not offered is a bug.
 | Tier | Who | How often | What it does |
 |---|---|---|---|
 | 1. Strategist | Claude, through the Claude Code CLI (`claude -p`, no tools, a JSON schema of the offered option keys) | at the start, when its goal stops being offered, after two failures in a row, after a death, after a fight that couldn't reach its enemies, and every 4 minutes as a check-in | picks a standing goal from the same priced floor-level options Jev is offered, with a reason, given what happened since it was last asked |
-| 2. Pilot | deterministic code, no model (`cmd/jevbot/pilot.go`) | steers every 150 ms; reads the screen every 0.5 s in its own goroutine (a grab takes about 0.45 s) | carries the goal out again and again against fresh state: follows the map's route with the stick held down, changing key only when another goes nearer; presses A when blocked for 2 s; notices a stall (no 10 units of progress along the route in 8 s), backs off and reports it; hands off on danger (an enemy close on the radar, or HP falling) |
+| 2. Pilot | deterministic code, no model (`cmd/jevbot/pilot.go`) | a stick press at a time (forward up to 1.5 s, sideways 0.5 s), then measures where it went; reads the screen every 0.5 s in its own goroutine (a grab takes about 0.45 s) | carries the goal out again and again against fresh state: follows the map's route around walls, closed doors and laser fences; after a long sideways press resets the camera behind the character so the next presses go forward; presses A when blocked; notices a stall (no 10 units of progress along the route in 8 s), backs off and reports it; hands off on danger (an enemy close on the radar, or HP falling) |
 | 3. Fights | Jev | every 1.5–2 s | every move, as below; `close_in` now follows the route toward the enemy instead of running straight at it |
 
 A fight in which five moves in a row are blocked ends as "stuck" (the
@@ -112,6 +117,35 @@ $0.02 each at API prices. The CLI bills them to the Claude account it's
 signed in to. That's fine for a tier asked a few times a minute at most;
 it would not do for fight moves. `-claude-model` picks the model and
 `-claude-budget` caps the spend (default $2).
+
+### Laser fences and switch flags
+
+Laser fences (object 0x0082) are parsed with the doors (their switch flag,
+turn and length), and a closed fence blocks the route along its whole
+line. Forest 1's fence flags (0x1e to 0x23) belong to no console: the
+game's wave events set them when a room is cleared. So the server now
+records the switch flags clients set (6x05) per room and floor, shown as
+`switch_flags` in `/api/rooms/{id}`, and a door or fence counts as open
+once its flag is set. Not yet seen working: no room was cleared in these
+runs, so no flag has been recorded. The fence's length is a guess (about
+20 units either side plus 15 a step of its length parameter).
+
+### Results so far (runs `tiers-1` to `tiers-7`, December 2026)
+
+- The loop runs as designed: Claude picks a goal, the pilot repeats it,
+  Jev fights, and failures go back to Claude, whose reasons are to the
+  point (a Booma that "wasn't on the radar yet" means its wave spawns when
+  the character enters the room, so `advance`; at 2 of 40 HP, `hold`
+  rather than charge). Claude's calls took a median of 9 s and cost
+  $0.37 for 18 calls.
+- No kills in these runs. Run 9 under Jev alone (2,000 decisions,
+  69 fights, $0.08) got the first: a Savage Wolf, with 20 of 262 combos
+  landing and 47 deaths.
+- What held the pilot up, in order: a laser fence across the way, which the
+  route grid didn't have (now parsed; see above); radar dots behind walls
+  starting fights the character couldn't reach (now `stuck`, back to
+  Claude); steering (see Steering); and walking slowly, because each press
+  stops to measure (longer forward presses since).
 
 ### Video
 
