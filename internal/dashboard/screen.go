@@ -303,7 +303,13 @@ func (d *Dashboard) addNarration(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "empty text", http.StatusBadRequest)
 		return
 	}
-	n.Time = time.Now()
+	d.narrate(n.Kind, n.Text)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// narrate adds a line to the Watch tab's feed.
+func (d *Dashboard) narrate(kind, text string) {
+	n := Narration{Time: time.Now(), Kind: kind, Text: text}
 	s := &d.screen
 	s.narrMu.Lock()
 	s.narr = append(s.narr, n)
@@ -312,5 +318,4 @@ func (d *Dashboard) addNarration(w http.ResponseWriter, r *http.Request) {
 	}
 	s.narrMu.Unlock()
 	d.World.Broker.Publish(world.EvNarration, n)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

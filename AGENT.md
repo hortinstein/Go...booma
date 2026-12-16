@@ -24,6 +24,7 @@ Last checked against commit `000c8adab70d` (2026-12-05).
 | Accounts, serial numbers, guild card numbers | `src/Account.cc`, `src/DCSerialNumbers.hh` | `internal/world/world.go` (`AssignGuildCard`) |
 | Quest `.bin` header and script opcodes | `src/QuestScript.hh` | `internal/quest/bin.go` |
 | PRS compression | `src/Compression.cc` | `internal/prs` |
+| Map sections, set-data positions (`*N.REL`, `*E.DAT`) | `src/Map.cc`, `src/Map.hh` | `internal/mapgeo`, `internal/gamedata/enemies.go` (spots), `internal/jev` |
 | Drop tables (`ITEMPT`/`ITEMRT`), rare rate byte | `src/CommonItemSet.hh`, `src/RareItemSet.cc` | `internal/gamedata/loot.go` |
 
 When you add or change a packet layout, also annotate it in
@@ -113,7 +114,10 @@ newserv's default value rather than inventing a meaning.
   `connections.jsonl` lines from a real console anywhere else).
 - Finding a route on a real client: render `data/maps/<key>.svg` (origin in
   `data/maps/maps.json`'s fit, scale 1) with a world grid, pick waypoints,
-  then walk them with the step-and-measure loop below.
+  then walk them with the step-and-measure loop below. On field floors,
+  `GET /api/jev/path/{session}?x=&z=` gives the route round walls from
+  the floor's `data/maps/AA-LL.nav.json` grid (Pioneer 2's doors are solid
+  in its mesh, so it has no route there).
 - Enemy index check (2026-12): with the match view's position samples
   and `data/maps/sections.json`, set entries can be placed in world
   coordinates (rotate the entry's position by its section's Y angle, then
@@ -172,7 +176,7 @@ newserv's default value rather than inventing a meaning.
 - Disc images (`*.cdi`, `*.gdi`, `*.chd`, `roms/`) and `test_artifacts/` are
   git-ignored. Keep them that way.
 - Anything extracted from a disc (`cmd/extract` output: `data/maps/*.svg`,
-  `maps.json`, `sections.json`, the `data/models/` model and texture files,
+  `maps.json`, `sections.json`, `*.nav.json`, the `data/models/` model and texture files,
   and anything rendered from them) is game data: it
   stays under the git-ignored `data/` and is never committed. Tests that need
   a real disc read it from `BOGOMA_DISC` and skip without it; unit tests use

@@ -171,6 +171,18 @@ type Section struct {
 	Angle [3]uint32  `json:"angle"` // 0x10000 = full turn
 }
 
+// ToWorld turns a set-data position relative to s into world coordinates:
+// rotate about Y by Angle[1], then add Pos. The rotation's direction is
+// newserv's (VectorXYZF::rotate_y); check it against a real client (an
+// enemy's kill position is where the player stood) before relying on
+// facing for anything finer than "which way to walk".
+func (s Section) ToWorld(p [3]float32) [3]float32 {
+	a := float64(s.Angle[1]&0xFFFF) / 0x10000 * 2 * math.Pi
+	c, sn := math.Cos(a), math.Sin(a)
+	x, z := float64(p[0]), float64(p[2])
+	return [3]float32{s.Pos[0] + float32(x*c+z*sn), s.Pos[1] + p[1], s.Pos[2] + float32(-x*sn+z*c)}
+}
+
 const sectionSize = 0x3C
 
 // ParseSections reads the section table of a *N.REL file. Root:

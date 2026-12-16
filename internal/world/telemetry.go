@@ -45,6 +45,10 @@ func (w *World) ObserveSubcommands(p *Player, payload []byte, target *Player) {
 			w.pickedUp(p, sub)
 		case protocol.SubSyncPlayer:
 			w.playerSynced(p, sub)
+		case protocol.SubWriteSwitchFlag:
+			if f, floor, set, ok := sub.SwitchFlag(); ok {
+				w.switchFlag(p, floor, f, set)
+			}
 		case protocol.SubSendGuildCard:
 			if gc, ok := protocol.ParseGuildCard(sub.Data); ok {
 				w.RecordGuildCard(p, target, gc)
@@ -54,6 +58,28 @@ func (w *World) ObserveSubcommands(p *Player, payload []byte, target *Player) {
 				w.setPosition(p, pos)
 			}
 		}
+	}
+}
+
+// switchFlag remembers a switch flag a client set or cleared: they open
+// doors and laser fences (a console, or a room's waves cleared).
+func (w *World) switchFlag(p *Player, floor, flag int, set bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	r := p.room
+	if r == nil || r.Kind != KindGame {
+		return
+	}
+	if r.switchFlags == nil {
+		r.switchFlags = map[int]map[int]bool{}
+	}
+	if r.switchFlags[floor] == nil {
+		r.switchFlags[floor] = map[int]bool{}
+	}
+	if set {
+		r.switchFlags[floor][flag] = true
+	} else {
+		delete(r.switchFlags[floor], flag)
 	}
 }
 

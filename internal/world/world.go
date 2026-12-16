@@ -145,6 +145,7 @@ type Room struct {
 
 	// enemy damage bookkeeping for telemetry: enemy index -> last total damage
 	enemyDamage map[uint16]int
+	switchFlags map[int]map[int]bool // floor -> switch flags the clients have set (6x05)
 	enemyDead   map[uint16]bool
 
 	// items lying on the floors (items.go), by item ID
@@ -518,7 +519,7 @@ func (w *World) CreateGame(p *Player, name, password string, difficulty byte, se
 	}
 	r := &Room{ID: w.nextRoomID, Kind: KindGame, Ship: p.Ship, Block: p.Block, Name: name, Password: password,
 		Difficulty: difficulty, SectionID: sec, Seed: seed, Variations: RandomVariations(seed), Slots: make([]*Player, GameSlots), Created: time.Now(),
-		enemyDamage: map[uint16]int{}, enemyDead: map[uint16]bool{}}
+		enemyDamage: map[uint16]int{}, enemyDead: map[uint16]bool{}, switchFlags: map[int]map[int]bool{}}
 	w.nextRoomID++
 	w.rooms[r.ID] = r
 	w.Recorder.OpenRoom(recording.Room{ID: r.ID, Name: name, Ship: r.Ship, Block: r.Block, Difficulty: difficulty,
