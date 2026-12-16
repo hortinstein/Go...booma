@@ -58,6 +58,9 @@ type FightInputs struct {
 	// wins by default, and a loop is as costly as a death).
 	Record map[string]MoveStat
 	Repeat int
+	// Locked is true when the game's target box shows: an enemy is in
+	// front and in reach, so a combo now goes to it.
+	Locked bool
 }
 
 // MoveStat is one move's record in a fight.
@@ -156,9 +159,13 @@ func BuildFight(in FightInputs) Context {
 		c.Options = append(c.Options, Option{Key: key, Description: desc, Action: a, Prior: prior})
 	}
 
-	if near.Dist <= reach {
-		add("attack", fmt.Sprintf("Turn to the nearest enemy (%s, %d units) and swing a three-hit combo: about 1.3 s rooted in place. %s. While swinging the character can't dodge (%s).",
-			near.Bearing, int(near.Dist), landed, bite), Action{Kind: "swing", X: near.X, Z: near.Z, Seconds: 1.3}, 0.5)
+	if near.Dist <= reach || in.Locked {
+		aim := "The game shows no target box yet, so the character turns first and swings only if one appears in front"
+		if in.Locked {
+			aim = "The game's target box is up: an enemy is in front and in reach right now"
+		}
+		add("attack", fmt.Sprintf("Turn to the nearest enemy (%s, %d units) and swing a three-hit combo: about 1.3 s rooted in place. %s. %s. While swinging the character can't dodge (%s).",
+			near.Bearing, int(near.Dist), aim, landed, bite), Action{Kind: "swing", X: near.X, Z: near.Z, Seconds: 1.3}, 0.5)
 		if len(in.Enemies) > 1 && in.Enemies[1].Dist <= reach && in.Enemies[1].Bearing != near.Bearing {
 			o := in.Enemies[1]
 			add("attack_other", fmt.Sprintf("Turn to the other enemy in reach (%s, %d units) and swing a three-hit combo: about 1.3 s.", o.Bearing, int(o.Dist)),

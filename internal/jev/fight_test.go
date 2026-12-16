@@ -84,7 +84,22 @@ func TestRead(t *testing.T) {
 			img.Set(cx-40+dx, cy+40+dy, color.RGBA{230, 20, 20, 255})
 		}
 	}
+	if Read(img).Target {
+		t.Error("target box seen before one was drawn")
+	}
+	// The target box: blue top and left borders, dark inside.
+	tx, ty := px(targetX, 640), px(targetY, 480)
+	blue := color.RGBA{50, 135, 180, 255}
+	for x := tx; x < px(targetX+0.13, 640); x++ {
+		img.Set(x, ty, blue)
+	}
+	for y := ty; y < px(targetY+0.07, 480); y++ {
+		img.Set(tx, y, blue)
+	}
 	s := Read(img)
+	if !s.Target {
+		t.Error("target box missed")
+	}
 	if math.Abs(s.HP-0.575) > 0.02 {
 		t.Errorf("hp %.3f, want 0.575", s.HP)
 	}

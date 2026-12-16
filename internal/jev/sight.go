@@ -28,6 +28,10 @@ type Sight struct {
 	Blips []Blip `json:"blips,omitempty"`
 	// Doors are the door bars on the radar, same units.
 	Doors []Blip `json:"doors,omitempty"`
+	// Target is true when the game shows its target box (lower left: the
+	// locked enemy's name and attribute): an enemy is in front and in
+	// reach, and an attack now goes to it.
+	Target bool `json:"target,omitempty"`
 }
 
 // Blip is one enemy dot on the radar.
@@ -46,6 +50,8 @@ const (
 	hpBarX0, hpBarX1, hpBarY = 0.153, 0.333, 0.126
 	radarX0, radarX1         = 0.7469, 0.9523
 	radarY0, radarY1         = 0.1302, 0.4010
+	// The target box's top-left corner (blue border, like the radar's).
+	targetX, targetY = 0.0477, 0.7198
 )
 
 // Read reads a frame.
@@ -80,6 +86,25 @@ func Read(img image.Image) Sight {
 			break
 		}
 	}
+
+	// Target box: a blue top border and left border at its corner, dark inside.
+	borderBlue := func(x, y int) bool { r, g, bl := rgb(img, x, y); return bl > 140 && g > 90 && g < 180 && r < 100 }
+	tx, ty := at(targetX, targetY)
+	top, left := 0, 0
+	tx1, _ := at(targetX+0.12, 0)
+	_, ty1 := at(0, targetY+0.06)
+	for x := tx + 2; x < tx1; x++ {
+		if borderBlue(x, ty) || borderBlue(x, ty+1) || borderBlue(x, ty-1) {
+			top++
+		}
+	}
+	for y := ty + 2; y < ty1; y++ {
+		if borderBlue(tx, y) || borderBlue(tx+1, y) || borderBlue(tx-1, y) {
+			left++
+		}
+	}
+	inR, inG, inB := rgb(img, tx+6, ty+6)
+	s.Target = float64(top) > 0.8*float64(tx1-tx-2) && float64(left) > 0.8*float64(ty1-ty-2) && inR < 40 && inG < 60 && inB < 140
 
 	// Radar: its blue frame says it is up; enemies are small orange dots.
 	rx0, ry0 := at(radarX0, radarY0)

@@ -166,7 +166,7 @@ func (b *bot) fightLoop(ctx context.Context) string {
 			Fight: b.fightN, Step: steps, Seconds: time.Since(start).Seconds(),
 			HP: s.HP, MaxHP: b.maxHP, HPLost3s: b.lost3s(), Enemies: enemies, Monomates: b.monomates, LastHeal: lastHeal,
 			Dealt: now.dealt() - before.dealt(), Kills: kills, Combos: combos, Landed: landed, PerHit: perHit, Reach: reach,
-			History: last(history, 4), Record: record, Repeat: repeat}
+			History: last(history, 4), Record: record, Repeat: repeat, Locked: s.Target}
 		c := jev.BuildFight(in)
 		dec, taken := b.ask(ctx, c)
 		steps++
@@ -239,13 +239,36 @@ func (b *bot) move(ctx context.Context, a jev.Action) string {
 	x, z, _ := b.pos()
 	switch a.Kind {
 	case "swing":
-		b.faceDir(math.Atan2(a.Z-z, a.X-x))
+		// Aim: tap toward the enemy, then by the next-nearest stick keys,
+		// until the game shows its target box (an enemy in front and in
+		// reach). A combo with no box goes into the air.
+		locked := false
+		for i, k := range b.best(math.Atan2(a.Z-z, a.X-x)) {
+			if i == 0 && (!b.known || b.side == 0) {
+				continue
+			}
+			if _, s := b.look(); s.Target {
+				locked = true
+				break
+			}
+			if d, _, _, ok := b.press(k, 90*time.Millisecond); ok {
+				b.learn(k, d)
+			}
+		}
+		if !locked {
+			_, s := b.look()
+			locked = s.Target
+		}
+
+		if !locked {
+			return "turned, but no target box appeared, so did not swing"
+		}
 		for i := 0; i < 3; i++ {
 			key("z", 90*time.Millisecond)
 			time.Sleep(250 * time.Millisecond)
 		}
 		time.Sleep(200 * time.Millisecond)
-		return "swung a combo"
+		return "swung a combo at a locked target"
 	case "step":
 		dir := math.Atan2(a.Z-z, a.X-x)
 		switch a.Target {

@@ -23,7 +23,14 @@ var (
 func (b *bot) revive(ctx context.Context) {
 	log.Printf("dead: returning to Pioneer 2")
 	b.fielded = true
-	key("Up", 120*time.Millisecond) // the cursor to Yes (menus take the d-pad, not the stick)
+	// The cursor to Yes (menus take the d-pad, not the stick). Up stops at
+	// Yes rather than wrapping, so pressing it twice, with a pause, is safe
+	// even when the first press lands before the prompt is ready.
+	for i := 0; i < 2; i++ {
+		sleep(ctx, 600*time.Millisecond)
+		key("Up", 120*time.Millisecond)
+	}
+	sleep(ctx, 400*time.Millisecond)
 	key("z", 90*time.Millisecond)
 	sleep(ctx, 20*time.Second)
 	b.leaveCounter(ctx)
