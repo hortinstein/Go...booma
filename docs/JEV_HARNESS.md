@@ -72,8 +72,10 @@ go by the walking route:
 ### Steering
 
 The stick moves the character relative to the camera, and the camera
-swings slowly behind a running character. The camera-reset button is not
-mapped on the emulator's pad, so no key means a fixed direction. jevbot
+swings slowly behind a running character. The camera-reset button (the
+Dreamcast's L trigger, which Flycast takes from RetroArch's L2) is not
+mapped on the emulator's pad (`input_player1_l2 = "nul"`; `q` is L1, which
+PSO doesn't use), so no key means a fixed direction. jevbot
 learns it: every stick press is measured, and where the character went
 updates the camera's direction and which way the sideways keys go; walking
 and facing press the key that goes nearest the target. The earlier fixed
@@ -83,6 +85,111 @@ Forest 1's narrow passes and never left the Medical Center.
 As in jevcraft: there is no code fallback (if Jev doesn't answer, the bot
 holds and asks again with backoff), `none_good` is always offered and
 logged as a missing option, and a pick that was not offered is a bug.
+
+## Fights: Jev picks every move
+
+The floor-level plan above asks Jev every few seconds at most, and a
+`fight_nearest` used to run a scripted 20-second fight. Now, when an enemy
+shows within about 120 units on the radar (checked every 1.5 s while
+walking), jevbot hands the fight to Jev a move at a time
+(`cmd/jevbot/fight.go`, `internal/jev/fight.go`):
+
+```
+ loop until no enemy on the radar for three looks, or the character dies
+   look:  screenshot → jev.Read: HP off the HUD bar, enemy dots and door
+          bars off the radar                         (pixel counting, a few ms)
+   ask:   BuildFight: HP and HP lost in the last 3 s, enemies with distance
+          and bearing, Monomates, the fight's record so far; options
+          attack / attack_other (in reach), close_in (out of reach),
+          back_off, sidestep, heal, wait, none_good   (Jev: 50–150 ms)
+   move:  about a second of pad: face and swing a three-hit combo, run a
+          step toward, away or across, use the B palette slot, or stand
+   price: the HP lost until the next look and the damage the server
+          recorded are added to that move's record in this fight
+```
+
+A fight step takes about two seconds end to end: the screenshot and
+reading it about 0.3 s, Jev about 0.1 s, the move itself about 1–1.5 s.
+
+**Every option carries its price.** Each fight option's description ends
+with what that move has cost and gained so far in this fight ("taken 20
+times; 43% of max HP lost and 0 damage dealt while doing it"), and the
+state says how many times in a row the same move was chosen. The first
+fight without this (run 6) was 54 sidesteps out of 59 moves while wolves
+took Bogo from full health to dead: an unpriced move looked free, which is
+the failure jevcraft's lessons warn about.
+
+### Reading the screen
+
+`internal/jev/sight.go` reads PSO Ver.2's HUD by pixel colour, at any
+multiple of 640x480:
+
+- **HP bar** (under "HP n/m"): green (yellow when low) is HP left, red is
+  HP just lost, grey is empty. It read 23/40 as 0.57 and 6/40 as 0.15 on
+  real frames. It is the better witness in a fight: the server learns HP
+  only from hit packets, which arrive late or not at all.
+- **Radar** (top right, a blue frame): enemies are orange dots, doors are
+  bars (red locked, green open), and the character is the red arrow at the
+  centre. The radar is a fixed map, world +x right and +z down, about 270
+  world units from centre to edge. That was measured by moving the
+  character and watching two door bars shift, on Forest 1, where the
+  camera barely turns. A radar that turns with the camera is not ruled out
+  yet (see the camera-reset note above).
+
+This is the screen as a sensor, not a vision model: no per-question cost,
+a few milliseconds, and no reading errors to price in.
+
+### Getting back after a death
+
+The death prompt is answered (Up to Yes; menus take the d-pad, not the
+stick), the Medical Center's greeting and menu are closed, and jevbot walks
+fixed waypoints from the Medical Center (or Pioneer 2's spawn point) to
+the Ragol warp and takes it. Pioneer 2 has no route grid, because its
+doors are solid in the mesh. In town the walker never presses A, which
+starts NPC conversations. A run now carries on through deaths unattended.
+
+### How other projects do it
+
+| Project | Who acts, and how often | Perception |
+|---|---|---|
+| [jevcraft](https://github.com/mrubens/jevcraft) (Minecraft, Jev) | code lists up to 15 priced options; Jev picks; code carries it out. An answer is held until a fact it rested on changes, then asked again | game state from mineflayer, as text |
+| [Voyager](https://arxiv.org/abs/2305.16291) (Minecraft, GPT-4) | the LLM writes skills (code) and calls them; combat is a stored skill | game state from mineflayer |
+| [Cradle](https://arxiv.org/abs/2403.03186) (many games) | a vision-language model issues keyboard and mouse actions | screenshots |
+| [Lumine](https://arxiv.org/abs/2511.08892) (Genshin Impact) | a trained model acts at 30 Hz with action chunks | pixels at 5 Hz |
+| [VideoGameBench](https://arxiv.org/abs/2505.18134) | VLMs act on raw frames; a "Lite" track pauses the game while the model thinks, because latency sinks real-time play | screenshots |
+
+The real-time lesson repeats across them: a model that thinks slowly can't
+steer every frame, so either code executes short skills (Voyager, and the
+GameSense line of work) or a model is trained to act fast (Lumine). This
+harness takes jevcraft's split at fight speed. Code reads the screen and
+executes one-second moves; Jev, which answers in about 0.1 s, chooses
+every move.
+
+## Watching it: Live › Jev
+
+The dashboard view is built to answer "what is Jev doing, and is it
+working":
+
+- **Tiles:** decisions (fight steps and floor plans), pace, Jev's answer
+  time (p50, p95, max), kills under Jev, `none_good` share (a missing
+  option), the longest run of the same answer (loop watch), spend, and the
+  cost of a 100-hour run at this pace.
+- **Live** (refreshes every second): the newest question's screenshot with
+  what code read drawn over it (the HP bar and its reading, the radar and
+  each enemy dot), the radar redrawn as data (enemies, doors, rings for a
+  combo's reach and where a fight starts), the pick with every option's
+  probability, and what it came to.
+- **Fights:** for each recent fight, HP (from the HUD) over its seconds
+  with a mark at every move, coloured and shaped by kind (attack, move,
+  heal or wait), kills marked; hover a mark for the move, its probability,
+  the enemies on the radar, Jev's latency and the outcome.
+- **What Jev picks:** per mode, each option's share and mean probability
+  when chosen; the latest `none_good` answers.
+- The floor-level question as it would be asked now, and the decision log
+  (filter: all, fight, plan) with each decision's screenshot and reading.
+
+`GET /api/jev/stats` and `GET /api/jev/latest` feed it; the flight record
+(`data/jev/*.jsonl`) is read back on a restart.
 
 ## Running it
 
@@ -201,17 +308,3 @@ hour) would hold three or four.
   is offered (`heal`, below 70% of an estimated max HP of twice the HP
   stat) and presses the palette's B slot, which holds the Monomates on a
   new character; that it heals has not been seen yet.
-
-## Faster decisions
-
-Jev answers in 50–400 ms; the loop is slow because an action runs until it
-ends (a fight lasts up to 20 seconds) before Jev is asked again. Two ways
-to make it quicker, neither built:
-
-- Ask again every second or two during a fight, with the HP and hits since
-  the last question, and let a new pick interrupt the action.
-- Read the screen. Jev takes text, not pictures, so a screenshot would
-  first go through something that turns it into facts: where the enemies
-  on screen are relative to the character, the HP bar, the lock-on name.
-  That would fix aiming at spawn points. It costs a vision step per
-  question, which is far dearer and slower than Jev itself.

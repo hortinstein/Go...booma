@@ -114,8 +114,9 @@ type Context struct {
 	Session  int      `json:"session"`
 	Name     string   `json:"name"`
 	Playable bool     `json:"playable"`
-	Why      string   `json:"why,omitempty"` // when not playable
-	Facts    string   `json:"facts"`         // changes when a fact the options rest on changes
+	Mode     string   `json:"mode,omitempty"` // "fight" for a fight step; empty for the floor-level plan
+	Why      string   `json:"why,omitempty"`  // when not playable
+	Facts    string   `json:"facts"`          // changes when a fact the options rest on changes
 	State    State    `json:"state"`
 	Options  []Option `json:"options"`
 }
@@ -149,6 +150,14 @@ func (c Context) Question() Question {
 	crit := map[string]string{}
 	for _, o := range c.Options {
 		crit[o.Key] = o.Description
+	}
+	if c.Mode == "fight" {
+		return Question{Type: "choice", Instructions: map[string]string{
+			"task": "Choose this PSO hunter's next move in a fight that is happening now.",
+			"guidance": "Each option is one short move, priced in seconds and in what the same move has cost and gained earlier in this fight. " +
+				"Enemies move and attack in real time while the character acts. Health is in hit points; at 0 the character dies and is sent back to Pioneer 2. " +
+				"Win the fight if it can be won; keep the character alive. Choose none_good if the move a player would make is not listed.",
+		}, Criteria: crit}
 	}
 	return Question{Type: "choice", Instructions: map[string]string{
 		"task": "Choose what this PSO hunter does next on this floor.",

@@ -39,6 +39,12 @@ type Decision struct {
 	Screenshot    string             `json:"screenshot,omitempty"` // file under data/jev/shots
 	Outcome       string             `json:"outcome,omitempty"`    // what the action came to (set on the next decision)
 	Error         string             `json:"error,omitempty"`
+	// Mode is "fight" for a fight step (asked before every move), empty for
+	// the floor-level plan. Fight numbers a run's fights; Sight is what was
+	// read off the screen for the question.
+	Mode  string `json:"mode,omitempty"`
+	Fight int    `json:"fight,omitempty"`
+	Sight *Sight `json:"sight,omitempty"`
 }
 
 // Cost prices tokens at pricePerMTok dollars a million.

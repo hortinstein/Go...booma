@@ -67,7 +67,7 @@ func main() {
 	if *run == "" {
 		*run = fmt.Sprintf("%s-%s", name, time.Now().Format("20060102-1504"))
 	}
-	b := &bot{session: sid, name: name, decider: decider}
+	b := &bot{session: sid, name: name, decider: decider, fielded: true} // from Pioneer 2, walk to the warp
 	log.Printf("driving %s (session %d) on %s; run %s; %s", name, sid, *display, *run, map[bool]string{true: "dry run (stand-in)", false: "asking Jev"}[*dryRun])
 	b.loop(ctx)
 	log.Printf("done: %d decisions, %d asked, %d tokens, $%.4f", b.turns, b.asked, b.tokens, b.cost)
@@ -84,6 +84,18 @@ type bot struct {
 	lastWhy              string
 
 	stick // which way each stick direction moves the character, learned
+
+	backoff time.Duration // while Jev isn't answering
+
+	// For fights: what the character is, and what the screen showed.
+	fightN       int
+	hpSeen       []hpAt
+	class, floor string
+	level        uint32
+	maxHP        int
+	monomates    int
+	fielded      bool // has been on a field floor this run (so Pioneer 2 means it died or left)
+	inTown       bool // walking Pioneer 2: no fights to look out for
 }
 
 type contextReply struct {
@@ -91,7 +103,6 @@ type contextReply struct {
 }
 
 func (b *bot) loop(ctx context.Context) {
-	backoff := 0 * time.Second
 	for ctx.Err() == nil {
 		if *maxTurns > 0 && b.turns >= *maxTurns {
 			return
@@ -107,6 +118,24 @@ func (b *bot) loop(ctx context.Context) {
 			continue
 		}
 		c := cr.Context
+		// Dead (the HUD's HP bar empty on two looks): answer the prompt; in
+		// Pioneer 2 after a field, walk back to the warp.
+		if _, s := b.look(); s.HP == 0 {
+			time.Sleep(500 * time.Millisecond)
+			if _, s2 := b.look(); s2.HP == 0 && !*noPad {
+				b.revive(ctx)
+				continue
+			}
+		}
+		if !c.Playable && b.fielded && strings.Contains(c.Why, "Pioneer 2") && !*noPad {
+			if !b.toRagol(ctx) {
+				sleep(ctx, 5*time.Second)
+			}
+			continue
+		}
+		if c.Playable {
+			b.fielded = true
+		}
 		if !c.Playable {
 			if c.Why != b.lastWhy {
 				log.Printf("waiting: %s", c.Why)
@@ -116,6 +145,13 @@ func (b *bot) loop(ctx context.Context) {
 			continue
 		}
 		b.lastWhy = ""
+		b.facts(c)
+		// An enemy close on the radar: Jev takes every move until the fight
+		// is over (cmd/jevbot/fight.go).
+		if _, s := b.look(); s.Radar && nearBlip(s) < engageAt {
+			b.fightLoop(ctx)
+			continue
+		}
 		// Hold the last answer while the facts it rested on stand and its
 		// fight is not over (jevcraft holds an answer the same way).
 		if b.last != nil && b.last.Facts == c.Facts && b.last.Taken != "" && strings.HasPrefix(b.last.Taken, "fight") {
@@ -124,7 +160,7 @@ func (b *bot) loop(ctx context.Context) {
 				continue
 			}
 		}
-		b.decide(ctx, c, &backoff)
+		b.decide(ctx, c)
 	}
 }
 
@@ -144,11 +180,53 @@ func find(opts []jev.Option, key string) *jev.Option {
 	return nil
 }
 
-func (b *bot) decide(ctx context.Context, c jev.Context, backoff *time.Duration) {
-	var shot []byte
-	if !*noShots {
-		shot = screenshot()
+// facts keeps what a fight question needs from the floor-level context.
+func (b *bot) facts(c jev.Context) {
+	if v, ok := c.State.Character["class"].(string); ok {
+		b.class = v
 	}
+	switch v := c.State.Character["level"].(type) {
+	case float64:
+		b.level = uint32(v)
+	case uint32:
+		b.level = v
+	}
+	if v, ok := c.State.Where["floor"].(string); ok {
+		b.floor = v
+	}
+	b.monomates = c.State.Items["Monomate"]
+	if hp, ok := c.State.Health["hp"].(string); ok {
+		// "23 of about 40 (57%)", or "unknown until ... (about 40 when unhurt)".
+		if i := strings.Index(hp, "about "); i >= 0 {
+			var m int
+			if _, err := fmt.Sscanf(hp[i+6:], "%d", &m); err == nil && m > 0 {
+				b.maxHP = m
+			}
+		}
+	}
+}
+
+func (b *bot) decide(ctx context.Context, c jev.Context) {
+	shot, s := b.look()
+	if *noShots {
+		shot = nil
+	}
+	dec, taken := b.ask(ctx, c)
+	dec.Sight = &s
+	if taken == nil {
+		post(dec, shot)
+		return
+	}
+	dec.Outcome = b.execute(ctx, *taken)
+	post(dec, shot)
+	b.last = &dec
+}
+
+// ask puts a context's question to Jev (or the stand-in) and returns the
+// decision record and the option to carry out: Jev's pick, or on none_good
+// the most likely offered option. No code fallback: when Jev doesn't
+// answer, it holds and returns no option.
+func (b *bot) ask(ctx context.Context, c jev.Context) (jev.Decision, *jev.Option) {
 	dec := jev.Decision{Time: time.Now(), Run: *run, Session: b.session, Name: b.name, Facts: c.Facts, State: c.State, Options: c.Options}
 	req := c.Request()
 	var d jev.Decider = b.decider
@@ -162,13 +240,12 @@ func (b *bot) decide(ctx context.Context, c jev.Context, backoff *time.Duration)
 	if err != nil {
 		// No code fallback: hold and ask again (jevcraft note 707).
 		dec.Error = err.Error()
-		post(dec, nil)
-		*backoff = min(max(*backoff*2, 2*time.Second), 30*time.Second)
-		log.Printf("Jev not answering (%v); holding %s", err, *backoff)
-		sleep(ctx, *backoff)
-		return
+		b.backoff = min(max(b.backoff*2, 2*time.Second), 30*time.Second)
+		log.Printf("Jev not answering (%v); holding %s", err, b.backoff)
+		sleep(ctx, b.backoff)
+		return dec, nil
 	}
-	*backoff = 0
+	b.backoff = 0
 	a := resp.Answers["next"]
 	dec.Choice, dec.Probabilities = a.Choice, a.Probabilities
 	if dec.Tokens = resp.InputTokens(); dec.Tokens == 0 {
@@ -194,20 +271,22 @@ func (b *bot) decide(ctx context.Context, c jev.Context, backoff *time.Duration)
 			}
 		}
 		sort.Slice(keys, func(i, j int) bool { return a.Probabilities[keys[i]] > a.Probabilities[keys[j]] })
+		taken = nil
 		if len(keys) > 0 {
 			taken = find(c.Options, keys[0])
 		}
 	}
 	if taken == nil {
-		post(dec, shot)
-		return
+		return dec, nil
 	}
 	dec.Taken = taken.Key
-	log.Printf("%s picked %s (%.2f) in %d ms, %d tokens%s, $%.5f; took %s", dec.By, dec.Choice, a.Probabilities[a.Choice], dec.LatencyMs, dec.Tokens,
+	mode := "plan"
+	if c.Mode != "" {
+		mode = c.Mode
+	}
+	log.Printf("[%s] %s picked %s (%.2f) in %d ms, %d tokens%s, $%.5f; took %s", mode, dec.By, dec.Choice, a.Probabilities[a.Choice], dec.LatencyMs, dec.Tokens,
 		map[bool]string{true: " (est.)", false: ""}[dec.Estimated], dec.CostUSD, dec.Taken)
-	dec.Outcome = b.execute(ctx, *taken)
-	post(dec, shot)
-	b.last = &dec
+	return dec, taken
 }
 
 // ---------- the pad ----------
@@ -397,58 +476,17 @@ func (b *bot) face(tx, tz float64) {
 
 func angleTo(from, to float64) float64 { return math.Mod(to-from+3*math.Pi, 2*math.Pi) - math.Pi }
 
-// fight walks to the target, faces it once and swings three-hit combos.
-// Enemies walk toward the character once they appear, so it does not keep
-// turning back to the spawn point (the first real-client run did, and
-// swung at air): while combos land it holds its facing, and after two
-// combos that deal nothing it turns 45 degrees to look for one. Any kill
-// ends the fight, as does HP falling below 40% of what it started with,
-// so Jev is asked again with the new health.
+// fight walks toward the target enemy's spawn point until an enemy shows
+// close on the radar, then hands every move to Jev (fightLoop).
 func (b *bot) fight(ctx context.Context, a jev.Action, limit time.Duration) string {
-	if r := b.goTo(ctx, a.X, a.Z, 50, limit); r == "lost position" {
+	r := b.goTo(ctx, a.X, a.Z, 50, limit)
+	if r == "lost position" {
 		return r
 	}
-	before, ok := b.room()
-	if !ok {
-		return "lost the room"
+	if _, s := b.look(); s.Radar && nearBlip(s) < fightOver {
+		return b.fightLoop(ctx)
 	}
-	b.face(a.X, a.Z)
-	dealt, misses := before.dealt(), 0
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) && ctx.Err() == nil {
-		for i := 0; i < 3; i++ { // a three-hit combo
-			key("z", 90*time.Millisecond)
-			time.Sleep(250 * time.Millisecond)
-		}
-		time.Sleep(300 * time.Millisecond)
-		now, ok := b.room()
-		if !ok {
-			return "lost the room"
-		}
-		for idx, e := range now.enemies {
-			if e.Dead && !before.enemies[idx].Dead {
-				return fmt.Sprintf("defeated %s #%d", e.Name, idx)
-			}
-		}
-		// Break off low or after losing 15 HP, so Jev is asked with the new
-		// health. HP is often unknown when a fight starts (it is reported
-		// on hits), so the first HP seen is the baseline.
-		if now.hp != nil {
-			if before.hp == nil {
-				before.hp = now.hp
-			}
-			if *now.hp <= 15 || *before.hp-*now.hp >= 15 {
-				return fmt.Sprintf("broke off: HP %d (was %d)", *now.hp, *before.hp)
-			}
-		}
-		if d := now.dealt(); d > dealt {
-			dealt, misses = d, 0
-		} else if misses++; misses >= 2 {
-			key("KP_4", 250*time.Millisecond)
-			misses = 0
-		}
-	}
-	return "still fighting"
+	return r + "; no enemy on the radar there"
 }
 
 type roomEnemy struct {
@@ -536,7 +574,7 @@ func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Durat
 				break
 			}
 		}
-		if result == "arrived" || result == "lost position" || time.Since(start) >= limit {
+		if result == "arrived" || result == "lost position" || result == "enemy close" || time.Since(start) >= limit {
 			return result
 		}
 	}
@@ -550,7 +588,16 @@ func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Durat
 func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
 	deadline := time.Now().Add(limit)
 	b.calibrate()
+	lastLook := time.Now()
 	for time.Now().Before(deadline) && ctx.Err() == nil {
+		// Glance at the radar every second and a half: an enemy close by
+		// ends the walk, and the next question is a fight step.
+		if time.Since(lastLook) > 1500*time.Millisecond && !*noShots && !b.inTown {
+			lastLook = time.Now()
+			if _, s := b.look(); s.Radar && nearBlip(s) < engageAt {
+				return "enemy close"
+			}
+		}
 		x, z, ok := b.pos()
 		if !ok {
 			return "lost position"
@@ -569,8 +616,11 @@ func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Dur
 			b.learn(ks[0], dir)
 			continue
 		}
-		key("z", 90*time.Millisecond)
-		if dir, _, _, moved := b.press(ks[1], 400*time.Millisecond); moved {
+		if !b.inTown { // in town A talks to whoever is in the way
+			key("z", 90*time.Millisecond)
+		}
+		b.press(ks[2], 300*time.Millisecond) // back off a little
+		if dir, _, _, moved := b.press(ks[1], 500*time.Millisecond); moved {
 			b.learn(ks[1], dir)
 		}
 	}

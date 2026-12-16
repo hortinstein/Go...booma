@@ -31,7 +31,7 @@ import (
 	"bogoma/internal/world"
 )
 
-const jevKeep = 300
+const jevKeep = 2000 // fights are decided a step at a time: a fight can be a hundred decisions
 
 type jevState struct {
 	sections atomic.Pointer[map[string][]mapgeo.Section]
@@ -44,6 +44,7 @@ type jevState struct {
 	opened    map[uint32]map[int]bool // room -> switch flags set by a console jevbot used
 	maxHP     map[int]int             // by session: the highest HP reported
 	totals    jevTotals
+	load      sync.Once // the flight record read back after a restart
 }
 
 type floorSince struct {
@@ -484,6 +485,7 @@ func (d *Dashboard) jevRecord(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	d.jevLoad() // before this decision reaches the record, or it would be read back twice
 	dec := body.Decision
 	if dec.Time.IsZero() {
 		dec.Time = time.Now()
@@ -563,6 +565,7 @@ func safeName(s string) string {
 
 // GET /api/jev/decisions?limit=N: newest last, with totals.
 func (d *Dashboard) jevDecisions(w http.ResponseWriter, r *http.Request) {
+	d.jevLoad()
 	n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if n <= 0 || n > jevKeep {
 		n = 50

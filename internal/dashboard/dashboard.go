@@ -131,6 +131,8 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/jev/decisions", d.jevDecisions)
 	d.mux.HandleFunc("POST /api/jev/decisions", d.jevRecord)
 	d.mux.HandleFunc("GET /api/jev/shots/{file}", d.jevShot)
+	d.mux.HandleFunc("GET /api/jev/stats", d.jevStatsHandler)
+	d.mux.HandleFunc("GET /api/jev/latest", d.jevLatest)
 	d.mux.HandleFunc("GET /api/jev/{session}", d.jevContext)
 	d.mux.HandleFunc("GET /api/jev/path/{session}", d.jevPath)
 	d.mux.HandleFunc("GET /api/narration", d.listNarration)
