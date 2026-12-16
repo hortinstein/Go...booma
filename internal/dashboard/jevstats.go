@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"bogoma/internal/jev"
@@ -32,6 +33,22 @@ type jevStats struct {
 	Errors    int                       `json:"errors"`
 	Kills     int                       `json:"kills"`
 	Fights    []jevFight                `json:"fights"`
+	Tiers     jevTiers                  `json:"tiers"`
+}
+
+// jevTiers sums up the three-tier loop (jevbot -strategist claude): Claude
+// picks a standing goal, the pilot carries it out, Jev fights.
+type jevTiers struct {
+	ClaudeCalls int            `json:"claude_calls"`
+	ClaudeUSD   float64        `json:"claude_usd"`
+	ClaudeP50   int            `json:"claude_p50_ms"`
+	PilotRuns   int            `json:"pilot_runs"`
+	PilotFails  int            `json:"pilot_fails"`
+	Asked       map[string]int `json:"asked"` // why Claude was asked: start, stuck, died, ...
+	Goal        string         `json:"goal"`
+	GoalWhy     string         `json:"goal_why"`
+	GoalAsked   string         `json:"goal_asked"`
+	GoalAt      time.Time      `json:"goal_at"`
 }
 
 type jevMissing struct {
@@ -83,7 +100,8 @@ var defeatedRe = regexp.MustCompile(`defeated `)
 
 func buildJevStats(list []jev.Decision, now time.Time) jevStats {
 	s := jevStats{Kept: len(list), Modes: map[string]int{}, Latency: map[string]int{}, Choices: map[string][]jevChoiceRow{}}
-	var lat []int
+	var lat, claudeLat []int
+	s.Tiers.Asked = map[string]int{}
 	type acc struct {
 		n int
 		p float64
@@ -98,6 +116,35 @@ func buildJevStats(list []jev.Decision, now time.Time) jevStats {
 			mode = "plan"
 		}
 		s.Modes[mode]++
+		switch d.By {
+		case "claude":
+			s.Tiers.ClaudeCalls++
+			s.Tiers.ClaudeUSD += d.CostUSD
+			claudeLat = append(claudeLat, d.LatencyMs)
+			why := d.Asked
+			if i := strings.IndexAny(why, ":"); i > 0 {
+				why = why[:i]
+			}
+			if strings.HasPrefix(why, "the goal") {
+				why = "goal no longer offered"
+			}
+			if strings.Contains(why, "died") {
+				why = "died"
+			}
+			s.Tiers.Asked[why]++
+			if d.Error == "" && d.Taken != "" {
+				s.Tiers.Goal, s.Tiers.GoalWhy, s.Tiers.GoalAsked, s.Tiers.GoalAt = d.Taken, d.Why, d.Asked, d.Time
+			}
+		case "pilot":
+			s.Tiers.PilotRuns++
+			for _, w := range []string{"stalled", "gave up", "blocked", "lost position", "no enemy on the radar"} {
+				if strings.Contains(d.Outcome, w) {
+					s.Tiers.PilotFails++
+					break
+				}
+			}
+			continue // no question was asked: not a choice, not a repeat
+		}
 		if d.Error != "" {
 			s.Errors++
 			continue
@@ -173,6 +220,10 @@ func buildJevStats(list []jev.Decision, now time.Time) jevStats {
 	if len(lat) > 0 {
 		sort.Ints(lat)
 		s.Latency["p50"], s.Latency["p95"], s.Latency["max"] = lat[len(lat)/2], lat[min(len(lat)-1, len(lat)*95/100)], lat[len(lat)-1]
+	}
+	if len(claudeLat) > 0 {
+		sort.Ints(claudeLat)
+		s.Tiers.ClaudeP50 = claudeLat[len(claudeLat)/2]
 	}
 	if len(order) > 8 {
 		order = order[len(order)-8:]

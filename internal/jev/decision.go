@@ -45,6 +45,12 @@ type Decision struct {
 	Mode  string `json:"mode,omitempty"`
 	Fight int    `json:"fight,omitempty"`
 	Sight *Sight `json:"sight,omitempty"`
+	// The three tiers (cmd/jevbot -strategist claude): Mode "goal" is
+	// Claude choosing a standing goal (Asked says why it was asked: start,
+	// stuck, died, goal over; Why is Claude's reason), and Mode "pilot" is
+	// the deterministic pilot carrying the goal out once more (no model).
+	Asked string `json:"asked,omitempty"`
+	Why   string `json:"why,omitempty"`
 }
 
 // Cost prices tokens at pricePerMTok dollars a million.

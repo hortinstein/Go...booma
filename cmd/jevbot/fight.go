@@ -21,7 +21,7 @@ import (
 // units from its centre to its edge. Measured on Forest 1 (December 2026)
 // by moving the character and watching two door bars shift on it; the
 // camera barely turns on its own, so a radar that turns with the camera has
-// not been ruled out (the camera-reset trigger isn't mapped on the pad).
+// not been ruled out yet (the camera-reset trigger, c, can now test it).
 const (
 	radarUnits = 270.0 // world units per radar half-width
 	engageAt   = 0.45  // a blip this close (in radar half-widths, about 120 units) starts a fight
@@ -125,7 +125,9 @@ func (b *bot) fightLoop(ctx context.Context) string {
 	lastHeal := -1.0
 	record := map[string]jev.MoveStat{}
 	pending, pendingHP, repeat, lastKey := "", -1.0, 0, ""
-	dead := 0
+	dead, blocked := 0, 0
+	b.fighting = true
+	defer func() { b.fighting = false }()
 	log.Printf("fight %d: Jev takes every move", b.fightN)
 	for ctx.Err() == nil && b.cost < *budget && (*maxTurns == 0 || b.turns < *maxTurns) {
 		shot, s := b.look()
@@ -182,6 +184,7 @@ func (b *bot) fightLoop(ctx context.Context) string {
 			repeat, lastKey = 1, taken.Key
 		}
 		outcome := b.move(ctx, taken.Action)
+		b.rec.add("jev", fmt.Sprintf("%s (%.0f%%): %s", taken.Key, 100*dec.Probabilities[dec.Choice], outcome))
 		after, _ := b.room()
 		d := after.dealt() - dealtBefore
 		for idx, e := range after.enemies {
@@ -216,6 +219,17 @@ func (b *bot) fightLoop(ctx context.Context) string {
 		pending, pendingHP = taken.Key, s.HP
 		dec.Outcome = outcome
 		history = append(history, fmt.Sprintf("%s: %s", taken.Key, outcome))
+		// Every move blocked: the enemies are out of reach (behind a wall
+		// or a fence, in a room not open yet). That's the strategist's
+		// problem, not a fight.
+		if strings.HasPrefix(outcome, "blocked") || strings.Contains(outcome, "no target box") {
+			if blocked++; blocked >= 5 {
+				b.noEngageUntil = time.Now().Add(20 * time.Second)
+				return b.fightEnd(start, combos, landed, kills, "stuck: the enemies can't be reached from here")
+			}
+		} else {
+			blocked = 0
+		}
 		post(dec, shot)
 	}
 	return b.fightEnd(start, combos, landed, kills, "stopped")
@@ -272,6 +286,19 @@ func (b *bot) move(ctx context.Context, a jev.Action) string {
 		time.Sleep(200 * time.Millisecond)
 		return "swung a combo at a locked target"
 	case "step":
+		// Toward an enemy: along the map's route, not straight at it (a
+		// straight line runs into the wall between, and the radar sees
+		// through walls).
+		if a.Target == jev.Toward {
+			if path := b.route(a.X, a.Z); len(path) > 0 {
+				b.drive(ctx, path, reach*0.8, time.Duration(a.Seconds*float64(time.Second)))
+				x2, z2, _ := b.pos()
+				if d := math.Hypot(x2-x, z2-z); d >= 2 {
+					return fmt.Sprintf("moved %.0f units along the route", d)
+				}
+				return "blocked"
+			}
+		}
 		dir := math.Atan2(a.Z-z, a.X-x)
 		switch a.Target {
 		case jev.Away:

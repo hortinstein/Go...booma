@@ -39,15 +39,15 @@ async function renderJev() {
     ovTile("Kills under Jev", ovNum(st.kills || 0), `${(st.fights || []).length} fights in memory`),
     ovTile("No good option", ovNum(st.none_good || 0), st.kept ? `${(100 * (st.none_good || 0) / st.kept).toFixed(0)}% of answers: a missing option` : ""),
     ovTile("Longest repeat", st.streak && st.streak.n ? `${st.streak.n}<small>×</small>` : "–", st.streak && st.streak.n ? `${esc(st.streak.choice)} in a row (${esc(st.streak.mode)})` : "loop watch"),
-    ovTile("Spent on Jev", usd(t.cost_usd), `${usd(perDec)} a decision · $${d.price_per_mtok}/M tokens`),
+    ovTile("Spent on Jev", usd(t.cost_usd - (st.tiers?.claude_usd || 0)), `${usd(perDec)} a decision · $${d.price_per_mtok}/M tokens`),
     ovTile("A 100-hour run", usd((hours ? t.cost_usd / hours : 0) * 100), "at this run's pace"),
-  ].join("");
+  ].join("") + jvTiers(st.tiers);
 
   // What Jev picks.
   const modes = Object.keys(st.choices || {}).sort();
   $("jv-choices").innerHTML = modes.length ? modes.map(mo => {
     const rows = st.choices[mo], tot = rows.reduce((a, r) => a + r.n, 0);
-    return `<div class="sub" style="margin:6px 0 2px">${mo === "fight" ? "fight steps" : "floor plans"} · ${tot} answers</div>
+    return `<div class="sub" style="margin:6px 0 2px">${mo === "fight" ? "Jev's fight steps" : mo === "goal" ? "Claude's goals" : "Jev's floor plans"} · ${tot} answers</div>
       <table class="jv-tab"><tr><th>option</th><th>chosen</th><th class="num">share</th><th class="num">mean p</th></tr>
       ${rows.map(r => `<tr><td class="mono">${esc(r.key)}</td><td><span class="ov-track"><i style="width:${100 * r.n / tot}%"></i></span></td><td class="num">${r.n} · ${(100 * r.n / tot).toFixed(0)}%</td><td class="num">${r.mean_p.toFixed(2)}</td></tr>`).join("")}</table>`;
   }).join("") + (st.missing && st.missing.length ? `<div class="sub" style="margin-top:10px">Latest <b>none_good</b> answers (Jev saw no good option; code took the likeliest listed one):</div>
@@ -73,15 +73,33 @@ async function renderJev() {
   } else $("jv-now").innerHTML = "";
 
   // The log.
-  $("jv-filter").innerHTML = ["all", "fight", "plan"].map(f => `<button class="btn small ${JV.filter === f ? "" : "sec2"}" onclick="JV.filter='${f}';renderJev()">${f}</button>`).join(" ");
+  $("jv-filter").innerHTML = ["all", "goal", "pilot", "fight", "plan"].map(f => `<button class="btn small ${JV.filter === f ? "" : "sec2"}" onclick="JV.filter='${f}';renderJev()">${f}</button>`).join(" ");
   const list = (d.decisions || []).slice().reverse().filter(x => JV.filter === "all" || (x.mode || "plan") === JV.filter).slice(0, 30);
   $("jv-list").innerHTML = list.length ? list.map(x => `<div class="jv-dec">
       ${x.screenshot ? `<a href="/api/jev/shots/${encodeURIComponent(x.screenshot)}" target="_blank"><img src="/api/jev/shots/${encodeURIComponent(x.screenshot)}" loading="lazy" alt=""></a>` : `<div class="jv-noshot">no screenshot</div>`}
       <div>${jvBadge(x)} <b>${esc(x.name)}</b> <span class="sub">${new Date(x.time).toLocaleTimeString()} · ${esc(x.by)} · ${x.latency_ms} ms · ${ovNum(x.tokens)} tokens${x.estimated ? " (est.)" : ""} · ${usd(x.cost_usd)}</span>
         ${x.sight ? `<div class="sub">${jvSightLine(x.sight)}</div>` : ""}
         ${x.error ? `<div style="color:var(--bad)">${esc(x.error)}</div>` : `<div>picked <b>${esc(x.choice)}</b>${x.taken && x.taken !== x.choice ? `, took <b>${esc(x.taken)}</b>` : ""}${x.outcome ? ` → <span class="sub">${esc(x.outcome)}</span>` : ""}</div>`}
+        ${x.asked ? `<div class="sub">asked because: ${esc(x.asked)}</div>` : ""}
+        ${x.why ? `<div class="jv-why">“${esc(x.why)}”</div>` : ""}
         ${jvOptions(x.options, x.probabilities, x.choice)}</div></div>`).join("")
     : `<div class="empty">No decisions yet. Run <code>go run ./cmd/jevbot -player NAME -dry-run</code> (stand-in, free) or with <code>TYPESAFE_API_KEY</code> set.</div>`;
+}
+
+// The three tiers, once Claude has been the strategist: the standing goal
+// and why, how often Claude was asked and why, and what the pilot did.
+function jvTiers(t) {
+  if (!t || !t.claude_calls) return "";
+  const asked = Object.entries(t.asked || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${esc(k)}`).join(" · ");
+  const age = t.goal_at ? Math.round((Date.now() - new Date(t.goal_at)) / 60000) : 0;
+  return `<div class="jv-tiers">
+    <div class="jv-tier" style="border-color:#9b6bd6"><div class="sub">1 · Claude: the standing goal</div>
+      <div><b>${esc(t.goal || "–")}</b> <span class="sub">set ${age} min ago${t.goal_asked ? ` · asked because: ${esc(t.goal_asked)}` : ""}</span></div>
+      ${t.goal_why ? `<div class="jv-why">“${esc(t.goal_why)}”</div>` : ""}
+      <div class="sub">${t.claude_calls} calls · ${usd(t.claude_usd)} · median ${(t.claude_p50_ms / 1000).toFixed(1)} s · asked: ${asked}</div></div>
+    <div class="jv-tier" style="border-color:#00a888"><div class="sub">2 · Pilot: no model, steers every 150 ms, reads the screen every 0.5 s</div>
+      <div><b>${ovNum(t.pilot_runs)}</b> runs of the goal · <b>${ovNum(t.pilot_fails)}</b> failed (stalled, blocked, no route); two in a row go back to Claude</div></div>
+  </div>`;
 }
 
 // The live panel: newest question, polled every second.
@@ -105,9 +123,18 @@ async function renderJevLive() {
     ${jvOptions(x.options, x.probabilities, x.choice)}`;
 }
 
+// Each tier wears its own badge: Claude's goals, the pilot's runs, Jev's
+// fight steps, and Jev's floor plans (when Jev is the strategist).
+const JV_TIER = {
+  goal: ["Claude · goal", "#9b6bd6"],
+  pilot: ["pilot", "#00a888"],
+  fight: ["Jev · fight", "var(--bad)"],
+  plan: ["Jev · plan", ""],
+};
 function jvBadge(x) {
-  const f = x.mode === "fight";
-  return `<span class="pill" style="${f ? "border-color:var(--bad);color:var(--bad)" : ""}">${f ? `fight ${x.fight || ""}` : "plan"}</span>`;
+  const mo = x.mode || "plan";
+  const [label, col] = JV_TIER[mo] || [mo, ""];
+  return `<span class="pill" style="${col ? `border-color:${col};color:${col}` : ""}">${label}${mo === "fight" && x.fight ? " " + x.fight : ""}</span>`;
 }
 
 function jvSightLine(s) {

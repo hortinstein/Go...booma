@@ -72,19 +72,56 @@ go by the walking route:
 ### Steering
 
 The stick moves the character relative to the camera, and the camera
-swings slowly behind a running character. The camera-reset button (the
-Dreamcast's L trigger, which Flycast takes from RetroArch's L2) is not
-mapped on the emulator's pad (`input_player1_l2 = "nul"`; `q` is L1, which
-PSO doesn't use), so no key means a fixed direction. jevbot
-learns it: every stick press is measured, and where the character went
-updates the camera's direction and which way the sideways keys go; walking
-and facing press the key that goes nearest the target. The earlier fixed
-rule (turn left when the target is to the left) walked into rock in
-Forest 1's narrow passes and never left the Medical Center.
+swings slowly behind a running character. jevbot learns it: every stick
+press is measured, and where the character went updates the camera's
+direction and which way the sideways keys go; walking and facing press the
+key that goes nearest the target. The earlier fixed rule (turn left when
+the target is to the left) walked into rock in Forest 1's narrow passes and
+never left the Medical Center.
+
+The camera-reset button is now mapped too: the Dreamcast's L trigger,
+which Flycast takes from RetroArch's L2, is `c` (and the R trigger is `v`)
+in `scripts/retroarch-bogoma.cfg`. Before each walk the pilot presses it;
+the camera swings behind the character, which faces the way it last moved,
+so the camera's direction is known exactly instead of estimated. A
+RetroArch that saves its config on exit keeps its own `input_player1_l2`;
+set it there as well, or the appended file's binding is what applies.
 
 As in jevcraft: there is no code fallback (if Jev doesn't answer, the bot
 holds and asks again with backoff), `none_good` is always offered and
 logged as a missing option, and a pick that was not offered is a bug.
+
+## Three tiers: Claude plans, a pilot drives, Jev fights
+
+`-strategist claude` splits the work by how fast each part has to be:
+
+| Tier | Who | How often | What it does |
+|---|---|---|---|
+| 1. Strategist | Claude, through the Claude Code CLI (`claude -p`, no tools, a JSON schema of the offered option keys) | at the start, when its goal stops being offered, after two failures in a row, after a death, after a fight that couldn't reach its enemies, and every 4 minutes as a check-in | picks a standing goal from the same priced floor-level options Jev is offered, with a reason, given what happened since it was last asked |
+| 2. Pilot | deterministic code, no model (`cmd/jevbot/pilot.go`) | steers every 150 ms; reads the screen every 0.5 s in its own goroutine (a grab takes about 0.45 s) | carries the goal out again and again against fresh state: follows the map's route with the stick held down, changing key only when another goes nearer; presses A when blocked for 2 s; notices a stall (no 10 units of progress along the route in 8 s), backs off and reports it; hands off on danger (an enemy close on the radar, or HP falling) |
+| 3. Fights | Jev | every 1.5–2 s | every move, as below; `close_in` now follows the route toward the enemy instead of running straight at it |
+
+A fight in which five moves in a row are blocked ends as "stuck" (the
+radar sees through walls, so the dots can be in a room not open yet). The
+pilot then ignores the radar for 20 seconds and Claude is asked again with
+that reason. Claude's goals and the pilot's runs go to the decision log
+like Jev's (modes `goal` and `pilot`), so Live › Jev shows all three.
+
+Claude's calls take 6–10 s (the first of a run took 79 s) and cost about
+$0.02 each at API prices. The CLI bills them to the Claude account it's
+signed in to. That's fine for a tier asked a few times a minute at most;
+it would not do for fight moves. `-claude-model` picks the model and
+`-claude-budget` caps the spend (default $2).
+
+### Video
+
+`-record DIR` films the emulator's display with ffmpeg (x11grab, 640x480 at
+15 frames a second) for the whole run, and on exit writes `<run>.srt`, a
+caption for every tier's move ("[claude] goal: advance (...)", "[pilot]
+advance: stalled", "[jev] attack (62%): swung a combo at a locked
+target"), and burns them into `<run>-captioned.mp4`. `-minutes N` ends a
+run cleanly so the video is closed properly. Videos hold game frames, so
+keep them under `data/` (git-ignored).
 
 ## Fights: Jev picks every move
 
@@ -134,7 +171,7 @@ multiple of 640x480:
   world units from centre to edge. That was measured by moving the
   character and watching two door bars shift, on Forest 1, where the
   camera barely turns. A radar that turns with the camera is not ruled out
-  yet (see the camera-reset note above).
+  yet; with the camera-reset trigger mapped it can now be checked.
 
 - **Target box** (lower left, the enemy's name and attribute in a blue
   frame like the radar's): PSO shows it when an enemy is in front and in
@@ -226,6 +263,7 @@ working":
 ```sh
 go run ./cmd/jevbot -player NAME -dry-run           # a declared stand-in decides (free), the pad moves
 TYPESAFE_API_KEY=... go run ./cmd/jevbot -player NAME -display :99 -budget 1.00
+TYPESAFE_API_KEY=... go run ./cmd/jevbot -player NAME -strategist claude -record data/jev/video -minutes 20   # three tiers, filmed
 ```
 
 Flags: `-dash` (dashboard URL), `-session` (instead of `-player`),

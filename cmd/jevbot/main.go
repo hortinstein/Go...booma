@@ -21,13 +21,13 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"math/rand"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"bogoma/internal/jev"
@@ -45,6 +45,8 @@ var (
 	price    = flag.Float64("price", jev.DefaultPricePerMTok, "Jev's price in USD per million input tokens")
 	budget   = flag.Float64("budget", 1.00, "stop after spending this many USD on Jev")
 	maxTurns = flag.Int("turns", 0, "stop after this many decisions (0: no limit)")
+	record   = flag.String("record", "", "record the emulator's screen to this directory (ffmpeg), with captions of each tier's moves")
+	minutes  = flag.Float64("minutes", 0, "stop after this many minutes (0: no limit)")
 )
 
 func main() {
@@ -59,8 +61,13 @@ func main() {
 		}
 		decider = c
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *minutes > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(*minutes*float64(time.Minute)))
+		defer cancel()
+	}
 	sid, name, err := findSession()
 	if err != nil {
 		log.Fatal(err)
@@ -70,8 +77,15 @@ func main() {
 	}
 	b := &bot{session: sid, name: name, decider: decider, fielded: true} // from Pioneer 2, walk to the warp
 	log.Printf("driving %s (session %d) on %s; run %s; %s", name, sid, *display, *run, map[bool]string{true: "dry run (stand-in)", false: "asking Jev"}[*dryRun])
+	if *record != "" {
+		b.rec = startRecorder(*record, *run)
+	}
 	b.loop(ctx)
 	log.Printf("done: %d decisions, %d asked, %d tokens, $%.4f", b.turns, b.asked, b.tokens, b.cost)
+	if *strategist == "claude" {
+		log.Printf("Claude: %d calls, $%.4f (as the CLI reports it)", b.claudeCalls, b.claudeCost)
+	}
+	b.rec.finish()
 }
 
 type bot struct {
@@ -97,6 +111,16 @@ type bot struct {
 	monomates    int
 	fielded      bool // has been on a field floor this run (so Pioneer 2 means it died or left)
 	inTown       bool // walking Pioneer 2: no fights to look out for
+
+	// The three tiers (-strategist claude).
+	goal           goal
+	lastEscalation string // why Claude is to be asked next, when not obvious
+	claudeCost     float64
+	claudeCalls    int
+	stopAll        bool
+	rec            *recorder
+	fighting       bool      // in a fight: the pilot's drive doesn't hand off on danger
+	noEngageUntil  time.Time // after a fight that couldn't reach its enemies
 }
 
 type contextReply struct {
@@ -124,7 +148,9 @@ func (b *bot) loop(ctx context.Context) {
 		if _, s := b.look(); s.HP == 0 {
 			time.Sleep(500 * time.Millisecond)
 			if _, s2 := b.look(); s2.HP == 0 && !*noPad {
+				b.event("pilot", "dead: answering the prompt and walking back")
 				b.revive(ctx)
+				b.lastEscalation, b.goal.key = "the character died", ""
 				continue
 			}
 		}
@@ -149,8 +175,24 @@ func (b *bot) loop(ctx context.Context) {
 		b.facts(c)
 		// An enemy close on the radar: Jev takes every move until the fight
 		// is over (cmd/jevbot/fight.go).
-		if _, s := b.look(); s.Radar && nearBlip(s) < engageAt {
-			b.fightLoop(ctx)
+		if _, s := b.look(); s.Radar && nearBlip(s) < engageAt && time.Now().After(b.noEngageUntil) {
+			b.event("jev", "enemy close: Jev takes every move")
+			r := b.fightLoop(ctx)
+			b.event("jev", r)
+			b.goal.note("fight: " + r)
+			if strings.Contains(r, "died") {
+				b.lastEscalation, b.goal.key = "the character died in a fight", ""
+			}
+			if strings.Contains(r, "stuck") {
+				b.lastEscalation, b.goal.key = "stuck in a fight: "+r, ""
+			}
+			continue
+		}
+		if *strategist == "claude" {
+			b.tiered(ctx, c)
+			if b.stopAll {
+				return
+			}
 			continue
 		}
 		// Hold the last answer while the facts it rested on stand and its
@@ -385,7 +427,7 @@ func (b *bot) pos() (float64, float64, bool) {
 
 // The stick moves the character relative to the camera, and the camera
 // swings slowly behind a running character, so no fixed key means a fixed
-// direction (the camera-reset button turned out not to be mapped).
+// direction until the camera-reset trigger (resetCamera) puts it behind.
 // stick learns it instead: each press is measured, and what it did updates
 // the camera's direction and which side the left key goes. It only needs a
 // forward press and one sideways press to start.
@@ -393,6 +435,10 @@ type stick struct {
 	cam   float64 // world direction (atan2 z, x) that up moves toward
 	known bool
 	side  float64 // +1 if right moves toward cam+90 degrees, -1 if cam-90; 0 unknown
+	// The way the character last moved (it faces that way): after the
+	// camera-reset trigger the camera looks that way too.
+	lastMove float64
+	moved    bool
 }
 
 var stickOffset = map[string]float64{"KP_8": 0, "KP_6": math.Pi / 2, "KP_2": math.Pi, "KP_4": -math.Pi / 2}
@@ -406,6 +452,7 @@ func (s *stick) dir(k string) float64 {
 }
 
 func (s *stick) learn(k string, moved float64) {
+	s.lastMove, s.moved = moved, true
 	switch k {
 	case "KP_8", "KP_2":
 		s.cam, s.known = angleTo(0, moved-stickOffset[k]), true
@@ -485,7 +532,10 @@ func (b *bot) fight(ctx context.Context, a jev.Action, limit time.Duration) stri
 		return r
 	}
 	if _, s := b.look(); s.Radar && nearBlip(s) < fightOver {
-		return b.fightLoop(ctx)
+		b.event("jev", "enemy close: Jev takes every move")
+		r := b.fightLoop(ctx)
+		b.event("jev", r)
+		return r
 	}
 	return r + "; no enemy on the radar there"
 }
@@ -541,18 +591,29 @@ func (b *bot) room() (roomState, bool) {
 	return st, true
 }
 
+// route asks the dashboard for a route from the character to (tx, tz)
+// around walls and closed doors; nil when there is none (no grid).
+func (b *bot) route(tx, tz float64) [][2]float64 {
+	var r struct {
+		Path [][2]float64 `json:"path"`
+	}
+	if err := getJSON(fmt.Sprintf("/api/jev/path/%d?x=%.0f&z=%.0f", b.session, tx, tz), &r); err != nil {
+		return nil
+	}
+	return r.Path
+}
+
 // goTo follows the dashboard's route to (tx, tz) around walls, leg by leg,
 // asking for a new route when a leg fails. Without a route (no grid
 // extracted) it walks straight. The time limit grows with the route.
 func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
 	start := time.Now()
 	for tries := 0; tries < 3 && ctx.Err() == nil; tries++ {
-		var r struct {
-			Path [][2]float64 `json:"path"`
-		}
-		if err := getJSON(fmt.Sprintf("/api/jev/path/%d?x=%.0f&z=%.0f", b.session, tx, tz), &r); err != nil || len(r.Path) == 0 {
+		path := b.route(tx, tz)
+		if len(path) == 0 {
 			return b.walkTo(ctx, tx, tz, radius, limit)
 		}
+		r := struct{ Path [][2]float64 }{path}
 		x, z, ok := b.pos()
 		if !ok {
 			return "lost position"
@@ -565,78 +626,9 @@ func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Durat
 		if tries == 0 {
 			limit = max(limit, time.Duration((long/jev.RunSpeed*2+5)*float64(time.Second)))
 		}
-		result := "arrived"
-		for k, p := range r.Path {
-			rad := 20.0
-			if k == len(r.Path)-1 {
-				rad = radius
-			}
-			if result = b.walkTo(ctx, p[0], p[1], rad, limit-time.Since(start)); result != "arrived" {
-				break
-			}
-		}
-		if result == "arrived" || result == "lost position" || result == "enemy close" || time.Since(start) >= limit {
+		result := b.drive(ctx, r.Path, radius, limit-time.Since(start))
+		if result == "arrived" || result == "lost position" || result == "enemy close" || result == "hurt" || result == "stopped" || time.Since(start) >= limit {
 			return result
-		}
-	}
-	return "gave up walking"
-}
-
-// walkTo steers to within radius of (tx, tz): press the stick key that
-// goes nearest the target, learn from where it went, and when blocked
-// sidestep with the next best key (A first: a locked door's console is
-// often what's in the way, and A works it).
-func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
-	deadline := time.Now().Add(limit)
-	b.calibrate()
-	lastLook := time.Now()
-	bestD, bestAt := math.Inf(1), time.Now()
-	for time.Now().Before(deadline) && ctx.Err() == nil {
-		// Glance at the radar every second and a half: an enemy close by
-		// ends the walk, and the next question is a fight step.
-		if time.Since(lastLook) > 1500*time.Millisecond && !*noShots && !b.inTown {
-			lastLook = time.Now()
-			if _, s := b.look(); s.Radar && nearBlip(s) < engageAt {
-				return "enemy close"
-			}
-		}
-		x, z, ok := b.pos()
-		if !ok {
-			return "lost position"
-		}
-		d := math.Hypot(tx-x, tz-z)
-		if d <= radius {
-			return "arrived"
-		}
-		// Stalled: no real progress for 8 s (caught on scenery the route
-		// grid doesn't have). Run the other way for a moment and let goTo
-		// ask for a fresh route.
-		if d < bestD-10 {
-			bestD, bestAt = d, time.Now()
-		} else if time.Since(bestAt) > 8*time.Second {
-			if b.known && b.side != 0 {
-				ks := b.best(math.Atan2(tz-z, tx-x))
-				b.press(ks[3], 800*time.Millisecond)
-				b.press(ks[1+rand.Intn(2)], 800*time.Millisecond)
-			}
-			return "stalled"
-		}
-		if !b.known || b.side == 0 {
-			b.calibrate()
-			continue
-		}
-		ks := b.best(math.Atan2(tz-z, tx-x))
-		hold := time.Duration(min(150+d/RunPerMs, 500)) * time.Millisecond
-		if dir, _, _, moved := b.press(ks[0], hold); moved {
-			b.learn(ks[0], dir)
-			continue
-		}
-		if !b.inTown { // in town A talks to whoever is in the way
-			key("z", 90*time.Millisecond)
-		}
-		b.press(ks[2], 300*time.Millisecond) // back off a little
-		if dir, _, _, moved := b.press(ks[1], 500*time.Millisecond); moved {
-			b.learn(ks[1], dir)
 		}
 	}
 	return "gave up walking"
