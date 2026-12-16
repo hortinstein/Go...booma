@@ -141,6 +141,9 @@ type RoomDetail struct {
 	Enemies    []EnemyState   `json:"enemies"`
 	Floors     []FloorMap     `json:"floors"`
 	Layouts    []FloorLayout  `json:"layouts,omitempty"` // games only
+	// SwitchFlags are the switch flags set on each floor (games only), as
+	// the clients reported them: what doors and fences are open.
+	SwitchFlags map[int][]int `json:"switch_flags,omitempty"`
 }
 
 // MemberDetail is one player in the room.
@@ -217,6 +220,15 @@ func (w *World) RoomDetail(id uint32, since int64) (RoomDetail, bool) {
 		d.Enemies = append(d.Enemies, EnemyState{Index: int(idx), Name: w.enemyNameLocked(r, int(idx)), Damage: dmg, Dead: r.enemyDead[idx]})
 	}
 	sort.Slice(d.Enemies, func(i, j int) bool { return d.Enemies[i].Index < d.Enemies[j].Index })
+	for floor, fs := range r.switchFlags {
+		if d.SwitchFlags == nil {
+			d.SwitchFlags = map[int][]int{}
+		}
+		for f := range fs {
+			d.SwitchFlags[floor] = append(d.SwitchFlags[floor], f)
+		}
+		sort.Ints(d.SwitchFlags[floor])
+	}
 	for floor, ft := range r.tracks {
 		fm := FloorMap{Floor: floor, Name: protocol.FloorName(floor), Points: []TrackPoint{}, Events: []MapEvent{}}
 		for _, p := range ft.points {

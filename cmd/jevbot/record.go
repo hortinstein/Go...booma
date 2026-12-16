@@ -118,7 +118,10 @@ func (r *recorder) finish() {
 		log.Printf("record: captions: %v", err)
 		return
 	}
-	log.Printf("video: %s.mp4, captions %s.srt, captioned %s-captioned.mp4 (%.0f s, %d captions)", r.base, r.base, r.base, total.Seconds(), len(ev))
+	// The captioned copy is the one to watch; the raw one is several times
+	// its size (it was encoded fast to spare the emulator's CPU).
+	os.Remove(r.base + ".mp4")
+	log.Printf("video: %s-captioned.mp4, captions %s.srt (%.0f s, %d captions)", r.base, r.base, total.Seconds(), len(ev))
 }
 
 func srtTime(d time.Duration) string {

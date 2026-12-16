@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -133,6 +134,23 @@ func (d *Dashboard) jevPath(w http.ResponseWriter, r *http.Request) {
 // doorRadius closes a door's doorway in the walkability grid.
 const doorRadius = 36
 
+// fenceRadius is how far either side of a laser fence's line is closed.
+const fenceRadius = 12
+
+// fenceLine is a laser fence as points every grid cell along its line:
+// centre (x, z), turned rot about the vertical, half as long as about 20
+// units plus 15 a step of its length parameter (a guess from Forest 1's
+// fences: the long ones, size 4, close a whole way).
+func fenceLine(x, z, rot float64, size float32) [][2]float64 {
+	half := 20 + 15*float64(size)
+	dx, dz := math.Cos(rot), -math.Sin(rot)
+	var out [][2]float64
+	for t := -half; t <= half; t += mapgeo.NavCell {
+		out = append(out, [2]float64{x + t*dx, z + t*dz})
+	}
+	return out
+}
+
 // jevRouting picks the grid to route on. Field doors start locked and the
 // server doesn't track switch flags yet, so a door is closed unless jevbot
 // has used its console in this game. While some live enemy can be reached
@@ -169,29 +187,39 @@ func (d *Dashboard) jevRouting(room world.RoomDetail, floor int, x, z float64, e
 		opened[f] = true
 	}
 	d.jev.mu.Unlock()
+	// Flags the client has set (6x05): consoles used, rooms cleared.
+	for _, f := range room.SwitchFlags[floor] {
+		opened[f] = true
+	}
 	type placed struct {
 		gamedata.Door
 		x, z float64
 	}
 	var all []placed
-	var shut [][2]float64
+	var shut, fences [][2]float64
+	nFences := 0
 	for _, dr := range doors {
 		for _, s := range d.jevSections()[key] {
 			if int(s.ID) == dr.Section {
 				w := s.ToWorld(dr.Pos)
 				p := placed{dr, float64(w[0]), float64(w[2])}
 				all = append(all, p)
-				if !dr.Console && !opened[dr.Flag] {
+				switch {
+				case dr.Console || opened[dr.Flag]:
+				case dr.Fence:
+					nFences++
+					fences = append(fences, fenceLine(p.x, p.z, dr.Rot+float64(s.Angle[1]&0xFFFF)/0x10000*2*math.Pi, dr.Size)...)
+				default:
 					shut = append(shut, [2]float64{p.x, p.z})
 				}
 			}
 		}
 	}
-	closed := open.Block(shut, doorRadius)
+	closed := open.Block(shut, doorRadius).Block(fences, fenceRadius)
 	route := closed.Distances(x, z)
 	for _, e := range enemies {
 		if _, ok := route(e.X, e.Z); ok && !e.Dead {
-			return closed, fmt.Sprintf("%d of the floor's doors are locked (a door opens when its console is used or its room is cleared); distances keep to open ways", len(shut)), nil
+			return closed, fmt.Sprintf("%d of the floor's doors are locked and %d laser fences are up (a door opens when its console is used or its room is cleared; a fence when its room's waves are cleared); distances keep to open ways", len(shut), nFences), nil
 		}
 	}
 	// Nothing reachable: the nearest console, reachable as things stand,

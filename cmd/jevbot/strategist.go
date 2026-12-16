@@ -123,8 +123,12 @@ func (b *bot) pilot(ctx context.Context, o jev.Option) string {
 	} else {
 		g.fails = 0
 	}
-	if strings.Contains(out, "died") {
+	switch {
+	case strings.Contains(out, "died"):
 		b.lastEscalation = "the character died doing " + o.Key
+		g.key = ""
+	case strings.Contains(out, "stuck"):
+		b.lastEscalation = "stuck: " + o.Key + " led to a fight whose enemies can't be reached"
 		g.key = ""
 	}
 	return out

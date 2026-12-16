@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -32,5 +33,19 @@ func TestJevStatsTiers(t *testing.T) {
 	}
 	if s.Choices["pilot"] != nil {
 		t.Error("pilot runs counted as choices")
+	}
+}
+
+func TestFenceLine(t *testing.T) {
+	// Unturned, size 0: along x, 40 units long, centred.
+	pts := fenceLine(100, 50, 0, 0)
+	if len(pts) < 5 || pts[0][0] != 80 || pts[0][1] != 50 || pts[len(pts)-1][0] != 120 {
+		t.Errorf("unturned %v", pts)
+	}
+	// A quarter turn: along z.
+	for _, p := range fenceLine(0, 0, math.Pi/2, 2) {
+		if math.Abs(p[0]) > 1e-9 {
+			t.Fatalf("quarter turn left the z axis: %v", p)
+		}
 	}
 }

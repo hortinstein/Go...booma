@@ -59,6 +59,15 @@ func (s Subcommand) EnemyHit() (EnemyHit, bool) {
 // Dead reports whether the enemy flagged itself as dead.
 func (e EnemyHit) Dead() bool { return e.Flags&EnemyFlagDead != 0 }
 
+// SwitchFlag decodes 6x05: the switch flag (u16 at 8), the floor (u8 at
+// 10) and whether it was set (bit 0 of the flags byte at 11).
+func (s Subcommand) SwitchFlag() (flag, floor int, set, ok bool) {
+	if s.Num != SubWriteSwitchFlag || len(s.Data) < 12 {
+		return 0, 0, false, false
+	}
+	return int(U16At(s.Data, 8)), int(s.Data[10]), s.Data[11]&1 != 0, true
+}
+
 // PlayerHit decodes 6x4B/6x4C: client_id, angle, current_hp, velocity.
 type PlayerHit struct {
 	ClientID  int

@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,23 +24,26 @@ import (
 // (back to the strategist, who sees "stalled" and picks again).
 
 const (
-	steerEvery  = 150 * time.Millisecond // how often the pilot re-aims the stick
 	senseEvery  = 500 * time.Millisecond // how often it reads the screen (a grab takes about 0.45 s)
 	waypointHit = 25.0                   // units: close enough to a route point to aim at the next
 	stallAfter  = 8 * time.Second        // no 10-unit progress for this long is a stall
 )
 
-// resetCamera presses the Dreamcast's L trigger (RetroArch L2, bound to c
-// in scripts/retroarch-bogoma.cfg), which swings the camera behind the
-// character. The character faces the way it last moved, so the camera's
-// direction is then known exactly rather than estimated.
-func (b *bot) resetCamera() {
-	if *noPad || !b.moved {
+// cameraBehind presses the Dreamcast's L trigger (RetroArch L2, bound to
+// c in scripts/retroarch-bogoma.cfg), which swings the camera behind the
+// character. Called after a press long enough that the character faces
+// the way it went (facing, a world direction), so the camera then looks
+// exactly that way and "up" on the stick goes there.
+func (b *bot) cameraBehind(facing float64) {
+	if *noPad {
 		return
 	}
 	key("c", 90*time.Millisecond)
-	time.Sleep(450 * time.Millisecond) // the swing takes a moment
-	b.cam, b.known = b.lastMove, true
+	time.Sleep(400 * time.Millisecond) // the swing takes a moment
+	b.cam, b.known = facing, true
+	if *verbose {
+		log.Printf("camera behind, facing %.0f°", facing*180/math.Pi)
+	}
 }
 
 // walkTo drives straight at one point.
@@ -101,45 +105,33 @@ func (se *sensor) latest() (jev.Sight, time.Time) {
 	return se.s, se.at
 }
 
-// drive follows a route to within radius of its last point. The stick key
-// that goes nearest the aim point is held down, and changed only when a
-// different key goes nearer; what the held key actually did is learned on
-// the way (the stick is camera-relative and the camera drifts). It
-// returns "arrived", "enemy close", "hurt" (HP fell with no enemy on the
-// radar), "stalled", "lost position" or "gave up walking".
+// drive follows a route to within radius of its last point with measured
+// stick presses: hold the key that goes nearest the next route point, see
+// where the character went (the client reports its position when it
+// stops), and learn from it, since the stick is camera-relative and the
+// camera drifts. After a long sideways press the character faces where it
+// went, so the camera-reset trigger puts the camera exactly behind it and
+// the next presses are forward ones. A goroutine reads the screen
+// meanwhile. It returns "arrived", "enemy close", "hurt" (HP fell with no
+// enemy on the radar), "stalled", "lost position", "stopped" or "gave up
+// walking".
 func (b *bot) drive(ctx context.Context, path [][2]float64, radius float64, limit time.Duration) string {
 	if len(path) == 0 {
 		return "arrived"
 	}
 	deadline := time.Now().Add(limit)
 	b.calibrate()
-	if !b.fighting { // in a fight the half-second swing costs too much
-		b.resetCamera()
-	}
 	var se *sensor
 	if !b.inTown && !b.fighting {
 		se = startSensor()
 		defer close(se.stop)
 	}
-	held := ""
-	release := func() {
-		if held != "" {
-			keyUp(held)
-			held = ""
-		}
-	}
-	defer release()
-	px, pz, _ := b.pos()
 	idx := 0
 	bestD, bestAt := math.Inf(1), time.Now()
 	hp0 := -1.0
-	tick := time.NewTicker(steerEvery)
-	defer tick.Stop()
-	for time.Now().Before(deadline) && ctx.Err() == nil {
-		select {
-		case <-ctx.Done():
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
 			return "stopped"
-		case <-tick.C:
 		}
 		// Danger, from the latest screen read.
 		if se != nil {
@@ -159,60 +151,68 @@ func (b *bot) drive(ctx context.Context, path [][2]float64, radius float64, limi
 		if !ok {
 			return "lost position"
 		}
-		// What the held key did since the last tick.
-		if held != "" && math.Hypot(x-px, z-pz) > 3 {
-			b.learn(held, math.Atan2(z-pz, x-px))
-		}
-		px, pz = x, z
 		// Skip route points already reached; aim at the next.
 		for idx < len(path)-1 && math.Hypot(path[idx][0]-x, path[idx][1]-z) < waypointHit {
 			idx++
 		}
 		end := path[len(path)-1]
-		left := math.Hypot(end[0]-x, end[1]-z)
-		if left <= radius {
+		if math.Hypot(end[0]-x, end[1]-z) <= radius {
 			return "arrived"
 		}
-		// Progress is measured along the route: distance left to the end
-		// through the remaining points.
+		// Progress is measured along the route: the distance left to the
+		// end through the remaining points.
 		togo := math.Hypot(path[idx][0]-x, path[idx][1]-z)
 		for k := idx; k < len(path)-1; k++ {
 			togo += math.Hypot(path[k+1][0]-path[k][0], path[k+1][1]-path[k][1])
 		}
+		want := math.Atan2(path[idx][1]-z, path[idx][0]-x)
 		if togo < bestD-10 {
 			bestD, bestAt = togo, time.Now()
 		} else if time.Since(bestAt) > stallAfter {
-			release()
 			if b.known && b.side != 0 {
-				ks := b.best(math.Atan2(path[idx][1]-z, path[idx][0]-x))
+				ks := b.best(want)
 				b.press(ks[3], 800*time.Millisecond)
 				b.press(ks[1+rand.Intn(2)], 800*time.Millisecond)
-				b.resetCamera()
 			}
 			return "stalled"
 		}
 		if !b.known || b.side == 0 {
-			release()
 			b.calibrate()
 			continue
 		}
-		k := b.best(math.Atan2(path[idx][1]-z, path[idx][0]-x))[0]
-		if k != held {
-			release()
-			keyDown(k)
-			held = k
+		ks := b.best(want)
+		// Forward goes straight (the camera follows behind), so it may run
+		// up to the next route point; a sideways key curves as the camera
+		// swings, so it gets short presses.
+		next := math.Hypot(path[idx][0]-x, path[idx][1]-z)
+		long := 500.0
+		if ks[0] == "KP_8" && math.Abs(angleTo(b.dir("KP_8"), want)) < math.Pi/8 {
+			long = 1500
 		}
-		// Blocked for a moment (no movement while held): a console or a
-		// low wall. A outside town, then the stall check takes over.
-		if time.Since(bestAt) > 2*time.Second && time.Since(bestAt) < 2*time.Second+steerEvery && !b.inTown {
-			release()
+		hold := time.Duration(min(150+next/RunPerMs*0.9, long)) * time.Millisecond
+		if dir, _, _, moved := b.press(ks[0], hold); moved {
+			b.learn(ks[0], dir)
+			if ks[0] != "KP_8" && hold >= 300*time.Millisecond {
+				b.cameraBehind(dir)
+			}
+			continue
+		}
+		// Blocked: A outside town (a console is often what's in the way;
+		// in town A talks to whoever it is), back off, go round.
+		if !b.inTown {
 			key("z", 90*time.Millisecond)
+		}
+		b.press(ks[2], 300*time.Millisecond)
+		if dir, _, _, moved := b.press(ks[1], 500*time.Millisecond); moved {
+			b.learn(ks[1], dir)
 		}
 	}
 	if ctx.Err() != nil {
 		return "stopped"
 	}
-	log.Printf("drive: out of time with %d of %d route points left", len(path)-idx, len(path))
+	if !b.fighting { // a fight's step is short on purpose
+		log.Printf("drive: out of time with %d of %d route points left", len(path)-idx, len(path))
+	}
 	return "gave up walking"
 }
 
@@ -220,7 +220,7 @@ func keyDown(k string) {
 	if *noPad {
 		return
 	}
-	c := exec.Command("xdotool", "keydown", k)
+	c := exec.Command("xdotool", append([]string{"keydown"}, strings.Fields(k)...)...)
 	c.Env = append(os.Environ(), "DISPLAY="+*display)
 	c.Run()
 }
@@ -229,7 +229,7 @@ func keyUp(k string) {
 	if *noPad {
 		return
 	}
-	c := exec.Command("xdotool", "keyup", k)
+	c := exec.Command("xdotool", append([]string{"keyup"}, strings.Fields(k)...)...)
 	c.Env = append(os.Environ(), "DISPLAY="+*display)
 	c.Run()
 }

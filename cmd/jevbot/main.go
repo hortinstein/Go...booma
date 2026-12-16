@@ -47,6 +47,8 @@ var (
 	maxTurns = flag.Int("turns", 0, "stop after this many decisions (0: no limit)")
 	record   = flag.String("record", "", "record the emulator's screen to this directory (ffmpeg), with captions of each tier's moves")
 	minutes  = flag.Float64("minutes", 0, "stop after this many minutes (0: no limit)")
+	verbose  = flag.Bool("v", false, "log the pilot's steering")
+	goTest   = flag.String("goto", "", "only drive the pilot to x,z (on the current floor) and exit: for testing steering")
 )
 
 func main() {
@@ -79,6 +81,22 @@ func main() {
 	log.Printf("driving %s (session %d) on %s; run %s; %s", name, sid, *display, *run, map[bool]string{true: "dry run (stand-in)", false: "asking Jev"}[*dryRun])
 	if *record != "" {
 		b.rec = startRecorder(*record, *run)
+	}
+	if *goTest != "" {
+		var tx, tz float64
+		if _, err := fmt.Sscanf(*goTest, "%f,%f", &tx, &tz); err != nil {
+			log.Fatalf("-goto wants x,z: %v", err)
+		}
+		var cr contextReply
+		if getJSON(fmt.Sprintf("/api/jev/%d", b.session), &cr) == nil && strings.Contains(cr.Context.Why, "Pioneer 2") {
+			b.inTown = true
+		}
+		start := time.Now()
+		r := b.goTo(ctx, tx, tz, 20, 60*time.Second)
+		x, z, _ := b.pos()
+		log.Printf("goto %.0f,%.0f: %s after %.1f s, at %.0f,%.0f", tx, tz, r, time.Since(start).Seconds(), x, z)
+		b.rec.finish()
+		return
 	}
 	b.loop(ctx)
 	log.Printf("done: %d decisions, %d asked, %d tokens, $%.4f", b.turns, b.asked, b.tokens, b.cost)
@@ -341,14 +359,9 @@ func key(k string, hold time.Duration) {
 	if *noPad {
 		return
 	}
-	env := append(os.Environ(), "DISPLAY="+*display)
-	c := exec.Command("xdotool", "keydown", k)
-	c.Env = env
-	c.Run()
+	keyDown(k)
 	time.Sleep(hold)
-	c = exec.Command("xdotool", "keyup", k)
-	c.Env = env
-	c.Run()
+	keyUp(k)
 	time.Sleep(120 * time.Millisecond)
 }
 
@@ -427,7 +440,7 @@ func (b *bot) pos() (float64, float64, bool) {
 
 // The stick moves the character relative to the camera, and the camera
 // swings slowly behind a running character, so no fixed key means a fixed
-// direction until the camera-reset trigger (resetCamera) puts it behind.
+// direction until the camera-reset trigger (cameraBehind) puts it behind.
 // stick learns it instead: each press is measured, and what it did updates
 // the camera's direction and which side the left key goes. It only needs a
 // forward press and one sideways press to start.
@@ -439,11 +452,17 @@ type stick struct {
 	// camera-reset trigger the camera looks that way too.
 	lastMove float64
 	moved    bool
+	movedAt  time.Time
 }
 
 var stickOffset = map[string]float64{"KP_8": 0, "KP_6": math.Pi / 2, "KP_2": math.Pi, "KP_4": -math.Pi / 2}
 
 func (s *stick) dir(k string) float64 {
+	// Two keys held together (a diagonal): the stick goes between them.
+	if ks := strings.Fields(k); len(ks) == 2 {
+		a, b := s.dir(ks[0]), s.dir(ks[1])
+		return math.Atan2(math.Sin(a)+math.Sin(b), math.Cos(a)+math.Cos(b))
+	}
 	off := stickOffset[k]
 	if k == "KP_4" || k == "KP_6" {
 		off *= s.side
@@ -452,7 +471,10 @@ func (s *stick) dir(k string) float64 {
 }
 
 func (s *stick) learn(k string, moved float64) {
-	s.lastMove, s.moved = moved, true
+	s.lastMove, s.moved, s.movedAt = moved, true, time.Now()
+	if strings.Contains(k, " ") {
+		return // a diagonal: only the facing is learned
+	}
 	switch k {
 	case "KP_8", "KP_2":
 		s.cam, s.known = angleTo(0, moved-stickOffset[k]), true
@@ -624,7 +646,9 @@ func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Durat
 			x, z = p[0], p[1]
 		}
 		if tries == 0 {
-			limit = max(limit, time.Duration((long/jev.RunSpeed*2+5)*float64(time.Second)))
+			// The pilot covers ground at about a third of a run: each
+			// press stops to see where it went.
+			limit = max(limit, time.Duration((long/jev.RunSpeed*3+10)*float64(time.Second)))
 		}
 		result := b.drive(ctx, r.Path, radius, limit-time.Since(start))
 		if result == "arrived" || result == "lost position" || result == "enemy close" || result == "hurt" || result == "stopped" || time.Since(start) >= limit {
