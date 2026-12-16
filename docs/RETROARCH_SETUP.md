@@ -28,6 +28,15 @@ build) from boot to the Pioneer 2 lobby on BoGoma:
    `sudo setcap cap_net_bind_service=+ep ./bogoma`).
 4. `Xvfb :99 &` then `DISPLAY=:99 retroarch -L .../flycast_libretro.so
    --appendconfig scripts/retroarch-bogoma.cfg roms/IVES_PSOV2_US_R2_EP.cdi`.
+   On ChromeOS (Crostini) use `./scripts/headless_retroarch.sh` instead:
+   the session exports `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE=wayland`,
+   so RetroArch takes a Wayland GL context and opens on the real screen
+   while Xvfb stays black. The script clears those and forces
+   `video_context_driver = "x"`. Quit with the UDP `QUIT` command rather
+   than killing the process: Flycast writes `dc_nvmem.bin` (the network
+   settings) on exit. On a Pixelbook Go (Debian 13, RetroArch 1.20,
+   2026-12) the host IP for DNS 1 is the container's `eth0` address
+   (`100.115.92.x`).
 5. **Network settings, once.** On the EP disc the title menu's WEBSITE item
    opens a *Broadband Setup Screen*. Enter IP `192.168.169.2`, mask
    `255.255.255.0`, gateway `192.168.169.1` (Flycast's virtual BBA network),

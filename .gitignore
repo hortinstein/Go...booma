@@ -47,3 +47,6 @@ go.work.sum
 *.gdi
 *.chd
 /roms/
+
+# Local builds (e.g. a setcap bogoma: /tmp is nosuid on Crostini)
+bin/

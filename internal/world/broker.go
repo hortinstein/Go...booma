@@ -26,6 +26,7 @@ const (
 	EvQuest     = "quest"     // quest catalog changed / quest started
 	EvDNS       = "dns"       // DNS query answered
 	EvLog       = "log"       // human-readable server log line
+	EvNarration = "narration" // a line in the Watch tab: what whoever drives the emulator is doing
 )
 
 // Broker is a minimal pub/sub hub. Subscribers get a buffered channel; slow

@@ -472,7 +472,7 @@ lists, and `e<kind>.png`). Archive formats are in `internal/arc` (GSL, BML)
 and `internal/pvr` (AFS, PVM). The dashboard's **Items** and **Enemies** tabs
 show them with how many characters have held each item and how many of
 each enemy have been defeated. Inventories in the player window and the
-**Player stats** tab are named and drawn from the same data
+**Players** section are named and drawn from the same data
 (`gamedata.Catalog.Describe`: grind, special, percentages, stack size,
 technique disks).
 
@@ -512,7 +512,7 @@ per floor, distance, swings, hits, damage, deaths and boxes broken; a
 timeline; position paths (four samples a second, split at warps); drops and
 who picked them up; enemies hit, named from the disc's enemy lists; and a
 count of every command and subcommand, marked by whether it is decoded. The
-dashboard's **Session history** tab lists the recordings and plays them back
+dashboard's **History** section lists the recordings and plays them back
 on the floor map (`GET /api/sessions`, `/api/sessions/view?file=`,
 `/api/sessions/raw?file=`). A live game's match view links to its recording.
 

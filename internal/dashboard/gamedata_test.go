@@ -55,6 +55,20 @@ func TestGameDataEndpoints(t *testing.T) {
 	if len(en.Enemies) != 1 || en.Enemies[0].Kills != 1 || en.Enemies[0].Ultimate != "Bartle" {
 		t.Errorf("enemies: %+v", en.Enemies)
 	}
+	var loot struct {
+		Available bool              `json:"available"`
+		Loot      *gamedata.Loot    `json:"loot"`
+		Ultimate  map[string]string `json:"ultimate_names"`
+	}
+	getJSON(t, srv.URL+"/api/loot", &loot)
+	if loot.Available {
+		t.Error("loot available without disc data")
+	}
+	d.SetLoot(&gamedata.Loot{Tables: []gamedata.LootTable{{Enemies: []gamedata.EnemyLoot{{Kind: 1, DropPercent: 80}}}}})
+	getJSON(t, srv.URL+"/api/loot", &loot)
+	if !loot.Available || len(loot.Loot.Tables) != 1 || loot.Ultimate["1"] != "Bartle" {
+		t.Errorf("loot: %+v", loot)
+	}
 	var one struct {
 		Profile stats.Profile `json:"profile"`
 		Log     []stats.Event `json:"log"`

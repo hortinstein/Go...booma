@@ -8,4 +8,4 @@ MOCKBG lobby -n 4
 EXPECT players>=4
 DASHBOARD sessions sessions
 DASHBOARD combat combat
-DASHBOARD quests quests
+DASHBOARD overview overview

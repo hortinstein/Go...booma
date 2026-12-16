@@ -48,7 +48,7 @@ const NET = (() => {
     document.addEventListener("tabchange", e => { if (e.detail === "network") { rebuild(); loop(); } });
   }
 
-  const active = () => document.querySelector("nav button.active")?.dataset.tab === "network";
+  const active = () => TAB === "network";
 
   // -------------------------------------------------------------------------
   // Nodes

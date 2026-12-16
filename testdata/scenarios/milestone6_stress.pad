@@ -7,4 +7,4 @@ EXPECT players>=7
 WAIT 4000
 SCREENSHOT crowded_lobby
 DASHBOARD stress sessions
-DASHBOARD memory quests
+DASHBOARD memory runtime

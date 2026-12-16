@@ -10,7 +10,8 @@
 //	maps/maps.json      how each plan sits in world coordinates
 //	maps/sections.json  room sections per layout (for placing quest entities)
 //	models/             character models and textures (internal/avatar)
-//	items/              item catalog (names from the game's text) and pictures
+//	items/              item catalog (names from the game's text) and pictures;
+//	                    loot.json: drop tables per difficulty and Section ID
 //	enemies/            enemy names, per-layout enemy lists and pictures
 //	disc.json           which disc and extractor version produced the above
 //
@@ -35,7 +36,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 2
+const Version = 3
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {
@@ -58,6 +59,7 @@ type Options struct {
 type Result struct {
 	Maps, KeptFits, Models int
 	Items, Images, Enemies int
+	LootTables             int
 	Failed                 []string // per-map or per-step errors, not fatal
 }
 
@@ -142,6 +144,11 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 			res.Failed = append(res.Failed, "enemies: "+err.Error())
 		}
 	}
+	if n, err := extractLoot(img, filepath.Join(dataDir, "items")); err != nil {
+		res.Failed = append(res.Failed, "drop tables: "+err.Error())
+	} else {
+		res.LootTables = n
+	}
 	if res.Maps == 0 && res.Models == 0 {
 		return res, fmt.Errorf("nothing extracted: %s", strings.Join(res.Failed, "; "))
 	}
@@ -153,8 +160,8 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 	for _, f := range res.Failed {
 		logf("game data: %s", f)
 	}
-	logf("game data: %d floor plans (%d hand fits kept), %d model files, %d items, %d enemies, %d pictures in %.1fs",
-		res.Maps, res.KeptFits, res.Models, res.Items, res.Enemies, res.Images, time.Since(t0).Seconds())
+	logf("game data: %d floor plans (%d hand fits kept), %d model files, %d items, %d enemies, %d drop tables, %d pictures in %.1fs",
+		res.Maps, res.KeptFits, res.Models, res.Items, res.Enemies, res.LootTables, res.Images, time.Since(t0).Seconds())
 	return res, nil
 }
 

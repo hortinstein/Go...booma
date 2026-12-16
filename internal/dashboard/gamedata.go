@@ -22,6 +22,28 @@ func (d *Dashboard) SetStats(s *stats.Store, dataDir string) { d.stats, d.dataDi
 func (d *Dashboard) SetCatalog(c *gamedata.Catalog)   { d.catalog.Store(c) }
 func (d *Dashboard) SetBestiary(b *gamedata.Bestiary) { d.bestiary.Store(b) }
 
+// SetLoot supplies the disc's drop tables (Items tab); safe while serving.
+func (d *Dashboard) SetLoot(l *gamedata.Loot) { d.loot.Store(l) }
+
+// GET /api/loot: drop tables for every difficulty and Section ID.
+func (d *Dashboard) lootTables(w http.ResponseWriter, r *http.Request) {
+	l := d.loot.Load()
+	if l == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"available": false})
+		return
+	}
+	// Enemy names by kind (the tables' enemy index), normal and Ultimate.
+	names, ult := map[int]string{}, map[int]string{}
+	if b := d.bestiary.Load(); b != nil {
+		for k := 1; k < len(b.Names); k++ {
+			if b.Names[k] != "" {
+				names[k], ult[k] = b.Names[k], b.Name(k, true)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"available": true, "loot": l, "enemy_names": names, "ultimate_names": ult})
+}
+
 // GET /api/items: the item catalog, with how many characters have held each.
 func (d *Dashboard) itemCatalog(w http.ResponseWriter, r *http.Request) {
 	c := d.catalog.Load()

@@ -36,13 +36,24 @@ To play from RetroArch/Flycast, follow [docs/RETROARCH_SETUP.md](docs/RETROARCH_
 (BBA options, DNS, US/EU discs and the Hunter's License). To learn how the
 protocol works, read [docs/PROTOCOL_WALKTHROUGH.md](docs/PROTOCOL_WALKTHROUGH.md).
 
-The dashboard has seven tabs: live sessions and chat, characters and guild
-cards, combat telemetry, server controls, the quest editor, **Packets**
-(every packet as it arrives, its raw hex next to a decoded field list) and
-**Network map** (ships, rooms and clients as nodes with packets flowing
-between them: RECV, SEND and client-to-client relays). Clicking a room (in
-Live Sessions, or double-clicking it on the map) opens its **match view**: the
-game's settings, players, enemies hit and killed, and a top-down plot per
+The dashboard opens on an **Overview**: who is online and how many games are
+running, all-time totals across every character (time played, games, kills,
+deaths, items, distance), the last 14 days of activity, the most active and
+most recent characters, enemies defeated, time per floor, and the spread of
+classes, Section IDs and levels. The other views are grouped into sections:
+
+| Section | Views |
+|---------|-------|
+| **Live** | players and rooms with lobby chat and the server log; combat telemetry; **Watch** (the emulator's screen, live) |
+| **Players** | every character's lifetime record; who is online now, with guild cards |
+| **History** | recorded games, replayed from their packets |
+| **Game data** | items and drop tables; enemies (from your disc) |
+| **Protocol** | **Network map** (ships, rooms and clients as nodes with packets flowing between them: RECV, SEND and client-to-client relays); **Packets** (every packet as it arrives, its raw hex next to a decoded field list) |
+| **Server** | settings (welcome text, ships, rates, offered quests); **Runtime** (heap, goroutines, packet rates) |
+
+`?tab=<name>` opens a view directly, and the address bar follows the open
+view. Clicking a room (in Live, or double-clicking it on the map) opens its
+**match view**: the game's settings, players, enemies hit and killed, and a top-down plot per
 floor of where everyone has walked and where kills, hits and deaths
 happened. Start the server with `-disc` pointing at your own disc image
 (or put the image in `roms/`) and it extracts, once, the floor plans for
@@ -51,17 +62,20 @@ every area and layout and the character models into the git-ignored
 the Network map shows each player's actual character, rendered by the
 server; without the disc it draws a sketch from the appearance data. The
 same extraction names every item and enemy from the game's own text and
-tables and draws weapons, mags and enemies from their models (**Items** and
-**Enemies** tabs). Hits name the enemy, inventories show item names and
+tables and draws weapons, mags and enemies from their models (**Game data**
+section). It also reads the drop tables (`ITEMPT.AFS` and
+`ITEMRT.AFS`): the Items view shows, for every difficulty and Section ID,
+what each enemy and box drops, its meseta, its rare item and the odds, and
+clicking an item lists everywhere it drops as a rare. Hits name the enemy, inventories show item names and
 pictures, and every character gets a lifetime record in `data/players`
-(**Player stats** tab): time online and in games, time and distance per
+(**Players** section): time online and in games, time and distance per
 floor, enemies fought and defeated by kind, damage, deaths, levels,
 inventory, and a log of what happened. Hovering a client shows a live window
 of its traffic, and clicking opens everything captured for that player.
 
 Every game is also recorded, packet by packet, to `data/sessions`. Access
 keys, serials and e-mail addresses are masked before anything is written.
-The **Session history** tab rebuilds any recorded game from those packets.
+The **History** section rebuilds any recorded game from those packets.
 You get a timeline you can scrub or play back on the floor map: where each
 player was, their trails, enemy waves, hits, kills, deaths, broken boxes,
 drops and who picked them up. Each game also gets a summary per player and
@@ -72,7 +86,8 @@ recordings already on disk. See sections 8, 11 and 12 of the walkthrough.
 Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 `-verbose` (log every packet), `-dns :53`, `-no-dns`, `-ip 192.168.1.20`
 (address sent to clients), `-dashboard :8080`, `-data data`, `-record=false`
-(stop saving games to `data/sessions`).
+(stop saving games to `data/sessions`), `-screen :99` (the **Watch** tab streams
+the emulator's X display, via ffmpeg, while anyone has it open).
 
 ## 📦 Directory Structure
 
@@ -93,13 +108,13 @@ Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 │   ├── stats/          # Persistent per-character stats and event logs (data/players)
 │   ├── recording/      # Every packet saved to data/sessions, one JSON-lines file per game
 │   ├── history/        # Rebuilds a recorded game: timeline, paths, drops, kills, packet coverage
-│   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies
+│   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies, drop tables
 │   ├── disc/ mapgeo/ ninja/ pvr/ arc/ avatar/  # disc image, floor plans, models, textures, archives, portraits
 │   ├── server/         # Login gate and ship sessions: menus, lobbies, games, quests
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
-│   └── dashboard/      # Embedded web UI (11 tabs), SSE, config/quest APIs, live packet stream
+│   └── dashboard/      # Embedded web UI (7 sections, 13 views), SSE, config/quest APIs (the quest editor tab is parked; its API remains), live packet stream
 ├── testdata/scenarios/ # .pad scripts for each milestone (+ mock_only.pad, no emulator)
 ├── scripts/            # RetroArch config snippet, Flycast BBA options, setup script
 ├── docs/               # Protocol walkthrough and emulator setup
@@ -112,13 +127,13 @@ Useful flags for `bogoma`: `-disc roms/pso.cdi` (game data from your disc),
 |-----------|---------------------------------|-----------------------------|
 | 1. DNS + encrypted handshake | cipher test vectors, DNS tests, mock login | ✅ verified (US Ver.2 disc, Flycast) |
 | 2. Login, live config, ship/block menus, character data | integration test; live banner/ship edits reach the next login | ✅ verified: custom banner, ship menu, character data |
-| 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement and chat bubbles verified; guild card exchange still to verify |
-| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | games and Forest 1 combat telemetry verified; quest counter still to verify |
-| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | to verify (`milestone5_quest_editor.pad`) |
+| 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement, chat bubbles, guild card exchange both ways (real client ↔ `mockclient -card-to`) |
+| 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths tracked | ✅ games, Hunter's Guild counter (categories, quest list, download), Forest 1 combat telemetry |
+| 5. Quest editor + PRS | edit → compile → download → re-parse round trip; PRS fuzzed | ✅ title, description and dialogue edited through the dashboard show up at the counter and in the quest (the editor tab is parked for now; `/api/quests` still edits) |
 | 6. Multi-client + docs | 30-client stress, ~18 MB RSS | ✅ real client + mock client in one lobby, 13 MB of Go runtime memory |
 
 What still needs a real disc: the menu timings in the `.pad` scripts, the
-built-in quests' scripts and object sets on hardware, and the
+built-in quests' Forest 1 enemy waves on hardware, and the
 emulator-network details flagged **(verify)** in the setup guide. EXP/Meseta/rare
 multipliers are stored and editable but PSO Ver.2 calculates those on the
 client, so the server can't apply them.

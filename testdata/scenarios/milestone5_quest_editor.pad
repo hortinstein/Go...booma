@@ -1,5 +1,5 @@
-# Milestone 5: edit a quest through the editor API, then take it in-game.
+# Milestone 5: edit a quest through the quest API, then take it in-game.
 QUEST_TITLE bogoma-forest-patrol Edited Patrol
-DASHBOARD quest_editor quests
+DASHBOARD quest_offers controls
 INCLUDE milestone4_quest_combat.pad
 SCREENSHOT edited_quest

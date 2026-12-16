@@ -20,7 +20,7 @@
 //
 //	SCREENSHOT name    RetroArch screenshot, saved as test_artifacts/screenshots/<scenario>-<name>.png
 //	DASHBOARD name [tab]  headless Chromium screenshot of a dashboard tab
-//	                   (sessions, characters, combat, controls, quests)
+//	                   (overview, sessions, characters, combat, controls, runtime, ...)
 //	EXPECT cond ...    wait up to 30s for the server snapshot to satisfy cond:
 //	                   players>=N  stage=lobby|game|ship|block|login  room~text
 //	                   quest=<id>  kills>=N  chat~text

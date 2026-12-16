@@ -13,12 +13,34 @@ header h1{font-size:18px;margin:0;color:var(--acc);letter-spacing:.5px}
 header .stat{color:var(--dim);font-size:12px}
 header .stat b{color:var(--fg)}
 #conn{margin-left:auto;font-size:12px}
-nav{display:flex;gap:2px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
-nav button{background:none;border:0;color:var(--dim);padding:10px 14px;font:inherit;cursor:pointer;border-bottom:2px solid transparent}
+nav{display:flex;gap:2px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
+nav button{background:none;border:0;color:var(--dim);padding:10px 14px;font:inherit;cursor:pointer;white-space:nowrap;flex:none;border-bottom:2px solid transparent}
 nav button.active{color:var(--fg);border-bottom-color:var(--acc)}
+nav#groups button{font-weight:600}
+nav.subnav{background:var(--bg);padding:0 18px}nav.subnav button{padding:7px 12px;font-size:13px}
+nav.subnav[hidden]{display:none}
 main{padding:16px;max-width:1500px;margin:0 auto}
 body.wide main{max-width:none}
 .tab{display:none}.tab.active{display:block}
+/* Overview */
+#tab-overview>.card{margin-bottom:14px}
+.ov-go{float:right;text-transform:none;letter-spacing:0;font-weight:400;color:var(--blue);cursor:pointer;font-size:12px}.ov-go:hover{text-decoration:underline}
+.ov-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.ov-tile{background:var(--panel2);border-radius:6px;padding:10px 12px}
+.ov-l{color:var(--dim);font-size:12px}.ov-l b{color:var(--fg);margin-left:4px}
+.ov-v{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}.ov-v small{font-size:13px;color:var(--dim);font-weight:400}
+.ov-bars{display:flex;flex-direction:column;gap:6px}
+.ov-row{display:grid;grid-template-columns:minmax(80px,40%) 1fr auto;align-items:center;gap:8px;font-size:13px;padding:2px 0}
+.ov-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-track{height:8px;display:block;background:var(--panel2);border-radius:4px}.ov-track i{display:block;height:100%;background:var(--acc);border-radius:0 4px 4px 0}
+.ov-val{font-variant-numeric:tabular-nums;color:var(--fg);min-width:44px;text-align:right;white-space:nowrap}.ov-val .sub{display:inline-block;min-width:34px}
+.ov-cap{margin-top:8px;font-size:11px}
+.ov-row:hover{background:var(--panel2)}
+.ov-dayrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.ov-cols{display:flex;align-items:flex-end;gap:2px;height:70px;border-bottom:1px solid var(--line);margin-top:6px}
+.ov-col{flex:1;height:100%;display:flex;align-items:flex-end;cursor:default}.ov-col:hover{background:var(--panel2)}
+.ov-col i{display:block;width:100%;background:var(--acc);border-radius:4px 4px 0 0}
+.ov-axis{display:flex;justify-content:space-between;color:var(--dim);font-size:11px;margin-top:3px}
 .grid{display:grid;gap:14px}
 .g2{grid-template-columns:repeat(auto-fit,minmax(460px,1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
@@ -43,8 +65,33 @@ input[type=checkbox]{width:auto}
 .btn.sec2{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
 .btn.small{padding:2px 8px;font-size:12px;margin:0}
 .preview{background:#000;border:1px solid #445;border-radius:4px;padding:10px;min-height:48px;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:13px;color:#fff;margin-top:6px}
+/* Quest dialogue (window_msg) is drawn in a white box on a real client: $C7 is invisible there. */
+.preview.window{background:#fff;color:#000}
 .msg{font-size:12px;margin-left:10px}
 .ok{color:var(--ok)}.err{color:var(--bad)}
+/* Watch tab */
+.watch{max-width:960px;margin:0 auto}
+/* The video keeps 4:3 and shrinks with the window in both directions, leaving
+   room under it for the current line and a few narration lines. */
+.watch .screen{background:#000;border-radius:8px;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;color:var(--dim);
+  width:min(100%, max(280px, calc((100vh - 330px) * 4 / 3)));margin:0 auto}
+.watch .screen img{width:100%;height:100%;object-fit:contain;image-rendering:auto}
+.watch .now{font-size:17px;padding:10px 4px;min-height:24px;text-align:center}
+.watch .narr{max-height:160px;overflow:auto;font-size:14px}
+.watch .narr div{padding:5px 0;border-bottom:1px dashed var(--line);display:flex;gap:10px}
+.watch .narr time{color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+.watch .n-keys{color:var(--dim);font-family:ui-monospace,monospace;font-size:12px}
+.watch .n-ok{color:var(--ok)}.watch .n-problem{color:var(--bad)}
+/* Landscape: video on the left at the largest 4:3 size that fits under the
+   header, narration beside it filling the rest. Portrait keeps it below. */
+@media (orientation: landscape) and (min-width: 700px) {
+  .watch{max-width:none;display:grid;grid-template-columns:auto minmax(260px,1fr);gap:16px;align-items:start}
+  .watch .screen{width:min(calc(100vw - 330px), max(280px, calc((100vh - 150px) * 4 / 3)));margin:0}
+  .watch .side{display:flex;flex-direction:column;min-width:0;max-height:calc(100vh - 150px)}
+  .watch .now{text-align:left;padding:0 2px 10px}
+  .watch .side .card{flex:1;min-height:0;display:flex;flex-direction:column}
+  .watch .narr{max-height:none;flex:1;min-height:0}
+}
 .row{display:flex;gap:10px;align-items:flex-end}.row>*{flex:1}
 .hex{font-family:ui-monospace,monospace;font-size:11px;color:var(--dim);word-break:break-all}
 .mono{font-family:ui-monospace,monospace}
@@ -141,9 +188,11 @@ input[type=checkbox]{width:auto}
 .gd-cell .noimg{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:28px}
 .gd-cell.held{border-color:var(--acc)}
 tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--panel2)}
+.clickable{cursor:pointer}.gd-cell.clickable:hover{border-color:var(--dim)}.gd-cell.sel{outline:2px solid var(--acc)}
+#lt-body{overflow:auto;max-height:65vh}#lt-body td,#it-src td{vertical-align:middle}#lt-body .ico{vertical-align:middle}
 .gd-cell b{display:block}.gd-cell .sub{font-size:11px}
 img.ico{width:36px;height:36px;object-fit:contain;vertical-align:middle;background:var(--panel2);border-radius:4px}
-.bar{height:8px;background:var(--acc);border-radius:4px;min-width:2px}
+.sbar{height:8px;background:var(--acc);border-radius:4px;min-width:2px}
 .sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
 .log-k{display:inline-block;min-width:58px}
 .pv-grid{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}
@@ -209,28 +258,45 @@ img.ico.sm{width:22px;height:22px}
   <span class="stat">uptime <b id="h-up">-</b></span>
   <span id="conn" class="pill">connecting…</span>
 </header>
-<nav>
-  <button data-tab="sessions" class="active">Live Sessions &amp; World</button>
-  <button data-tab="characters">Characters &amp; Guild Cards</button>
-  <button data-tab="combat">Combat Telemetry</button>
-  <button data-tab="controls">Server Controls</button>
-  <button data-tab="quests">Quest Editor &amp; Runtime</button>
-  <button data-tab="packets">Packets (live)</button>
-  <button data-tab="network">Network map</button>
-  <button data-tab="players">Player stats</button>
-  <button data-tab="items">Items</button>
-  <button data-tab="enemies">Enemies</button>
-  <button data-tab="history">Session history</button>
-</nav>
+<nav id="groups"></nav>
+<nav id="subnav" class="subnav" hidden></nav>
 <main>
 
+<!-- ============ Overview: the landing page ============ -->
+<section class="tab active" id="tab-overview">
+  <div class="card"><h2>Right now <a class="ov-go" onclick="showTab('sessions')">players &amp; rooms →</a></h2><div class="ov-tiles" id="ov-now"></div></div>
+  <div class="card"><h2>All time <span class="sub">every character's lifetime record in data/players</span> <a class="ov-go" onclick="showTab('players')">all characters →</a></h2><div class="ov-tiles" id="ov-life"></div></div>
+  <div class="card"><h2>Last 14 days <a class="ov-go" onclick="showTab('history')">recorded games →</a></h2><div class="ov-dayrow" id="ov-days"></div></div>
+  <div class="grid g3">
+    <div class="card"><h2>Most time in games <a class="ov-go" onclick="showTab('players')">all →</a></h2><div id="ov-top"></div></div>
+    <div class="card"><h2>Recently seen</h2><div id="ov-recent"></div></div>
+    <div class="card"><h2>Enemies defeated <a class="ov-go" onclick="showTab('enemies')">enemies →</a></h2><div id="ov-enemies"></div></div>
+    <div class="card"><h2>Time per floor</h2><div id="ov-floors"></div></div>
+    <div class="card"><h2>Classes</h2><div id="ov-classes"></div></div>
+    <div class="card"><h2>Section IDs</h2><div id="ov-secids"></div></div>
+    <div class="card"><h2>Levels</h2><div id="ov-levels"></div></div>
+    <div class="card"><h2>Server data <a class="ov-go" onclick="showTab('controls')">settings →</a></h2><div id="ov-data"></div></div>
+  </div>
+</section>
+
 <!-- ============ TAB 1: sessions ============ -->
-<section class="tab active" id="tab-sessions">
+<section class="tab" id="tab-sessions">
   <div class="grid g2">
     <div class="card"><h2>Connected players</h2><div id="players"></div></div>
     <div class="card"><h2>Active lobbies &amp; games</h2><div id="rooms"></div></div>
     <div class="card"><h2>Lobby chat (live)</h2><div class="feed" id="chat"></div></div>
     <div class="card"><h2>Server log (live)</h2><div class="feed" id="log"></div></div>
+  </div>
+</section>
+
+<!-- ============ Watch: emulator video + narration (screen.go) ============ -->
+<section class="tab" id="tab-watch">
+  <div class="watch">
+    <div class="screen" id="watch-screen"><span id="watch-msg">Open this tab to start the video.</span></div>
+    <div class="side">
+      <div class="now" id="watch-now"></div>
+      <div class="card"><h2>What's happening</h2><div class="narr" id="watch-narr"><div class="empty">Nothing yet.</div></div></div>
+    </div>
   </div>
 </section>
 
@@ -297,29 +363,11 @@ img.ico.sm{width:22px;height:22px}
   </div>
 </section>
 
-<!-- ============ TAB 5: quests + packets ============ -->
-<section class="tab" id="tab-quests">
-  <div class="grid g2">
-    <div class="card">
-      <h2>Quest editor</h2>
-      <div class="row">
-        <div><label>Quest</label><select id="q-select" onchange="loadQuest(this.value)"></select></div>
-        <div style="flex:0"><button class="btn sec2" onclick="document.getElementById('q-import').style.display='block'">Import…</button></div>
-      </div>
-      <div id="q-import" style="display:none" class="card">
-        <label>.bin (PRS)</label><input type="file" id="q-bin"><label>.dat (PRS)</label><input type="file" id="q-dat">
-        <button class="btn" onclick="importQuest()">Import</button>
-      </div>
-      <div id="q-form"></div>
-    </div>
-    <div class="card">
-      <h2>Enemy spawn waves</h2>
-      <div id="q-enemies"></div>
-    </div>
-    <div class="card">
-      <h2>Runtime telemetry</h2>
-      <div class="grid g3" id="rt"></div>
-    </div>
+<!-- ============ Runtime: server process telemetry ============ -->
+<section class="tab" id="tab-runtime">
+  <div class="card">
+    <h2>Runtime telemetry</h2>
+    <div class="grid g3" id="rt"></div>
   </div>
 </section>
 
@@ -366,10 +414,18 @@ img.ico.sm{width:22px;height:22px}
   <div class="card"><h2>Every character seen <span class="sub">lifetime, saved in data/players · click one for its profile and log</span></h2><div id="st-list"></div></div>
 </section>
 <section class="tab" id="tab-items">
+  <div class="card" id="lt-card">
+    <h2>Drop tables <span class="sub">read from your disc's ITEMPT/ITEMRT · what each enemy and box drops, per difficulty and Section ID</span></h2>
+    <div class="gd-tools"><select id="lt-diff"></select><select id="lt-sec"></select>
+      <select id="lt-view"><option value="enemies">enemies</option><option value="boxes">boxes</option></select>
+      <label><input type="checkbox" id="lt-rare"> only rare drops</label><span class="sub" id="lt-note"></span></div>
+    <div id="lt-body"></div>
+  </div>
   <div class="card">
     <div class="gd-tools"><input id="it-q" placeholder="filter items…"><select id="it-kind"><option value="">all kinds</option></select>
       <label><input type="checkbox" id="it-held"> only items players have had</label><span class="sub" id="it-count"></span></div>
     <div id="it-boxes"></div>
+    <div id="it-src"></div>
     <div id="it-grid" class="gd-grid"></div>
   </div>
 </section>
@@ -408,7 +464,7 @@ img.ico.sm{width:22px;height:22px}
 <script>
 "use strict";
 let META = {colors:{}, enemies:[], floors:[], commands:{}};
-let SNAP = null, CFG = null, QUEST = null, QUESTS = [];
+let SNAP = null, CFG = null, QUESTS = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tm = t => new Date(t).toLocaleTimeString();
@@ -416,16 +472,44 @@ const SEC = {Viridia:"#3fb950",Greenill:"#a5e663",Skyly:"#79c0ff",Bluefull:"#388
 const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${esc(s)}</span>` : "";
 
 // ---------- tabs ----------
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
-  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
-  document.body.classList.toggle("wide", b.dataset.tab === "packets" || b.dataset.tab === "network");
-  document.dispatchEvent(new CustomEvent("tabchange", {detail: b.dataset.tab}));
+// Navigation: a few sections, each with sub-tabs. Every view keeps its own
+// <section id="tab-NAME">; showTab(NAME) opens it and fires "tabchange".
+const GROUPS = [
+  {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
+  {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"]]},
+  {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
+  {id: "history", label: "History", tabs: [["history", "Recorded games"]]},
+  {id: "data", label: "Game data", tabs: [["items", "Items & drops"], ["enemies", "Enemies"]]},
+  {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
+  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["runtime", "Runtime"]]},
+];
+let TAB = "overview";
+const LAST = {}; // group -> last sub-tab opened
+const groupOf = tab => GROUPS.find(g => g.tabs.some(t => t[0] === tab));
+function showTab(tab, {push = true} = {}) {
+  const g = groupOf(tab);
+  if (!g) return;
+  TAB = tab; LAST[g.id] = tab;
+  document.querySelectorAll("#groups button").forEach(b => b.classList.toggle("active", b.dataset.group === g.id));
+  const sub = $("subnav");
+  sub.hidden = g.tabs.length < 2;
+  sub.innerHTML = g.tabs.map(([t, label]) => `<button data-tab="${t}" class="${t === tab ? "active" : ""}">${label}</button>`).join("");
+  sub.querySelectorAll("button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  document.querySelector(`#groups button[data-group=${g.id}]`).scrollIntoView({block: "nearest", inline: "nearest"});
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + tab));
+  document.body.classList.toggle("wide", tab === "packets" || tab === "network");
+  if (push && !new URLSearchParams(location.search).has("static")) history.replaceState(null, "", tab === "overview" ? location.pathname : `?tab=${tab}`);
+  document.dispatchEvent(new CustomEvent("tabchange", {detail: tab}));
+}
+$("groups").innerHTML = GROUPS.map(g => `<button data-group="${g.id}"${g.id === "overview" ? ' class="active"' : ""}>${g.label}</button>`).join("");
+$("groups").querySelectorAll("button").forEach(b => b.onclick = () => {
+  const g = GROUPS.find(g => g.id === b.dataset.group);
+  showTab(LAST[g.id] || g.tabs[0][0]);
 });
 
 // ---------- PSO colour preview ----------
-function psoPreview(text) {
-  let out = "", color = "#ffffff", i = 0;
+function psoPreview(text, color = "#ffffff") {
+  let out = "", i = 0;
   text = text || "";
   while (i < text.length) {
     if (text[i] === "$" && text[i+1] === "C" && i + 2 < text.length) { color = META.colors[text[i+2]] || color; i += 3; continue; }
@@ -510,6 +594,33 @@ function addCombat(e) {
   const cls = {damage:"dmg",kill:"kill",hit:"hit",death:"death"}[e.kind] || "";
   prepend("combat", `<span class="t">${tm(e.time)}</span><span class="${cls}">${esc(e.player)} ${txt}</span> <span class="sub">${esc(e.floor||"")} ${esc(e.details||"")}</span>`);
 }
+// ---------- Watch tab ----------
+// The <img> points at the MJPEG stream only while the tab is showing: the
+// server stops ffmpeg a few seconds after the last viewer leaves.
+const WATCH = {lines: []};
+function watchOn(on) {
+  const box = $("watch-screen");
+  if (!on) { box.innerHTML = `<span id="watch-msg">Video paused (tab hidden).</span>`; return; }
+  fetch("/api/screen/status").then(r => r.json()).then(st => {
+    if (!st.display) { box.innerHTML = `<span>No emulator display. Start bogoma with <code>-screen :99</code>.</span>`; return; }
+    box.innerHTML = `<img alt="emulator" src="/api/screen?t=${Date.now()}">`;
+    box.querySelector("img").onerror = () => setTimeout(() => { if ($("tab-watch").classList.contains("active")) watchOn(true); }, 2000);
+  });
+}
+function addNarration(n) {
+  const list = $("watch-narr");
+  if (!WATCH.lines.length) list.innerHTML = "";
+  WATCH.lines.push(n);
+  const t = new Date(n.time).toLocaleTimeString();
+  const row = document.createElement("div");
+  row.innerHTML = `<time>${t}</time><span class="n-${n.kind}">${esc(n.text)}</span>`;
+  list.prepend(row);
+  while (list.children.length > 200) list.lastChild.remove();
+  if (n.kind !== "keys") $("watch-now").innerHTML = `<span class="n-${n.kind}">${esc(n.text)}</span>`;
+}
+fetch("/api/narration").then(r => r.json()).then(ns => ns.forEach(addNarration));
+document.addEventListener("tabchange", e => watchOn(e.detail === "watch"));
+
 // ---------- SSE ----------
 function connect() {
   const es = new EventSource("/api/events");
@@ -520,7 +631,8 @@ function connect() {
   es.addEventListener("combat", e => addCombat(JSON.parse(e.data).data));
   es.addEventListener("log", e => { const v = JSON.parse(e.data); addLog(v.time, v.data); });
   es.addEventListener("config", e => { CFG = JSON.parse(e.data).data; fillConfig(); if (window.NET) NET.snapshot(SNAP); });
-  es.addEventListener("quest", () => loadQuestList());
+  es.addEventListener("quest", () => loadQuestList().then(() => CFG && renderOffers()));
+  es.addEventListener("narration", e => addNarration(JSON.parse(e.data).data));
   es.addEventListener("session", e => { const d = JSON.parse(e.data).data; if (d.action === "disconnect" && window.NET) NET.disconnected(d.session); });
 }
 
@@ -571,64 +683,11 @@ async function saveConfig() {
   if (r.ok) { CFG = j; fillConfig(); }
 }
 
-// ---------- quests ----------
+// ---------- quests (offered list on Server Controls) ----------
+// The quest editor tab is parked for now; /api/quests still serves the list
+// and the editing endpoints (the testrunner uses them).
 async function loadQuestList() {
   QUESTS = await (await fetch("/api/quests")).json() || [];
-  const cur = $("q-select").value;
-  $("q-select").innerHTML = QUESTS.map(q => `<option value="${esc(q.id)}">${esc(q.name)} (${esc(q.id)})</option>`).join("");
-  if (cur) $("q-select").value = cur;
-  if (!QUEST && QUESTS.length) loadQuest(QUESTS[0].id);
-}
-async function loadQuest(id) { QUEST = await (await fetch("/api/quests/" + encodeURIComponent(id))).json(); renderQuest(); }
-function renderQuest() {
-  const q = QUEST;
-  const lines = q.generated
-    ? (q.dialogue||[]).map((d,i) => `<label>${["Briefing (Pioneer 2)","Arrival (Forest 1)"][i] || "Line "+(i+1)}</label><textarea oninput="QUEST.dialogue[${i}]=this.value;$('pd${i}').innerHTML=psoPreview(this.value)">${esc(d)}</textarea><div class="preview" id="pd${i}">${psoPreview(d)}</div>`).join("")
-    : (q.strings||[]).map((s,i) => `<label>String @${s.offset} (opcode ${s.opcode.toString(16)})</label><textarea oninput="QUEST.strings[${i}].text=this.value">${esc(s.text)}</textarea>`).join("") || `<div class="empty">No dialogue strings detected in this script.</div>`;
-  $("q-form").innerHTML = `
-    <div class="row"><div><label>Title (max 31)</label><input maxlength="31" value="${esc(q.name)}" oninput="QUEST.name=this.value"></div>
-    <div style="flex:0 0 90px"><label>Number</label><input type="number" value="${q.number}" oninput="QUEST.number=+this.value"></div></div>
-    <label>Short description (quest list)</label><textarea oninput="QUEST.short_description=this.value">${esc(q.short_description)}</textarea>
-    <label>Long description (shown when highlighted)</label><textarea oninput="QUEST.long_description=this.value">${esc(q.long_description)}</textarea>
-    <h2 style="margin-top:14px">NPC / window dialogue</h2>${lines}
-    <button class="btn" onclick="saveQuest()">Save &amp; compile (PRS)</button>
-    <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/bin">⬇ .bin</a>
-    <a class="btn sec2" style="display:inline-block;text-decoration:none;padding:7px 12px" href="/api/quests/${encodeURIComponent(q.id)}/dat">⬇ .dat</a>
-    <button class="btn sec2" onclick="resetQuest()">Reset built-in</button>
-    <span class="msg" id="m-quest"></span>`;
-  renderEnemies();
-}
-function renderEnemies() {
-  const opts = (sel) => META.enemies.map(e => `<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join("");
-  $("q-enemies").innerHTML = QUEST.floors.map((f, fi) => {
-    const waves = {};
-    (f.enemies||[]).forEach(e => { const k = `room ${e.room} · wave ${e.wave}`; waves[k] = (waves[k]||0) + 1; });
-    return `<h2>${esc(META.floors[f.floor] || "Floor " + f.floor)} — ${(f.enemies||[]).length} enemies, ${(f.objects||[]).length} objects, ${(f.events||[]).length} wave events</h2>
-    <div class="sub">${Object.entries(waves).map(([k,v]) => `<span class="pill">${k}: ${v}</span>`).join(" ")}</div>
-    ${(f.enemies||[]).length ? `<table class="enemy-table"><tr><th>Type</th><th>Variant</th><th>Room</th><th>Wave</th><th>X</th><th>Y</th><th>Z</th><th></th></tr>` +
-      f.enemies.map((e, ei) => `<tr>
-        <td><select onchange="setE(${fi},${ei},'type',+this.value)">${opts(e.type)}${META.enemies.some(x=>x.id===e.type)?"":`<option selected value="${e.type}">0x${e.type.toString(16)}</option>`}</select></td>
-        <td><input type="number" style="width:52px" value="${e.param6}" title="Booma: 0 Booma, 1 Gobooma, 2 Gigobooma" onchange="setE(${fi},${ei},'param6',+this.value)"></td>
-        <td><input type="number" style="width:52px" value="${e.room}" onchange="setE(${fi},${ei},'room',+this.value)"></td>
-        <td><input type="number" style="width:52px" value="${e.wave}" onchange="setE(${fi},${ei},'wave',+this.value);setE(${fi},${ei},'wave2',+this.value)"></td>
-        ${["x","y","z"].map(a => `<td><input type="number" style="width:70px" step="0.1" value="${e.pos[a].toFixed(1)}" onchange="QUEST.floors[${fi}].enemies[${ei}].pos.${a}=+this.value"></td>`).join("")}
-        <td><button class="btn sec2 small" title="duplicate" onclick="dupE(${fi},${ei})">⧉</button> <button class="btn sec2 small" title="delete" onclick="QUEST.floors[${fi}].enemies.splice(${ei},1);renderEnemies()">✕</button></td></tr>`).join("") + `</table>` : `<div class="empty">no enemies on this floor</div>`}`;
-  }).join("<hr style='border-color:var(--line)'>");
-}
-function setE(fi, ei, k, v) { QUEST.floors[fi].enemies[ei][k] = v; }
-function dupE(fi, ei) { const e = JSON.parse(JSON.stringify(QUEST.floors[fi].enemies[ei])); e.pos.x += 12; QUEST.floors[fi].enemies.splice(ei+1, 0, e); renderEnemies(); }
-async function saveQuest() {
-  const r = await fetch("/api/quests/" + encodeURIComponent(QUEST.id), {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(QUEST)});
-  const j = await r.json();
-  $("m-quest").className = "msg " + (r.ok ? "ok" : "err");
-  $("m-quest").textContent = r.ok ? `Saved. .bin ${j.bin_plain}→${j.bin_size} bytes, .dat ${j.dat_plain}→${j.dat_size} bytes (PRS). Next quest start uses it.` : j.error;
-  if (r.ok) { await loadQuestList(); }
-}
-async function resetQuest() { const r = await fetch(`/api/quests/${encodeURIComponent(QUEST.id)}/reset`, {method:"POST"}); if (r.ok) loadQuest(QUEST.id); else $("m-quest").textContent = (await r.json()).error; }
-async function importQuest() {
-  const fd = new FormData(); fd.append("bin", $("q-bin").files[0]); fd.append("dat", $("q-dat").files[0]);
-  const r = await fetch("/api/quests/import", {method:"POST", body: fd}); const j = await r.json();
-  if (r.ok) { $("q-import").style.display = "none"; await loadQuestList(); loadQuest(j.id); } else alert(j.error);
 }
 
 (async function init() {
@@ -642,8 +701,9 @@ async function importQuest() {
     renderSnapshot(await (await fetch("/api/snapshot")).json());
     (await (await fetch("/api/logs")).json()).forEach(v => addLog(v.time, v.data));
     $("conn").textContent = "static";
-    if (qs.get("tab")) document.querySelector(`nav button[data-tab=${qs.get("tab")}]`)?.click();
   } else connect();
+  // ?tab=watch etc. opens a tab directly (bookmarkable).
+  if (/^[a-z]+$/.test(qs.get("tab") || "")) showTab(qs.get("tab"));
 })();
 </script>
 <script src="/static/packets.js"></script>
@@ -653,5 +713,6 @@ async function importQuest() {
 <script src="/static/player.js"></script>
 <script src="/static/gamedata.js"></script>
 <script src="/static/history.js"></script>
+<script src="/static/overview.js"></script>
 </body>
 </html>

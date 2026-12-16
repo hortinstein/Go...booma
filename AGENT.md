@@ -24,6 +24,7 @@ Last checked against commit `000c8adab70d` (2026-12-05).
 | Accounts, serial numbers, guild card numbers | `src/Account.cc`, `src/DCSerialNumbers.hh` | `internal/world/world.go` (`AssignGuildCard`) |
 | Quest `.bin` header and script opcodes | `src/QuestScript.hh` | `internal/quest/bin.go` |
 | PRS compression | `src/Compression.cc` | `internal/prs` |
+| Drop tables (`ITEMPT`/`ITEMRT`), rare rate byte | `src/CommonItemSet.hh`, `src/RareItemSet.cc` | `internal/gamedata/loot.go` |
 
 When you add or change a packet layout, also annotate it in
 `internal/protocol/describe.go` (the dashboard's Packets tab shows those
@@ -105,7 +106,7 @@ newserv's default value rather than inventing a meaning.
 - Recordings (2026-12): every game is saved to `data/sessions` (git-ignored).
   To check a new decoder against real traffic, grep the JSON lines for the
   subcommand (`grep -oE '"p":"6[02]00[0-9a-f]{4}5f[0-9a-f]*'`) and open the
-  game in Session history; the packet table there lists what isn't decoded
+  game in History; the packet table there lists what isn't decoded
   yet. Login packets are redacted on disk; keep it that way (and never quote
   `connections.jsonl` lines from a real console anywhere else).
 - Finding a route on a real client: render `data/maps/<key>.svg` (origin in
@@ -120,6 +121,36 @@ newserv's default value rather than inventing a meaning.
   position from `/api/players/{session}`, pick the keypad direction
   relative to the measured heading. The camera follows the player, so fixed
   directions drift.
+- Pixelbook Go / Crostini (2026-12): start RetroArch with
+  `scripts/headless_retroarch.sh` (otherwise it opens on the real screen
+  through Wayland). Build a setcap `bogoma` into the git-ignored `bin/`, not
+  `/tmp` (mounted `nosuid`, so file capabilities are ignored). Don't
+  `pkill -f`/`pgrep -f` a pattern that also appears in your own shell
+  command line: it kills the shell.
+- Watch tab: run `bogoma -screen :99` and open `http://localhost:8080/?tab=watch`
+  to show the person the emulator live. Say what you're doing with
+  `curl -d 'Walking to the guild counter' localhost:8080/api/narration` (or
+  JSON `{"text":..., "kind":"say|keys|ok|problem"}`); post button presses as
+  `keys`. Headless `chromium --screenshot` exits before the first frame
+  arrives, so check the video with `/api/screen.jpg` instead.
+- Soft keyboard (serial, access key, names, team name): **A** types the
+  highlighted key, B deletes, Start does nothing; move to the bottom row's
+  Enter and press A. From Enter, Up lands on `9`.
+- Hunter's Guild (verified 2026-12): a new game puts players on the
+  section 10 spawn points (`0x0000` objects in `MAP_CITY00_00O.DAT`). The
+  clerk is the only NPC in that room, type `0x1D`, at world ≈ (179, 342);
+  step toward it with the position loop below and press A, then A through
+  three lines to reach the categories. B at the list leaves the guild.
+- Quest text colours (verified 2026-12): `window_msg` draws a **white**
+  box, so `$C7` (white) is invisible there; `$C0`–`$C6` and `$C8` show,
+  and `$C9` draws nothing. Banners, ship info and quest descriptions are on
+  dark windows, where `$C7` is right. (The parked quest editor tab previewed
+  dialogue on white for this reason; it is in git history before the
+  Overview tab was added.)
+- Guild card exchange (verified 2026-12): `mockclient -scenario lobby -stay
+  -card-to <name>` sends the bot's card to a real client, which asks "Do you
+  receive Guild Card?"; the real client sends back with Start → Chat → Guild
+  Card → MY Card → Send. Both show in the dashboard's exchanges.
 - Codespaces port forwarding probes the listening ports every few seconds.
   Those show up as short sessions with `unexpected EOF` and fill the
   dashboard's packet log. They aren't clients.
