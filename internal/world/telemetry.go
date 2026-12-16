@@ -453,6 +453,7 @@ type PlayerView struct {
 	Position  [3]float32           `json:"position"`
 	Combat    Combat               `json:"combat"`
 	Bot       bool                 `json:"bot"`
+	NPC       bool                 `json:"npc,omitempty"`  // a server-side bot
 	Look      *protocol.Appearance `json:"look,omitempty"` // character-creation look
 }
 
@@ -467,7 +468,7 @@ func (w *World) playerViewLocked(p *Player) PlayerView {
 	v := PlayerView{SessionID: p.SessionID, Addr: p.Addr, Connected: time.Since(p.ConnectedAt).Round(time.Second).String(),
 		Stage: p.Stage, GuildCard: p.GuildCard, Name: p.Name(), Ship: p.Ship, Block: p.Block, Room: p.room.Label(),
 		RoomID: p.room.id(), ClientID: p.ClientID, Floor: protocol.FloorName(p.Floor), Position: [3]float32{p.X, p.Y, p.Z}, Combat: p.Combat,
-		Bot: p.Bot}
+		Bot: p.Bot, NPC: p.NPC}
 	if p.HPKnown {
 		hp := p.CurrentHP
 		v.HP = &hp

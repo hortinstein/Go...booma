@@ -69,6 +69,20 @@ input[type=checkbox]{width:auto}
 .preview.window{background:#fff;color:#000}
 .msg{font-size:12px;margin-left:10px}
 .ok{color:var(--ok)}.err{color:var(--bad)}
+/* Bots tab */
+.bt-layout{display:grid;grid-template-columns:minmax(340px,5fr) 7fr;gap:14px;align-items:start}
+.bt-layout>div{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (max-width:1000px){.bt-layout{grid-template-columns:1fr}}
+.bt-row{display:flex;gap:6px;align-items:center;margin:6px 0}.bt-row input{flex:1}.bt-row select{width:auto;max-width:40%}
+.bt-row .btn{margin:0;white-space:nowrap}
+.bt-bot{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.bt-bot:hover{background:var(--panel2)}.bt-bot.sel{background:#2a2410;box-shadow:inset 3px 0 var(--acc)}
+.bt-bot .grow{flex:1;min-width:0}
+.bt-on{color:var(--ok)}.bt-off{color:var(--dim)}
+.bt-rules td{padding:2px 3px;vertical-align:top}.bt-rules input{padding:3px 5px;font-size:13px}
+.bt-script{min-height:150px}
+.bt-line{color:var(--acc)}
+.feed .k-say{color:var(--fg)}.feed .k-heard{color:var(--dim)}.feed .k-drop{color:var(--ok)}.feed .k-queued{color:var(--blue)}.feed .k-error{color:var(--bad)}
 /* Watch tab */
 .watch{max-width:960px;margin:0 auto}
 /* The video keeps 4:3 and shrinks with the window in both directions, leaving
@@ -439,6 +453,30 @@ img.ico.sm{width:22px;height:22px}
 <section class="tab" id="tab-history">
   <div class="card"><h2>Recorded games <span class="sub">every packet of every game, saved in data/sessions · click one to replay it</span></h2><div id="hs-list"></div></div>
 </section>
+<!-- ============ Bots: server-side bots (bots.js) ============ -->
+<section class="tab" id="tab-bots">
+  <div class="bt-layout">
+    <div>
+      <div class="card"><h2>Bots <button class="btn small" style="float:right" onclick="btNew()">+ New bot</button></h2><div id="bt-list"></div></div>
+      <div class="card" id="bt-control" hidden><h2>Drive <span id="bt-cname"></span></h2>
+        <div class="bt-row"><input id="bt-say" placeholder="Say something ($C6 colours work)" onkeydown="if (event.key === 'Enter') btAct('say')"><button class="btn small" onclick="btAct('say')">Say</button></div>
+        <div class="bt-row"><input id="bt-item" placeholder="Item: Saber +3, Monomate x5, 500 meseta, 000105…" onkeydown="if (event.key === 'Enter') btAct('drop')">
+          <select id="bt-target"></select><button class="btn small" onclick="btAct('drop')">Drop</button></div>
+        <div class="bt-row"><select id="bt-who"></select>
+          <button class="btn small sec2" onclick="btAct('goto')" title="run over to them (same room)">Go to</button>
+          <button class="btn small sec2" onclick="btAct('follow')" title="join the game they are in">Join their game</button>
+          <button class="btn small sec2" onclick="btAct('home')" title="back to the bot's lobby">Home</button></div>
+        <span class="msg" id="bt-cmsg"></span>
+      </div>
+      <div class="card"><h2>Activity</h2><div class="feed" id="bt-activity"></div></div>
+    </div>
+    <div>
+      <div class="card" id="bt-editor"><div class="empty">Pick a bot, or make a new one.</div></div>
+      <div class="card"><h2>Waiting to be delivered <span class="sub">drops for players who weren't in a game yet</span></h2><div id="bt-pending"></div></div>
+      <div class="card"><h2>Bot items players hold <span class="sub">tagged items found in connected characters' inventories (as of their last 61/98)</span></h2><div id="bt-held"></div></div>
+    </div>
+  </div>
+</section>
 <section class="tab" id="tab-enemies">
   <div class="card"><div class="gd-tools"><span class="sub" id="en-note"></span></div><div id="en-grid" class="gd-grid big"></div></div>
 </section>
@@ -485,6 +523,7 @@ const GROUPS = [
   {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
   {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"]]},
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
+  {id: "bots", label: "Bots", tabs: [["bots", "Bots"]]},
   {id: "history", label: "History", tabs: [["history", "Recorded games"]]},
   {id: "data", label: "Game data", tabs: [["items", "Items & drops"], ["enemies", "Enemies"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
@@ -727,5 +766,6 @@ async function loadQuestList() {
 <script src="/static/gamedata.js"></script>
 <script src="/static/history.js"></script>
 <script src="/static/overview.js"></script>
+<script src="/static/bots.js"></script>
 </body>
 </html>

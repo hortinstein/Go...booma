@@ -1,0 +1,138 @@
+package bots
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestParseScript(t *testing.T) {
+	steps, err := ParseScript("# hello\nsay Hi there\nwait 2.5\nmove 10 -20\ngoto nearest\nface 90\ndrop Saber +3 for Bogo\ndrop Monomate x2\nfollow nearest\nhome\nstop\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := []string{}
+	for _, s := range steps {
+		ops = append(ops, s.Op)
+	}
+	if got := strings.Join(ops, ","); got != "say,wait,move,goto,face,drop,drop,follow,home,stop" {
+		t.Fatalf("ops %s", got)
+	}
+	if steps[0].Line != 2 || steps[0].Text != "Hi there" || steps[1].Num[0] != 2.5 || steps[2].Num[1] != -20 {
+		t.Errorf("parsed %+v", steps[:3])
+	}
+	if steps[5].Item != "Saber +3" || steps[5].Text != "Bogo" || steps[6].Text != "nearest" {
+		t.Errorf("drops %+v %+v", steps[5], steps[6])
+	}
+	for _, bad := range []string{"jump", "wait", "wait soon", "move 1", "say", "goto", "drop"} {
+		if _, err := ParseScript(bad); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+func TestParseItem(t *testing.T) {
+	for _, c := range []struct {
+		spec string
+		hex  [12]byte
+		name string
+	}{
+		{"Saber", [12]byte{0, 1, 0}, "Saber"},
+		{"saber +5", [12]byte{0, 1, 0, 5}, "Saber +5"},
+		{"Monomate x3", [12]byte{3, 0, 0, 0, 0, 3}, "Monomate x3"},
+		{"trimate", [12]byte{3, 0, 2, 0, 0, 1}, "Trimate"},
+		{"Frame", [12]byte{1, 1, 0}, "Frame"},
+		{"000105", [12]byte{0, 1, 5}, "Weapon 000105"},
+	} {
+		it, err := ParseItem(c.spec, nil)
+		if err != nil {
+			t.Errorf("%s: %v", c.spec, err)
+			continue
+		}
+		if it.Data1 != c.hex || it.Name != c.name {
+			t.Errorf("%s: % X %q", c.spec, it.Data1, it.Name)
+		}
+	}
+	m, err := ParseItem("500 meseta", nil)
+	if err != nil || m.Meseta != 500 || m.Data1[0] != 4 {
+		t.Errorf("meseta: %+v %v", m, err)
+	}
+	for _, bad := range []string{"", "Excalibur", "Mono", "Saber x2", "Monomate +1", "Monomate x11", "05000000", "0 meseta", "Mon"} {
+		if _, err := ParseItem(bad, nil); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+func TestTags(t *testing.T) {
+	saber := [12]byte{0, 1, 0}
+	d2 := MakeTag(7, 0x1234)
+	if d2 != [4]byte{0xB0, 7, 0x34, 0x12} {
+		t.Fatalf("tag % X", d2)
+	}
+	tag, n, ok := ReadTag(saber, d2)
+	if !ok || tag != 7 || n != 0x1234 {
+		t.Errorf("read %d %d %v", tag, n, ok)
+	}
+	if _, _, ok := ReadTag(saber, [4]byte{}); ok {
+		t.Error("untagged item read as tagged")
+	}
+	if _, _, ok := ReadTag([12]byte{2, 1}, d2); ok {
+		t.Error("a mag's data2 read as a tag")
+	}
+}
+
+func TestRules(t *testing.T) {
+	r := Rule{Match: "gift | present"}
+	if !r.Matches("Can I have a GIFT?") || !r.Matches("present pls") || r.Matches("hello") {
+		t.Error("match")
+	}
+	if !(Rule{Match: "*"}).Matches("anything") {
+		t.Error("* should match")
+	}
+	if got := Fill("Hi {name}, {bot} has {item}", "Bogo", "Gifty", "a Saber"); got != "Hi Bogo, Gifty has a Saber" {
+		t.Error(got)
+	}
+}
+
+func TestStore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bots.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.Put(Example())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ID != "gifty" || a.Tag != 1 {
+		t.Fatalf("created %+v", a)
+	}
+	b := Example()
+	if _, err := s.Put(b); err == nil {
+		t.Error("duplicate name accepted")
+	}
+	b.Name = "Gifty Two"
+	if b, err = s.Put(b); err != nil || b.ID != "gifty-two" || b.Tag != 2 {
+		t.Fatalf("second %+v %v", b, err)
+	}
+	bad := Example()
+	bad.Name, bad.Script = "Broken", "dance"
+	if _, err := s.Put(bad); err == nil {
+		t.Error("bad script accepted")
+	}
+	bad.Script, bad.Rules = "", []Rule{{Match: "x", Drop: "Excalibur"}}
+	if _, err := s.Put(bad); err == nil {
+		t.Error("bad drop accepted")
+	}
+	s2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s2.List()) != 2 {
+		t.Fatalf("reloaded %d", len(s2.List()))
+	}
+	if d, ok := s2.ByTag(2); !ok || d.Name != "Gifty Two" {
+		t.Errorf("by tag: %+v", d)
+	}
+}

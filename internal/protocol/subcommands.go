@@ -185,3 +185,28 @@ func BuildUnlockFloor(floor uint8) []byte {
 	}
 	return b.B
 }
+
+// Movement builders for server-side bots (newserv CommandFormats.hh).
+
+// BuildStopAt builds 6x3E (G_StopAtPosition_6x3E, 0x18): the player stands
+// at a position, facing angle (0x10000 is a full turn).
+func BuildStopAt(clientID int, floor int16, x, y, z float32, angle uint16) []byte {
+	b := &Builder{}
+	b.U8(SubStopMoving).U8(0x18 / 4).U16(uint16(clientID)).U16(0).U16(angle).U16(uint16(floor)).U16(0).F32(x).F32(y).F32(z)
+	return b.B
+}
+
+// BuildRun builds 6x42 (G_MoveToPosition_6x41_6x42, 0x0C): the player runs
+// towards x, z on its floor. Clients send one every few frames while
+// running, so a long run is a series of these followed by a 6x3E.
+func BuildRun(clientID int, x, z float32) []byte {
+	return (&Builder{}).U8(SubRun).U8(0x0C / 4).U16(uint16(clientID)).F32(x).F32(z).B
+}
+
+// BuildPlacePlayer builds 6x20 (G_SetPosition_6x20, 0x18): what players
+// already in a room answer when a newcomer's 6x1F asks where they are.
+func BuildPlacePlayer(clientID int, floor int32, x, y, z float32, angle uint32) []byte {
+	b := &Builder{}
+	b.U8(SubSetPosition20).U8(0x18 / 4).U16(uint16(clientID)).U32(uint32(floor)).F32(x).F32(y).F32(z).U32(angle)
+	return b.B
+}

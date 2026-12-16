@@ -430,6 +430,7 @@ func (it Item) Category() string {
 type Item struct {
 	Data1    [12]byte
 	ID       uint32
+	Data2    [4]byte // mag stats, else normally zero (BoGoma bots put a tag here)
 	Equipped bool
 }
 
@@ -482,6 +483,7 @@ func ParseCharacter(p []byte) (Character, error) {
 		it.Equipped = U32At(raw, base+4)&8 != 0
 		copy(it.Data1[:], raw[base+8:base+20])
 		it.ID = U32At(raw, base+20)
+		copy(it.Data2[:], raw[base+24:base+28])
 		c.Items = append(c.Items, it)
 	}
 	return c, nil

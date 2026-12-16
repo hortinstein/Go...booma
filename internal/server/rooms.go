@@ -14,7 +14,10 @@ import (
 
 // notifyLeave tells the remaining members of a room that someone left
 // (69 for lobbies, 66 for games).
-func (s *Session) notifyLeave(res world.LeaveResult) {
+func (s *Session) notifyLeave(res world.LeaveResult) { s.srv.notifyLeave(s.player, res) }
+
+// notifyLeave tells the rest of a room that from left it.
+func (srv *Server) notifyLeave(from *world.Player, res world.LeaveResult) {
 	if res.Room == nil {
 		return
 	}
@@ -24,7 +27,7 @@ func (s *Session) notifyLeave(res world.LeaveResult) {
 	}
 	payload := protocol.LeaveLobby(byte(res.ClientID), byte(res.Leader))
 	for _, m := range res.Remaining {
-		m.Relay(s.player, cmd, byte(res.ClientID), payload)
+		m.Relay(from, cmd, byte(res.ClientID), payload)
 	}
 }
 

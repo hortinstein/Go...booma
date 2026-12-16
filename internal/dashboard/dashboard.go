@@ -36,6 +36,7 @@ import (
 	"bogoma/internal/gamedata"
 	"bogoma/internal/protocol"
 	"bogoma/internal/quest"
+	"bogoma/internal/server"
 	"bogoma/internal/stats"
 	"bogoma/internal/world"
 )
@@ -65,6 +66,8 @@ type Dashboard struct {
 	loot     atomic.Pointer[gamedata.Loot]     // drop tables; nil without disc data
 
 	screen screen // Watch tab: emulator video and narration (screen.go)
+
+	bots *server.Bots // Bots tab (bots.go); nil: not enabled
 }
 
 // SetMapsDir sets the directory holding map images and maps.json.
@@ -134,6 +137,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 		defer d.logMu.Unlock()
 		writeJSON(w, http.StatusOK, append([]world.Event{}, d.logTail...))
 	})
+	d.routeBots()
 	d.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
 	cfg.Subscribe(func(c config.Config) { w.Broker.Publish(world.EvConfig, c) })
 	go d.keepLogs()
