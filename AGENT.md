@@ -57,6 +57,9 @@ regression tests built from captured bytes (`TestParseRealDCv2Login`).
 | `6x5F`, `6x5D`, `6x59`, `6x5A`, `6x29` | `G_*` structs | checked (12-minute Forest 1 game). `6x2A` (player drops an item) is newserv's layout, unchecked. The decoders are in `internal/protocol/items.go`, shared by `world` and `history` |
 | `6x0A`, `6x4B/4C`, `6x4D`, `6x1F/20/21`, `6x3E/3F/40/42` | `G_*` structs | offsets in `subcommands.go` match |
 | `0x61` (DCv2) | `C_CharacterData_DCv2_61_98`, 0x4F0 | matches; name, class, Section ID, stats and items decode correctly |
+| Item data2 (the last 4 bytes of an item) | weapons, armor and tools leave it zero; mags and meseta use it | **not stored by a DCv2 client**: a server-dropped item with data2 set comes back zero in 6x70 after pickup and in 61 after saving, and mags carry zeros there too (v2 packs mag data into data1) |
+| Spare item bytes (checked 2026-12, server drops, pickup, memory card) | n/a | weapon byte 11 (amount of an empty third attribute) is kept and the weapon looks and equips normally: server bots put their tag there. Weapon byte 5 and armor byte 3 are kept but make the item "????" (can't equip). Armor bytes 10-11 are cleared on pickup |
+| Server-made drops | `$item`: 6x5D from the server, item ID from 0xCC000000 | work as is: the item appears, the leader's client grants the pickup (6x59) and the ID is saved to the memory card until the next game renumbers it |
 | Quest header 0x0C/0x0E/0x11 | `unknown_a1..a3` | still unknown; write 0xFFFF, 0xFFFF, 0 as newserv does |
 
 When newserv itself says "unknown", leave the field named `unknown` with
@@ -153,6 +156,17 @@ newserv's default value rather than inventing a meaning.
   -card-to <name>` sends the bot's card to a real client, which asks "Do you
   receive Guild Card?"; the real client sends back with Start → Chat → Guild
   Card → MY Card → Send. Both show in the dashboard's exchanges.
+- Server bots (2026-12, `internal/bots`, Bots tab): a bot entering a lobby
+  (68) shows on a real client with its model, name and chat bubbles; the
+  client places it until the bot sends a position, and a newcomer's 6x1F
+  gets the bot's 6x20. A bot joining a real player's game (65) gets the
+  leader's state burst (6x6B-6x72) and is ignored; the joining
+  player's 6x3F right after the 65 can be missed, leaving the bot
+  invisible (a later 6x3F/6x42 shows it), so the bot sends it again 4 s
+  later. Never let a bot lead a game: it can't send a joiner the game
+  state, so it leaves when the last real player does. After a bot leaves
+  and re-enters a lobby the real client also drew an orange name label
+  over the counter; not understood yet.
 - Codespaces port forwarding probes the listening ports every few seconds.
   Those show up as short sessions with `unexpected EOF` and fill the
   dashboard's packet log. They aren't clients.

@@ -139,7 +139,7 @@ func TestServerBot(t *testing.T) {
 	}
 	a.Move(0, 10, 0, 20)
 	d := expectDrop(t, a)
-	if d.Item.ID != 0xCC000000 || d.Item.Data1 != [12]byte{0, 1, 0, 3} || d.Item.Data2 != bots.MakeTag(def.Tag, 1) {
+	if d.Item.ID != 0xCC000000 || d.Item.Data1 != [12]byte{0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, def.Tag} || d.Item.Data2 != [4]byte{} {
 		t.Fatalf("drop %+v", d.Item)
 	}
 	if d.X != 18 || d.Z != 28 || d.Floor != 0 {
@@ -161,7 +161,7 @@ func TestServerBot(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = expectDrop(t, a)
-	if d.Item.ID != 0xCC000001 || d.Item.Data1[5] != 2 || d.Item.Data2[1] != def.Tag {
+	if d.Item.ID != 0xCC000001 || d.Item.Data1[5] != 2 || d.Item.Data1[11] != 0 {
 		t.Fatalf("second drop %+v", d.Item)
 	}
 	// Picking it up is attributed to the bot.
@@ -189,16 +189,28 @@ func TestServerBot(t *testing.T) {
 	}
 }
 
-// TestInventoryData2 checks that data2 (where bots put their tag) is read
-// from character data.
-func TestInventoryData2(t *testing.T) {
-	raw := protocol.NewCharacterRaw("Tagged", 0, 0, 1, 0)
-	copy(raw[4+24:], []byte{0xB0, 9, 1, 0})
-	c, err := protocol.ParseCharacter(raw)
+// TestHeldTagged checks that a tagged weapon in a character's 61 is found.
+func TestHeldTagged(t *testing.T) {
+	srv, loginAddr := startServer(t)
+	store, _ := bots.Open("")
+	b := srv.NewBots(store)
+	def, err := b.Put(bots.Example())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tag, n, ok := bots.ReadTag(c.Items[0].Data1, c.Items[0].Data2); !ok || tag != 9 || n != 1 {
-		t.Fatalf("% X: %d %d %v", c.Items[0].Data2, tag, n, ok)
+	a := mockclient.New("Alice")
+	ship, _ := a.LoginGate(loginAddr, 0)
+	if err := a.EnterShip(ship, 1); err != nil {
+		t.Fatal(err)
 	}
+	defer a.Close()
+	// The mock's character holds one Saber; mark it as the bot's and
+	// send the character again, as a client does with 98.
+	raw := protocol.NewCharacterRaw("Alice", 0, 6, 10, 0)
+	raw[4+8+11] = def.Tag
+	a.Send(protocol.CmdLeaveGameReq, 0, raw)
+	waitFor(t, "the tagged Saber", func() bool {
+		h := b.View().Held
+		return len(h) == 1 && h[0].Player == "Alice" && h[0].Bot == "Gifty"
+	})
 }

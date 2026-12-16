@@ -31,7 +31,6 @@ type Bots struct {
 	running  map[string]*botRun
 	pending  []pendingDrop
 	activity []BotActivity
-	serial   map[byte]uint16
 	started  bool
 }
 
@@ -60,7 +59,7 @@ const pendingLifetime = 2 * time.Hour
 
 // NewBots attaches a bot runner to the server.
 func (s *Server) NewBots(store *bots.Store) *Bots {
-	b := &Bots{srv: s, Store: store, running: map[string]*botRun{}, serial: map[byte]uint16{}}
+	b := &Bots{srv: s, Store: store, running: map[string]*botRun{}}
 	s.Bots = b
 	return b
 }
@@ -334,6 +333,18 @@ func (b *Bots) visitGame(r *botRun, target *world.Player) error {
 	b.note(r.name(), "move", fmt.Sprintf("joined %s as client %d", jr.Room.Label(), jr.ClientID))
 	if at.Known {
 		r.place(at.Floor, at.X+20, at.Y, at.Z+20)
+		// A real client may still be handling the join (the leader sends
+		// the newcomer the game's state first) and miss that 6x3F: the
+		// bot then stays invisible until it next moves. Say it again.
+		room := at.Room.ID
+		go func() {
+			if !r.sleep(4 * time.Second) {
+				return
+			}
+			if now := w.WhereIs(r.p); now.InGame && now.Room.ID == room && now.Known {
+				r.place(now.Floor, now.X, now.Y, now.Z)
+			}
+		}()
 	}
 	return nil
 }
@@ -602,13 +613,8 @@ func (b *Bots) deliver(def bots.Def, from, p *world.Player, it bots.Item) error 
 	}
 	fi := protocol.FloorItem{Data1: it.Data1, Amount: it.Meseta}
 	tagged := ""
-	if def.Tag != 0 && bots.Taggable(it.Data1) {
-		b.mu.Lock()
-		b.serial[def.Tag]++
-		n := b.serial[def.Tag]
-		b.mu.Unlock()
-		fi.Data2 = bots.MakeTag(def.Tag, n)
-		tagged = fmt.Sprintf(", tag %02X %02X %02X %02X", fi.Data2[0], fi.Data2[1], fi.Data2[2], fi.Data2[3])
+	if bots.SetTag(&fi.Data1, def.Tag) {
+		tagged = fmt.Sprintf(", tagged %02X in byte 11", def.Tag)
 	}
 	payload, to, dropped, err := b.srv.World.ServerDrop(p, fi, def.Name)
 	if err != nil {
@@ -848,9 +854,8 @@ type HeldTagged struct {
 	Player string `json:"player"`
 	Bot    string `json:"bot"`
 	Tag    int    `json:"tag"`
-	Serial int    `json:"serial"`
 	Item   string `json:"item"`
-	Data   string `json:"data"` // all 16 bytes, hex
+	Data   string `json:"data"` // data1, hex
 }
 
 // BotsView is GET /api/bots.
@@ -887,7 +892,7 @@ func (b *Bots) View() BotsView {
 	b.mu.Unlock()
 	cat := b.catalog()
 	for _, h := range w.Inventories() {
-		tag, serial, ok := bots.ReadTag(h.Item.Data1, h.Item.Data2)
+		tag, ok := bots.ReadTag(h.Item.Data1)
 		if !ok {
 			continue
 		}
@@ -900,8 +905,8 @@ func (b *Bots) View() BotsView {
 		if desc.Detail != "" {
 			item += " " + desc.Detail
 		}
-		v.Held = append(v.Held, HeldTagged{Player: h.Player, Bot: name, Tag: int(tag), Serial: int(serial), Item: item,
-			Data: fmt.Sprintf("% X | % X", h.Item.Data1[:], h.Item.Data2[:])})
+		v.Held = append(v.Held, HeldTagged{Player: h.Player, Bot: name, Tag: int(tag), Item: item,
+			Data: fmt.Sprintf("% X", h.Item.Data1[:])})
 	}
 	return v
 }

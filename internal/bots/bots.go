@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"bogoma/internal/gamedata"
@@ -43,7 +44,8 @@ type Def struct {
 	Script string `json:"script"`
 	// Rules answer chat; the first rule that matches wins.
 	Rules []Rule `json:"rules"`
-	// Tag marks the items this bot drops (see Tag). 0 leaves them unmarked.
+	// Tag marks the weapons this bot drops (see SetTag). 0 leaves them
+	// unmarked.
 	Tag byte `json:"tag"`
 }
 
@@ -62,16 +64,24 @@ type Rule struct {
 	Cooldown int `json:"cooldown"`
 }
 
-// Matches reports whether the rule answers text.
+// Matches reports whether the rule answers text: one of its words or
+// phrases appears in it as whole words ("hi" doesn't match "this").
 func (r Rule) Matches(text string) bool {
-	text = strings.ToLower(text)
+	text = " " + strings.Join(words(text), " ") + " "
 	for _, w := range strings.Split(r.Match, "|") {
-		w = strings.ToLower(strings.TrimSpace(w))
-		if w == "*" || (w != "" && strings.Contains(text, w)) {
+		if strings.TrimSpace(w) == "*" {
+			return true
+		}
+		if ws := words(w); len(ws) > 0 && strings.Contains(text, " "+strings.Join(ws, " ")+" ") {
 			return true
 		}
 	}
 	return false
+}
+
+// words lowercases s and splits it at anything but letters and digits.
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 // Fill replaces {name}, {bot} and {item} in a reply.

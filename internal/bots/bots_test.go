@@ -65,27 +65,36 @@ func TestParseItem(t *testing.T) {
 }
 
 func TestTags(t *testing.T) {
-	saber := [12]byte{0, 1, 0}
-	d2 := MakeTag(7, 0x1234)
-	if d2 != [4]byte{0xB0, 7, 0x34, 0x12} {
-		t.Fatalf("tag % X", d2)
+	saber := [12]byte{0, 1, 0, 3}
+	if !SetTag(&saber, 7) || saber[11] != 7 {
+		t.Fatalf("tag % X", saber)
 	}
-	tag, n, ok := ReadTag(saber, d2)
-	if !ok || tag != 7 || n != 0x1234 {
-		t.Errorf("read %d %d %v", tag, n, ok)
+	if tag, ok := ReadTag(saber); !ok || tag != 7 {
+		t.Errorf("read %d %v", tag, ok)
 	}
-	if _, _, ok := ReadTag(saber, [4]byte{}); ok {
-		t.Error("untagged item read as tagged")
+	if _, ok := ReadTag([12]byte{0, 1, 0, 3}); ok {
+		t.Error("untagged weapon read as tagged")
 	}
-	if _, _, ok := ReadTag([12]byte{2, 1}, d2); ok {
-		t.Error("a mag's data2 read as a tag")
+	threeAttrs := [12]byte{0, 1, 0, 0, 0, 0, 1, 10, 2, 10, 3, 10}
+	if SetTag(&threeAttrs, 7) {
+		t.Error("tagged over a third attribute")
+	}
+	if _, ok := ReadTag(threeAttrs); ok {
+		t.Error("a third attribute read as a tag")
+	}
+	frame := [12]byte{1, 1}
+	if SetTag(&frame, 7) {
+		t.Error("tagged armor")
 	}
 }
 
 func TestRules(t *testing.T) {
 	r := Rule{Match: "gift | present"}
-	if !r.Matches("Can I have a GIFT?") || !r.Matches("present pls") || r.Matches("hello") {
+	if !r.Matches("Can I have a GIFT?") || !r.Matches("present pls") || r.Matches("hello") || r.Matches("gifted") {
 		t.Error("match")
+	}
+	if (Rule{Match: "hi"}).Matches("this and that") || !(Rule{Match: "hi"}).Matches("Hi!") || !(Rule{Match: "thank you"}).Matches("oh, Thank  you.") {
+		t.Error("word match")
 	}
 	if !(Rule{Match: "*"}).Matches("anything") {
 		t.Error("* should match")

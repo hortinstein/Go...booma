@@ -193,34 +193,41 @@ func padCode(c string) string {
 // ---------------------------------------------------------------------------
 // Tags: marking the items a bot drops
 
-// Every item is 20 bytes on the floor and in the inventory: data1 (12
-// bytes) says what it is, a 4-byte item ID that clients renumber whenever
-// someone joins a game, and data2 (4 bytes). data2 holds a mag's stats and
-// meseta's amount, and is all zeros for weapons, armor, shields, units and
-// tools (newserv's item format table, ItemData.hh). A bot writes its tag
-// there:
+// Every item is 20 bytes: data1 (12 bytes, what it is), an item ID and
+// data2 (4 bytes). Checked on a real PSO Ver.2 client (2026-12), picking
+// items up and saving them to the memory card:
 //
-//	data2[0] = TagMagic (0xB0)
-//	data2[1] = the bot's tag (1-255, one per bot)
-//	data2[2:4] = which of that bot's drops it was (little-endian, wraps at 65536)
+//   - data2 is not kept at all: inventory and memory card hold zeros
+//     there, even for mags. A mark in data2 vanishes on pickup.
+//   - item IDs are renumbered when the holder next joins a game.
+//   - weapon byte 5 (the present colour on later versions) and armor byte
+//     3 are kept, but the game then shows the item as "????" and won't
+//     equip it.
+//   - armor bytes 10-11 (the kill counter on later versions) are cleared.
+//   - weapon byte 11, the amount of the third attribute when its type
+//     (byte 10) is 0, is kept through pickup and saving, and the weapon
+//     still shows and equips normally.
 //
-// Mags and meseta keep their data2. Stackable tools merge into a stack the
-// player already has, so the mark only survives while it's a stack of its
-// own.
-const TagMagic = 0xB0
+// So a bot marks only weapons, in byte 11, which leaves room for the
+// bot's tag and nothing else (no drop number). The weapon must not have a
+// third attribute; bots' own drops never do.
 
-// Taggable reports whether an item's data2 is free for a tag.
-func Taggable(d1 [12]byte) bool { return d1[0] == 0x00 || d1[0] == 0x01 || d1[0] == 0x03 }
+// Taggable reports whether an item has room for a tag.
+func Taggable(d1 [12]byte) bool { return d1[0] == 0x00 && d1[10] == 0 && d1[11] == 0 }
 
-// MakeTag builds data2 for drop number serial of the bot with tag.
-func MakeTag(tag byte, serial uint16) [4]byte {
-	return [4]byte{TagMagic, tag, byte(serial), byte(serial >> 8)}
+// SetTag marks a weapon with a bot's tag.
+func SetTag(d1 *[12]byte, tag byte) bool {
+	if tag == 0 || !Taggable(*d1) {
+		return false
+	}
+	d1[11] = tag
+	return true
 }
 
-// ReadTag returns the bot tag and drop number in an item's data2.
-func ReadTag(d1 [12]byte, d2 [4]byte) (tag byte, serial uint16, ok bool) {
-	if !Taggable(d1) || d2[0] != TagMagic || d2[1] == 0 {
-		return 0, 0, false
+// ReadTag returns the bot tag in a weapon's data1.
+func ReadTag(d1 [12]byte) (tag byte, ok bool) {
+	if d1[0] != 0x00 || d1[10] != 0 || d1[11] == 0 {
+		return 0, false
 	}
-	return d2[1], uint16(d2[2]) | uint16(d2[3])<<8, true
+	return d1[11], true
 }

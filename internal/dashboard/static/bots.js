@@ -2,7 +2,8 @@
 // Bots tab: make server-side bots, script them, write their chat answers,
 // and drive them by hand (GET/POST /api/bots, see dashboard/bots.go).
 
-const BT = {timer: 0, view: null, sel: null, edit: null, dirty: false, meta: null};
+// ?tab=bots&bot=<id> opens with that bot selected.
+const BT = {timer: 0, view: null, sel: new URLSearchParams(location.search).get("bot"), edit: null, dirty: false, meta: null};
 
 async function btApi(path, method = "GET", body) {
   const r = await fetch(path, {method, headers: {"Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined});
@@ -42,7 +43,7 @@ function btRender() {
   if (cur && !BT.dirty && (!BT.edit || BT.edit.id !== cur.id)) btEditor(cur);
   if (cur && BT.edit && BT.edit.id === cur.id) {
     const ln = $("bt-runline");
-    if (ln) ln.textContent = cur.running ? (cur.line ? `running line ${cur.line}` : "script idle") : "";
+    if (ln) ln.textContent = cur.running ? (cur.line ? `· running line ${cur.line}` : "· script idle") : "";
   }
 
   const acts = (v.activity || []).filter(a => !cur || a.bot === cur.name).slice(-150).reverse();
@@ -52,7 +53,7 @@ function btRender() {
     {h: "For", f: p => esc(p.player)}, {h: "Item", f: p => esc(p.item)}, {h: "From", f: p => esc(p.bot_name)}, {h: "Queued", f: p => ago(p.queued)}]);
   $("bt-held").innerHTML = table(v.held, [
     {h: "Player", f: h => esc(h.player)}, {h: "Item", f: h => esc(h.item)}, {h: "Bot", f: h => esc(h.bot)},
-    {h: "Drop #", f: h => h.serial, num: true}, {h: "data1 | data2", f: h => `<span class="mono sub">${esc(h.data)}</span>`}]);
+    {h: "data1", f: h => `<span class="mono sub">${esc(h.data)}</span>`}]);
 }
 
 function btSelect(id) {
@@ -81,7 +82,7 @@ function btEditor(b) {
   const ships = (CFG && CFG.ships) || [];
   const e = BT.edit;
   $("bt-editor").innerHTML = `
-    <h2>${e.id ? "Edit " + esc(e.name) : "New bot"} <span class="sub bt-line" id="bt-runline"></span></h2>
+    <h2>${e.id ? "Edit " + esc(e.name) : "New bot"} <span class="sub bt-line" id="bt-runline" style="text-transform:none;letter-spacing:0"></span></h2>
     <div class="row">
       <div><label>Name (up to 12)</label><input id="be-name" maxlength="12" value="${esc(e.name)}"></div>
       <div><label>Class</label><select id="be-class">${btOpts(BT.meta.classes, e.class)}</select></div>
@@ -92,7 +93,7 @@ function btEditor(b) {
       <div><label>Ship</label><select id="be-ship">${btOpts(ships.map(s => s.name), e.ship)}</select></div>
       <div><label>Block</label><input id="be-block" type="number" min="1" value="${e.block}"></div>
       <div><label>Lobby</label><input id="be-lobby" type="number" min="1" max="15" value="${e.lobby}"></div>
-      <div><label title="written into data2 of every weapon, armor, shield, unit and tool it drops">Item tag (1-255, 0 off)</label><input id="be-tag" type="number" min="0" max="255" value="${e.tag}"></div>
+      <div><label title="written into byte 11 of every weapon it drops">Weapon tag (1-255, 0 off)</label><input id="be-tag" type="number" min="0" max="255" value="${e.tag}"></div>
     </div>
     <label><input type="checkbox" id="be-auto" ${e.autostart ? "checked" : ""}> Start when the server starts</label>
     <label>Greeting, said when a player enters the bot's room ({name} = them; empty: none)</label>
@@ -113,7 +114,7 @@ function btEditor(b) {
       ${e.id ? `<button class="btn sec2" onclick="btDelete()">Delete</button>` : ""}
       <span class="msg" id="bt-msg"></span></div>
     <p class="sub">Saving a running bot restarts it with the new definition. Items exist only in games: a drop for someone in a lobby waits until they're in one.
-      Tagged items carry <span class="mono">B0 &lt;tag&gt; &lt;drop # lo&gt; &lt;hi&gt;</span> in data2, the four bytes weapons, armor, shields, units and tools leave at zero.</p>`;
+      Weapons it drops carry its tag in data1 byte 11 (the amount of an empty third attribute), the one spare byte a real PSO Ver.2 client keeps through pickup and saving. Armor, tools and data2 have no byte that survives.</p>`;
   $("bt-editor").querySelectorAll("input,select,textarea").forEach(el => el.addEventListener("input", () => { BT.dirty = true; }));
 }
 
