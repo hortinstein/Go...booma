@@ -3,6 +3,8 @@ package gamedata
 import (
 	"encoding/binary"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -86,5 +88,23 @@ func TestParseCommonTable(t *testing.T) {
 	}
 	if len(boxes) != lootAreas || boxes[2].Meseta[1] != 50 || boxes[2].Classes[4] != 40 || boxes[3].Classes[4] != 0 {
 		t.Errorf("boxes[2] = %+v", boxes[2])
+	}
+}
+
+// A data directory without drop tables (no disc given yet) has no loot,
+// rather than an empty set the dashboard would try to show.
+func TestLoadLootMissing(t *testing.T) {
+	dir := t.TempDir()
+	if l, err := LoadLoot(dir); err == nil {
+		t.Fatalf("no loot.json: got %+v, want an error", l)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "items"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "items", "loot.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := LoadLoot(dir); err == nil {
+		t.Fatalf("empty loot.json: got %+v, want an error", l)
 	}
 }

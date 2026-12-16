@@ -275,11 +275,16 @@ func extractLoot(img *disc.Image, dir string) (int, error) {
 	return len(l.Tables), saveJSON(filepath.Join(dir, "loot.json"), l)
 }
 
-// LoadLoot reads dataDir/items/loot.json.
+// LoadLoot reads dataDir/items/loot.json. A missing or empty file is an
+// error: loadJSON reads a missing file as an empty value, and the
+// dashboard would offer drop tables it doesn't have.
 func LoadLoot(dataDir string) (*Loot, error) {
 	l, err := loadJSON[Loot](filepath.Join(dataDir, "items", "loot.json"))
 	if err != nil {
 		return nil, err
+	}
+	if len(l.Tables) == 0 {
+		return nil, errors.New("no drop tables extracted")
 	}
 	return &l, nil
 }
