@@ -111,15 +111,18 @@ serial twice at once has not been checked.
 ## What it costs
 
 Jev's list price is **$0.042 per million input tokens; output is free**
-(jevcraft's README, 2026-10; check typesafe.ai). A question here is about
-**500–600 input tokens** (the dashboard estimates it from the request size
-until the service reports usage), so:
+(jevcraft's README, 2026-10; check typesafe.ai). The first real call
+(December 2026, a Forest 1 fight at low health with five options) reported
+**1,040 input tokens** and answered in 246 ms. The harness's own estimate
+(four bytes a token, used for dry runs and when the service reports no
+usage) gave 500–640 for similar scenes in dry runs, so it runs low by
+about half; the recorded cost uses the service's count when it has one.
 
 | | Cost |
 |---|---|
-| One decision | about $0.000025 |
-| An hour at 4 decisions a minute | about $0.006 |
-| A 100-hour run | about $0.60 |
+| One decision | about $0.00004 |
+| An hour at 4 decisions a minute | about $0.01 |
+| A 100-hour run | about $1 |
 | jevcraft's whole dragon run (25,700 decisions, bigger states) | about $4.30 |
 
 The dashboard's Jev view keeps the running total, the cost per decision and
@@ -143,7 +146,7 @@ hour) would hold three or four.
 
 - Checked: the context against real disc data (Forest 1 with 94–127
   enemies placed depending on the set variant), the client against a stub
-  of the API, the stand-in, cost accounting, screenshots from a running
+  of the API and against the real service (one decision), the stand-in, cost accounting, screenshots from a running
   emulator, the dashboard view.
 - Checked on a real client (December 2026, dry runs with the stand-in):
   - set-data positions in world coordinates: the character arrives on
