@@ -100,3 +100,43 @@ func TestGameDataEndpoints(t *testing.T) {
 		}
 	}
 }
+
+// TestDropsAndExplain: the drop log lists a 6x5F drop with its bytes, and
+// explain decodes them (and rejects junk).
+func TestDropsAndExplain(t *testing.T) {
+	srv, _, w := setup(t)
+	defer srv.Close()
+	var out struct {
+		Drops []world.DropRecord `json:"drops"`
+	}
+	getJSON(t, srv.URL+"/api/drops", &out)
+	if out.Drops == nil || len(out.Drops) != 0 {
+		t.Fatalf("drops %+v", out.Drops)
+	}
+	p := w.AddPlayer("127.0.0.1:1", quietSender{})
+	c, _ := protocol.ParseCharacter(protocol.NewCharacterRaw("Alice", 0, 0, 5, 100))
+	w.SetCharacter(p, c)
+	if _, err := w.CreateGame(p, "g", "", 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	mate := protocol.FloorItem{Data1: [12]byte{0x03}, ID: 0x00010001}
+	w.ObserveSubcommands(p, protocol.BuildDropItem(1, protocol.DropFromBox, 3, 1, 2, mate), nil)
+	getJSON(t, srv.URL+"/api/drops", &out)
+	if len(out.Drops) != 1 || out.Drops[0].Raw != "030000000000000000000000"+"01000100"+"00000000" || out.Drops[0].Via != "6x5F" {
+		t.Fatalf("drops %+v", out.Drops)
+	}
+	var bd gamedata.Breakdown
+	// A Saber +3 with 20% Native, client 3's 7th item.
+	getJSON(t, srv.URL+"/api/items/explain?hex=000100030000011400000000+07006000+00000000", &bd)
+	if bd.Grind != 3 || bd.ID != 0x00600007 || len(bd.Fields) == 0 {
+		t.Fatalf("breakdown %+v", bd)
+	}
+	res, err := http.Get(srv.URL + "/api/items/explain?hex=zz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("junk hex: %d", res.StatusCode)
+	}
+}

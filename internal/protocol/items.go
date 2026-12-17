@@ -1,5 +1,7 @@
 package protocol
 
+import "encoding/binary"
+
 // Item subcommands: items appearing on the floor and being picked up.
 //
 // In PSO Ver.2 the game leader's client decides drops: another client asks
@@ -23,7 +25,17 @@ const (
 type FloorItem struct {
 	Data1  [12]byte
 	ID     uint32
-	Amount int // meseta only
+	Data2  [4]byte // mags: photon blasts and colour; meseta: the amount
+	Amount int     // meseta only
+}
+
+// Raw is the item's 20 bytes as sent: data1, item ID, data2.
+func (f FloorItem) Raw() [20]byte {
+	var b [20]byte
+	copy(b[:12], f.Data1[:])
+	binary.LittleEndian.PutUint32(b[12:], f.ID)
+	copy(b[16:], f.Data2[:])
+	return b
 }
 
 // Meseta reports whether the item is a pile of meseta.
@@ -37,6 +49,7 @@ func FloorItemAt(d []byte, off int) (FloorItem, bool) {
 	var f FloorItem
 	copy(f.Data1[:], d[off:off+12])
 	f.ID = U32At(d, off+12)
+	copy(f.Data2[:], d[off+16:off+20])
 	if f.Meseta() {
 		f.Amount = int(U32At(d, off+16))
 	}
@@ -151,7 +164,7 @@ func BuildDropItem(floor, source int, entity uint16, x, z float32, it FloorItem)
 	if it.Meseta() {
 		b.U32(uint32(it.Amount))
 	} else {
-		b.U32(0)
+		b.Bytes(it.Data2[:])
 	}
 	return b.U32(0).B
 }

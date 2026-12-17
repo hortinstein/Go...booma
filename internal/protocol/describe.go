@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"cmp"
 	"encoding/hex"
 	"fmt"
 	"math"
@@ -101,6 +102,14 @@ func (a *annotator) x32(off int, name, note string) uint32 {
 	v := U32At(a.payload(), off)
 	a.add(off, 4, name, fmt.Sprintf("0x%08X", v), note)
 	return v
+}
+
+// u32peek reads a u32 without adding a field (0 if out of range).
+func (a *annotator) u32peek(off int) uint32 {
+	if !a.has(off, 4) {
+		return 0
+	}
+	return U32At(a.payload(), off)
 }
 
 func (a *annotator) f32(off int, name, note string) float32 {
@@ -668,17 +677,24 @@ func describeSubcommands(a *annotator, p Packet) {
 // summary of it.
 func describeSub(a *annotator, base int, s Subcommand) string {
 	d := s.Data
+	if sum, ok := describeEnemySync(a, base, s); ok {
+		return sum
+	}
 	switch s.Num {
 	case SubEnemyState:
 		a.u16(base+2, "entity_id", "0x1000 + enemy index")
 		idx := a.u16(base+4, "enemy_index", "index in the quest/map enemy list")
 		dmg := a.u16(base+6, "total_damage", "running total: the server diffs it to get per-hit damage")
-		fl := a.x32(base+8, "game_flags", "0x800 = dead")
+		fl := a.x32(base+8, "game_flags", cmp.Or(EnemyFlagText(a.u32peek(base+8)), "no flags (0x800 = dead)"))
 		h := EnemyHit{Flags: fl}
-		if h.Dead() {
-			return fmt.Sprintf("Enemy #%d hit, total damage %d: DEAD", idx, dmg)
+		state := ""
+		if t := EnemyFlagText(fl &^ EnemyFlagDead); t != "" {
+			state = " (" + t + ")"
 		}
-		return fmt.Sprintf("Enemy #%d hit, total damage %d", idx, dmg)
+		if h.Dead() {
+			return fmt.Sprintf("Enemy #%d hit, total damage %d: DEAD%s", idx, dmg, state)
+		}
+		return fmt.Sprintf("Enemy #%d hit, total damage %d%s", idx, dmg, state)
 	case SubHitMinor, SubHitMajor:
 		cid := a.u16(base+2, "client_id", "")
 		a.u16(base+4, "angle", "")
