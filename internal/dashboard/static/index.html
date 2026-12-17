@@ -99,10 +99,24 @@ input[type=checkbox]{width:auto}
 .bt-picker{position:fixed;inset:0;background:#000a;z-index:50;display:flex;align-items:center;justify-content:center}
 .bt-picker[hidden]{display:none}
 .bt-picker>.card{width:min(900px,94vw);max-height:88vh;display:flex;flex-direction:column}
-.bt-pgrid{overflow:auto;flex:1;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.bt-plist{overflow:auto;flex:1}
+.bt-pgrid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
 .bt-pgrid .gd-cell img,.bt-pgrid .gd-cell .noimg{width:64px;height:64px}
 .bt-amt{display:flex;gap:4px;align-items:center;margin:0;white-space:nowrap}.bt-amt input{width:70px}
 .bt-rules .pick{padding:2px 6px;margin:0}
+.ws-layout{display:grid;grid-template-columns:3fr 2fr;gap:14px;align-items:start;margin-bottom:14px}
+@media (max-width:1100px){.ws-layout{grid-template-columns:1fr}}
+.ws-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.2fr);gap:16px}
+@media (max-width:800px){.ws-grid{grid-template-columns:1fr}}
+.ws-base,.ws-name{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.ws-name b{font-size:16px}
+.ws-attr{align-items:center;margin:2px 0}.ws-attr>div{min-width:0}
+.ws-chk{display:inline-flex;gap:5px;align-items:center;margin-right:12px}
+.ws-bytes{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px}
+.ws-err{color:var(--bad);padding:10px;border:1px solid var(--bad);border-radius:6px}
+.ws-ok{color:var(--ok)}.ws-warn{color:var(--acc)}
+.ws-warns{margin:6px 0;padding-left:18px;color:var(--acc);font-size:13px}
+#ws-lib table td{vertical-align:middle}#ws-lib tr.ws-cur td{background:#2a2410}
 .feed .k-say{color:var(--fg)}.feed .k-heard{color:var(--dim)}.feed .k-drop{color:var(--ok)}.feed .k-queued{color:var(--blue)}.feed .k-error{color:var(--bad)}
 /* Watch tab */
 .watch{max-width:960px;margin:0 auto}
@@ -624,6 +638,7 @@ img.ico.sm{width:22px;height:22px}
   <div class="card"><h2>Every character seen <span class="sub">lifetime, saved in data/players · click one for its profile and log</span></h2><div id="st-list"></div></div>
 </section>
 <section class="tab" id="tab-items">
+  <div class="ws-layout"><div class="card" id="ws-card"></div><div class="card" id="ws-lib"></div></div>
   <div class="card" id="lt-card">
     <h2>Drop tables <span class="sub">read from your disc's ITEMPT/ITEMRT · what each enemy and box drops, per difficulty and Section ID</span></h2>
     <div class="gd-tools"><select id="lt-diff"></select><select id="lt-sec"></select>
@@ -667,8 +682,8 @@ img.ico.sm{width:22px;height:22px}
       <div class="bt-row"><input id="bp-q" placeholder="Search names or codes"><select id="bp-kind"><option value="">All kinds</option></select>
         <label class="bt-amt" title="weapons: grind +N · tools: how many (1-10)">Amount <input id="bp-amt" type="number" min="0" max="100" value="0"></label></div>
       <div class="bt-row"><input id="bp-meseta" type="number" min="1" max="999999" placeholder="or meseta"><button class="btn small sec2" onclick="btPickMeseta()">Meseta</button>
-        <span class="sub grow">Mags and technique disks can't be picked (their bytes hold stats; give them in hex).</span></div>
-      <div class="gd-grid bt-pgrid" id="bp-grid"></div>
+        <span class="sub grow">Mags can't be dropped. For technique disks or items with a special, attributes or bonuses, make them on the Items page.</span></div>
+      <div class="bt-plist"><div id="bp-lib"></div><div class="gd-grid bt-pgrid" id="bp-grid"></div></div>
     </div>
   </div>
 </section>
@@ -968,5 +983,6 @@ async function loadQuestList() {
 <script src="/static/bots.js"></script>
 <script src="/static/guide.js"></script>
 <script src="/static/drops.js"></script>
+<script src="/static/workshop.js"></script>
 </body>
 </html>

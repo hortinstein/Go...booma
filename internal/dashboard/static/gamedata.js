@@ -47,7 +47,7 @@ async function renderItems(refresh) {
   $("it-boxes").innerHTML = d.boxes?.length ? `<div class="sub" style="margin-bottom:8px">Dropped items show as boxes: ${["weapon", "armor, shield, unit or mag", "tool", "meseta"].map((n, k) => d.boxes[k] ? `${itemImg(d.boxes[k], "ico")} ${n}` : "").join(" · ")}</div>` : "";
   $("it-grid").innerHTML = list.slice(0, 600).map(i => {
     const h = d.holders[i.code] || 0;
-    return `<div class="gd-cell clickable${h ? " held" : ""}${GD.src === i.code ? " sel" : ""}" title="item code ${i.code} · click for where it drops" onclick="lootSources('${i.code}')">${i.image ? itemImg(i.image, "") : `<div class="noimg">${itemIcon(i)}</div>`}
+    return `<div class="gd-cell clickable${h ? " held" : ""}${GD.src === i.code ? " sel" : ""}" title="item code ${i.code} · click to make one in the workshop and see where it drops" onclick="wsOpen('${i.code}'); lootSources('${i.code}')">${i.image ? itemImg(i.image, "") : `<div class="noimg">${itemIcon(i)}</div>`}
       <b>${esc(i.name)}</b><span class="sub">${esc(i.kind)} · <span class="mono">${i.code}</span>${h ? ` · held by ${h}` : ""}</span></div>`;
   }).join("") || `<div class="empty">nothing matches</div>`;
 }

@@ -103,6 +103,11 @@ func main() {
 		log.Fatalf("bots: %v", err)
 	}
 	botDefs.Catalog = items.Load
+	botDefs.Library, err = bots.OpenLibrary(filepath.Join(*dataDir, "bot_items.json"))
+	if err != nil {
+		log.Fatalf("item library: %v", err)
+	}
+	botDefs.Library.Catalog = items.Load
 	botRunner := srv.NewBots(botDefs)
 	botRunner.Catalog = items.Load
 

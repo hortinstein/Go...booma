@@ -96,9 +96,12 @@ func Fill(tmpl, speaker, bot, item string) string {
 // MaxNameLen is the longest character name the client shows.
 const MaxNameLen = 12
 
-// Validate checks a definition and fills defaults. cat names items (nil:
-// the built-in list).
-func (d *Def) Validate(cat *gamedata.Catalog) error {
+// Validate checks a definition and fills defaults. parse reads the items
+// it drops (Store.Resolve; nil: ParseItem with the built-in names).
+func (d *Def) Validate(parse func(string) (Item, error)) error {
+	if parse == nil {
+		parse = func(spec string) (Item, error) { return ParseItem(spec, nil) }
+	}
 	d.Name = strings.TrimSpace(d.Name)
 	if d.Name == "" {
 		return errors.New("a bot needs a name")
@@ -137,7 +140,7 @@ func (d *Def) Validate(cat *gamedata.Catalog) error {
 	}
 	for _, st := range steps {
 		if st.Op == "drop" {
-			if _, err := ParseItem(st.Item, cat); err != nil {
+			if _, err := parse(st.Item); err != nil {
 				return fmt.Errorf("script line %d: %v", st.Line, err)
 			}
 		}
@@ -147,7 +150,7 @@ func (d *Def) Validate(cat *gamedata.Catalog) error {
 			return fmt.Errorf("chat rule %d has nothing to match", i+1)
 		}
 		if r.Drop != "" {
-			if _, err := ParseItem(r.Drop, cat); err != nil {
+			if _, err := parse(r.Drop); err != nil {
 				return fmt.Errorf("chat rule %d: %v", i+1, err)
 			}
 		}
@@ -167,6 +170,8 @@ type Store struct {
 	// Catalog names items when checking drops; nil (or returning nil)
 	// uses the built-in list.
 	Catalog func() *gamedata.Catalog
+	// Library holds the items made in the item workshop ("@id"); nil: none.
+	Library *Library
 }
 
 // Open loads path (a missing file is an empty store).
@@ -221,7 +226,7 @@ func (s *Store) Put(d Def) (Def, error) {
 	if s.Catalog != nil {
 		cat = s.Catalog()
 	}
-	if err := d.Validate(cat); err != nil {
+	if err := d.Validate(func(spec string) (Item, error) { return s.Resolve(spec, cat) }); err != nil {
 		return d, err
 	}
 	s.mu.Lock()

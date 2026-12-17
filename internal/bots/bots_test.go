@@ -166,3 +166,51 @@ func TestLookClamped(t *testing.T) {
 		t.Errorf("look not fitted to RAcast: %+v", *d.Look)
 	}
 }
+
+func TestLibrary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bot_items.json")
+	lib, err := OpenLibrary(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := lib.Put(CustomItem{Label: "Gifty's Blade", Spec: gamedata.BuildSpec{Code: "000100", Grind: 7, Attrs: [3]gamedata.Attr{{Type: 4, Amount: 40}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.ID != "gifty-s-blade" || it.Hex != "000100070000042800000000" {
+		t.Fatalf("saved %+v", it)
+	}
+	if _, err := lib.Put(CustomItem{Label: "gifty's blade", Spec: gamedata.BuildSpec{Code: "000100"}}); err == nil {
+		t.Error("duplicate label accepted")
+	}
+	if _, err := lib.Put(CustomItem{Label: "Too much", Spec: gamedata.BuildSpec{Code: "000100", Grind: 999}}); err == nil {
+		t.Error("bad roll accepted")
+	}
+
+	store, _ := Open("")
+	store.Library, _ = OpenLibrary(path) // reloaded from disk
+	got, err := store.Resolve("@gifty-s-blade", nil)
+	if err != nil || got.Name != "Gifty's Blade" || got.Data1 != [12]byte{0, 1, 0, 7, 0, 0, 4, 40} || !Taggable(got.Data1) {
+		t.Fatalf("resolve: %+v %v", got, err)
+	}
+	if _, err := store.Resolve("@nope", nil); err == nil {
+		t.Error("unknown @item resolved")
+	}
+	d := Example()
+	d.Rules[1].Drop = "@gifty-s-blade"
+	d.Script = "drop @gifty-s-blade for nearest\nwait 5"
+	if _, err := store.Put(d); err != nil {
+		t.Fatal(err)
+	}
+	d2 := Example()
+	d2.Name, d2.Rules[1].Drop = "Other", "@missing"
+	if _, err := store.Put(d2); err == nil {
+		t.Error("bot with a missing @item saved")
+	}
+	if u := store.UsesItem("gifty-s-blade"); len(u) != 1 || u[0] != "Gifty" {
+		t.Errorf("uses: %v", u)
+	}
+	if err := store.Library.Delete("gifty-s-blade"); err != nil || len(store.Library.List()) != 0 {
+		t.Errorf("delete: %v", err)
+	}
+}

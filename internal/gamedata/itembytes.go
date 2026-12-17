@@ -84,7 +84,7 @@ func (c *Catalog) Explain(b [ItemSize]byte) Breakdown {
 	copy(d1[:], b[:12])
 	out := Breakdown{Hex: strings.ToUpper(hex.EncodeToString(b[:])), Item: c.Describe(d1), ID: binary.LittleEndian.Uint32(b[12:16])}
 	if c != nil {
-		if it := c.byCode[out.Item.Code]; it != nil {
+		if it := c.item(out.Item.Code); it != nil {
 			out.Stats = it.Stats
 		}
 	}

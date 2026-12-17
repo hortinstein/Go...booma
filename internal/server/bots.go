@@ -574,7 +574,7 @@ func (r *botRun) gotoPlayer(who string) error {
 // Players not in a game get it when they next are. It returns the item's
 // name.
 func (r *botRun) drop(spec, target string) (string, error) {
-	it, err := bots.ParseItem(spec, r.b.catalog())
+	it, err := r.b.Store.Resolve(spec, r.b.catalog())
 	if err != nil {
 		return "", err
 	}
@@ -733,7 +733,7 @@ func (r *botRun) heard(m inbound) {
 		var dropErr error
 		var it bots.Item
 		if rule.Drop != "" {
-			it, dropErr = bots.ParseItem(rule.Drop, r.b.catalog())
+			it, dropErr = r.b.Store.Resolve(rule.Drop, r.b.catalog())
 			item = it.Name
 		}
 		if rule.Reply != "" {
