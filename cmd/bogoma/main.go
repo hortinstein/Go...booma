@@ -9,6 +9,7 @@ package main
 
 import (
 	"bogoma/internal/avatar"
+	"bogoma/internal/bots"
 	"bogoma/internal/gamedata"
 	"errors"
 	"flag"
@@ -97,6 +98,13 @@ func main() {
 	}
 	srv := server.New(store, w, catalog)
 	srv.Verbose = *verbose
+	botDefs, err := bots.Open(filepath.Join(*dataDir, "bots.json"))
+	if err != nil {
+		log.Fatalf("bots: %v", err)
+	}
+	botDefs.Catalog = items.Load
+	botRunner := srv.NewBots(botDefs)
+	botRunner.Catalog = items.Load
 
 	// Mirror server log lines to the terminal.
 	logCh, unsub := w.Broker.Subscribe(512)
@@ -112,6 +120,7 @@ func main() {
 	if err := srv.Start(); err != nil {
 		log.Fatalf("server: %v", err)
 	}
+	go botRunner.Run()
 
 	// DNS
 	var resolver *dns.Server
@@ -143,6 +152,7 @@ func main() {
 	dash.SetMapsDir(filepath.Join(*dataDir, "maps"))
 	dash.SetScreen(*screenDisplay)
 	dash.SetStats(w.Stats, *dataDir)
+	dash.SetBots(botRunner)
 	// A first extraction reads the whole disc image (seconds, or a minute on
 	// a slow disk), so it runs alongside the servers starting up.
 	go func() {

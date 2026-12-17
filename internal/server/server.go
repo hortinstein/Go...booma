@@ -34,6 +34,8 @@ type Server struct {
 	Quests *quest.Catalog
 	// Verbose logs every decoded packet to the terminal (useful for Milestone 1).
 	Verbose bool
+	// Bots runs the server-side bots (nil: none); see NewBots.
+	Bots *Bots
 
 	mu        sync.Mutex
 	listeners []net.Listener

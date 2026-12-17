@@ -160,13 +160,26 @@ func (s Subcommand) PlayerSync() (PlayerSync, bool) {
 func BuildDropItem(floor, source int, entity uint16, x, z float32, it FloorItem) []byte {
 	b := &Builder{}
 	b.U8(SubDropItem).U8(0x2C / 4).U16(0).U8(byte(floor)).U8(byte(source)).U16(entity).F32(x).F32(z).U32(0)
-	b.Bytes(it.Data1[:]).U32(it.ID)
-	if it.Meseta() {
-		b.U32(uint32(it.Amount))
-	} else {
-		b.Bytes(it.Data2[:])
-	}
+	b.Bytes(it.Data1[:]).U32(it.ID).Bytes(it.data2())
 	return b.U32(0).B
+}
+
+// data2 is the item's last four bytes: the amount for meseta, else Data2.
+func (f FloorItem) data2() []byte {
+	if f.Meseta() {
+		return (&Builder{}).U32(uint32(f.Amount)).B
+	}
+	return f.Data2[:]
+}
+
+// BuildDropStacked builds the DC v2 6x5D (newserv G_DropStackedItem_DC_6x5D,
+// 0x24 bytes): an item appearing on the floor that no enemy or box dropped.
+// newserv's $item sends this from the server with client ID 0 in the header
+// and an item ID from 0xCC000000 up, a range no client allocates from.
+func BuildDropStacked(floor int, x, z float32, it FloorItem) []byte {
+	b := &Builder{}
+	b.U8(SubDropStacked).U8(0x24 / 4).U16(0).U16(uint16(floor)).U16(0).F32(x).F32(z)
+	return b.Bytes(it.Data1[:]).U32(it.ID).Bytes(it.data2()).B
 }
 
 // BuildPickUp builds 6x59: client picked up item id.

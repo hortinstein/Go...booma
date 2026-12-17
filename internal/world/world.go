@@ -62,7 +62,10 @@ type Player struct {
 	HasChar   bool               `json:"has_character"`
 	Char      protocol.Character `json:"-"`
 	Combat    Combat             `json:"combat"`
-	Bot       bool               `json:"bot"` // set for the mock client (by character name prefix)
+	Bot       bool               `json:"bot"` // set for the mock client (by character name prefix) and server bots
+	// NPC is set for server-side bots (internal/bots): no Dreamcast, the
+	// server sends their packets.
+	NPC bool `json:"npc"`
 
 	// PickedUp lists items picked up this connection (6x59), newest last.
 	PickedUp []PickedItem `json:"-"`
@@ -149,6 +152,8 @@ type Room struct {
 
 	// items lying on the floors (items.go), by item ID
 	drops map[uint32]*FloorDrop
+	// nextItemID numbers items the server drops (bots); see ServerDrop
+	nextItemID uint32
 
 	// match map (roommap.go): per-floor position samples and combat events,
 	// and the names of every session that has been in the room
@@ -331,7 +336,7 @@ func (w *World) SetCharacter(p *Player, c protocol.Character) {
 	w.mu.Lock()
 	p.Char = c
 	p.HasChar = true
-	p.Bot = len(c.Name) >= 3 && c.Name[:3] == "Bot"
+	p.Bot = p.NPC || (len(c.Name) >= 3 && c.Name[:3] == "Bot")
 	gc := p.GuildCard
 	w.mu.Unlock()
 	if w.Stats != nil && !p.Bot {

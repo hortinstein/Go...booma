@@ -79,6 +79,24 @@ the match map and the player view say what it was and where it came from.
 The player's lifetime log ties it to the inventory: "gained Monomate
 (picked up from Booma on Forest 1)".
 
+**Bots** (the Bots section) are characters the server itself puts in a
+lobby. Name one and press *Spin up* to put it in the lobby straight away,
+or pick a bot from the list to see its render, where it is and who is with
+it, drive it, configure it or kill it. You give each one a name, class,
+Section ID, level and look (costume, skin, face, head or hair, hair and name
+colour, build and height, limited to what the class has on Ver.2), a behaviour
+script (`say`, `wait`, `move`, `goto`, `face`, `drop`, `follow`, `home`,
+`stop`, run in a loop) and chat answers ("when they say *gift*, reply
+*Here you go, {name}* and drop *Saber +3*"). Players see the bot in the
+lobby, its chat bubbles and the items it drops; the dashboard can also make
+it talk, run to a player, join a player's game or drop an item by hand.
+Items to drop are picked from your disc's item catalogue (written as
+`#000100 +3`, since several items share a name) or typed by name.
+Items exist only in games, so a drop for someone in a lobby waits until
+they are in one. Weapons a bot drops carry its tag in data1 byte 11, which
+the Bots view finds in players' inventories. Bots live in `data/bots.json`.
+See `internal/bots` for the script language and item names.
+
 Quests can be imported and exported as `.qst`, the format quest packs are
 shared in (DC, PC and GC framings, online and download quests). Drop
 `.qst` files into `data/quests`, or use the API while the quest editor tab
@@ -124,7 +142,8 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 │   ├── history/        # Rebuilds a recorded game: timeline, paths, drops, kills, packet coverage
 │   ├── gamedata/       # One entry point to the disc parsers: maps, models, items, enemies, drop tables
 │   ├── disc/ mapgeo/ ninja/ pvr/ arc/ avatar/  # disc image, floor plans, models, textures, archives, portraits
-│   ├── server/         # Login gate and ship sessions: menus, lobbies, games, quests
+│   ├── bots/           # Server-side bot definitions: behaviour scripts, chat rules, item specs, tags (data/bots.json)
+│   ├── server/         # Login gate and ship sessions: menus, lobbies, games, quests; runs the bots
 │   ├── mockclient/     # Library behind cmd/mockclient (also used by the integration test)
 │   ├── retroarch/      # RetroArch UDP network-command client
 │   ├── padbot/         # Pad back ends and the .pad script interpreter
@@ -144,6 +163,7 @@ the emulator's X display, via ffmpeg, while anyone has it open).
 | 3. Lobby, movement, chat, guild cards | two mock clients see each other, chat, exchange cards | ✅ lobby, movement, chat bubbles, guild card exchange both ways (real client ↔ `mockclient -card-to`) |
 | 4. Games, quest counter, quest download, combat telemetry | quest download to all players; kills/damage/deaths/pickups tracked | ✅ games, Hunter's Guild counter (categories, quest list, download), Forest 1 combat telemetry, the drop/pickup layouts |
 | 5. Quest editor + PRS + `.qst` | edit → compile → download → re-parse round trip; `.qst` round trip and other formats; PRS and `.qst` fuzzed | ✅ title, description and dialogue edited through the dashboard show up at the counter and in the quest (the editor tab is parked for now; `/api/quests` still edits); `.qst` import/export to verify |
+| Bots | mock clients see the bot (67/68/65), its chat answers, queued and live drops, the tag, pickups credited to it | ✅ bot model, name and chat bubbles in the lobby; its Saber and Frame drop beside the player, are picked up and saved; it joins the player's game and shows in the party; weapon tag survives pickup and the memory card |
 | 6. Multi-client + docs | 30-client stress, ~18 MB RSS | ✅ real client + mock client in one lobby, 13 MB of Go runtime memory |
 
 What still needs a real disc: the menu timings in the `.pad` scripts, the
