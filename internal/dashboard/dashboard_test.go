@@ -71,7 +71,7 @@ func TestIndexAndMeta(t *testing.T) {
 	}
 	b, _ := io.ReadAll(r.Body)
 	r.Body.Close()
-	for _, want := range []string{"Overview", "Players & rooms", "Online now & guild cards", "Combat", "Settings", "Recorded games", "How it works", "tab-guide", "/static/guide.js", "Dropped items", "tab-drops", "/static/drops.js", config.Default().ServerName} {
+	for _, want := range []string{"Overview", "Players & rooms", "Online now & guild cards", "Combat", "Settings", "Recorded games", "How it works", "tab-guide", "/static/guide.js", "Dropped items", "tab-drops", "/static/drops.js", "PSO history", "tab-chronicle", "/static/chronicle.js", config.Default().ServerName} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("index missing %q", want)
 		}
@@ -277,7 +277,7 @@ func TestPacketStream(t *testing.T) {
 
 func TestStaticScripts(t *testing.T) {
 	srv, _, _ := setup(t)
-	for _, f := range []string{"packets.js", "network.js", "match.js", "avatar.js", "player.js", "gamedata.js", "history.js", "overview.js", "guide.js", "drops.js"} {
+	for _, f := range []string{"packets.js", "network.js", "match.js", "avatar.js", "player.js", "gamedata.js", "history.js", "overview.js", "guide.js", "drops.js", "chronicle.js"} {
 		r, err := http.Get(srv.URL + "/static/" + f)
 		if err != nil {
 			t.Fatal(err)
