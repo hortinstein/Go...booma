@@ -92,6 +92,45 @@ partly turns the character, so the facing it gave was wrong). A
 RetroArch that saves its config on exit keeps its own `input_player1_l2`;
 set it there as well, or the appended file's binding is what applies.
 
+#### Cruise: steering on the move (`-steer cruise`, the default)
+
+Measured presses stop after every press to see where it went. Cruise
+drives like a car instead: forward held down, forward plus a side key
+held to turn, nothing released between (`cmd/jevbot/cruise.go`). With the
+camera behind the character, forward runs straight and forward plus a
+side key turns steadily toward that side, so all it needs to know is
+which side turns which way. Between the client's position reports (one
+about every 0.6 s, 6 to 8 units apart) it dead-reckons the position from
+the last report's heading and speed and a learned turn rate, and it aims
+at a point 45 units along the route ahead (pure pursuit), so corners are
+cut instead of stopped at. A turn sharper than 100° gets one measured
+press and a camera reset, and the run carries on.
+
+What it can't handle it hands back to measured presses: no position
+report for 3 s while a key is held (a wall), two sharp-turn presses that
+didn't move, or arriving by reckoning but not by the real position.
+
+Measured on the same legs:
+
+| Where | Measured presses | Cruise |
+|---|---|---|
+| Pioneer 2, 90 units | 11.1–23.9 s, one stall | 10.3–11.2 s, no stalls |
+| Forest 1, about 75 units | (not timed) | about 7 s of driving per leg, no hand-backs, three legs |
+
+The real run speed is about 14 units a second (47 units in 3 s in the
+lobby, 90 in about 10 s in Pioneer 2), not the 60 assumed at first, so
+`jev.RunSpeed` is now 14 and walking time limits and move prices are four
+times longer than before.
+
+**Text boxes.** A message capsule (Rico's, in Forest 1) or a console opens
+a text box when A is pressed beside it, and nothing moves until it's paged
+through. The pilot's "blocked: press A" did exactly that, and every walk
+after it ended "blocked". The screen reader now sees a text box (two near
+white rows across its place, `Sight.Text`; none of 199 earlier frames read
+as one), and the pilot pages through it with held A presses (xdotool's
+bare tap is too short to advance the text) before walking and after its A
+press.
+
 As in jevcraft: there is no code fallback (if Jev doesn't answer, the bot
 holds and asks again with backoff), `none_good` is always offered and
 logged as a missing option, and a pick that was not offered is a bug.
@@ -103,7 +142,7 @@ logged as a missing option, and a pick that was not offered is a bug.
 | Tier | Who | How often | What it does |
 |---|---|---|---|
 | 1. Strategist | Claude, through the Claude Code CLI (`claude -p`, no tools, a JSON schema of the offered option keys) | at the start, when its goal stops being offered, after two failures in a row, after a death, after a fight that couldn't reach its enemies, and every 4 minutes as a check-in | picks a standing goal from the same priced floor-level options Jev is offered, with a reason, given what happened since it was last asked |
-| 2. Pilot | deterministic code, no model (`cmd/jevbot/pilot.go`) | a stick press at a time (forward up to 1.5 s, sideways 0.5 s), then measures where it went; reads the screen every 0.5 s in its own goroutine (a grab takes about 0.45 s) | carries the goal out again and again against fresh state: follows the map's route around walls, closed doors and laser fences; after a long sideways press resets the camera behind the character so the next presses go forward; presses A when blocked; notices a stall (no 10 units of progress along the route in 8 s), backs off and reports it; hands off on danger (an enemy close on the radar, or HP falling) |
+| 2. Pilot | deterministic code, no model (`cmd/jevbot/cruise.go`, `pilot.go`) | keys held and steered every 100 ms (cruise; see Steering), falling back to a press at a time (forward up to 1.5 s, sideways 0.5 s) measured after each; reads the screen every 0.5 s in its own goroutine (a grab takes about 0.45 s) | carries the goal out again and again against fresh state: follows the map's route around walls, closed doors and laser fences; after a long sideways press resets the camera behind the character so the next presses go forward; presses A when blocked; notices a stall (no 10 units of progress along the route in 8 s), backs off and reports it; hands off on danger (an enemy close on the radar, or HP falling) |
 | 3. Fights | Jev | every 1.5–2 s | every move, as below; `close_in` now follows the route toward the enemy instead of running straight at it |
 
 A fight in which five moves in a row are blocked ends as "stuck" (the
@@ -145,7 +184,11 @@ runs, so no flag has been recorded. The fence's length is a guess (about
   route grid didn't have (now parsed; see above); radar dots behind walls
   starting fights the character couldn't reach (now `stuck`, back to
   Claude); steering (see Steering); and walking slowly, because each press
-  stops to measure (longer forward presses since).
+  stopped to measure (now cruise, see above).
+- Run `cruise-2` (cruise steering, recorded): Claude picked `advance` and
+  then `fight_nearest` ($0.04 for 2 calls), the pilot walked to the wolves
+  and the fight began, but Jev answered 401: the TypeSafe key had
+  expired. Fights need a fresh key.
 
 ### Video
 

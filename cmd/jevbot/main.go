@@ -48,6 +48,7 @@ var (
 	record   = flag.String("record", "", "record the emulator's screen to this directory (ffmpeg), with captions of each tier's moves")
 	minutes  = flag.Float64("minutes", 0, "stop after this many minutes (0: no limit)")
 	verbose  = flag.Bool("v", false, "log the pilot's steering")
+	steer    = flag.String("steer", "cruise", `how the pilot walks: "cruise" (keys held, steering on the move) or "measured" (a press, then a look where it went)`)
 	goTest   = flag.String("goto", "", "only drive the pilot to x,z (on the current floor) and exit: for testing steering")
 )
 
@@ -646,11 +647,10 @@ func (b *bot) goTo(ctx context.Context, tx, tz, radius float64, limit time.Durat
 			x, z = p[0], p[1]
 		}
 		if tries == 0 {
-			// The pilot covers ground at about a third of a run: each
-			// press stops to see where it went.
-			limit = max(limit, time.Duration((long/jev.RunSpeed*3+10)*float64(time.Second)))
+			// Room for turns, blocks and the odd measured press.
+			limit = max(limit, time.Duration((long/jev.RunSpeed*1.6+10)*float64(time.Second)))
 		}
-		result := b.drive(ctx, r.Path, radius, limit-time.Since(start))
+		result := b.follow(ctx, r.Path, radius, limit-time.Since(start))
 		if result == "arrived" || result == "lost position" || result == "enemy close" || result == "hurt" || result == "stopped" || time.Since(start) >= limit {
 			return result
 		}

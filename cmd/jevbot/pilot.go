@@ -48,7 +48,7 @@ func (b *bot) cameraBehind(facing float64) {
 
 // walkTo drives straight at one point.
 func (b *bot) walkTo(ctx context.Context, tx, tz, radius float64, limit time.Duration) string {
-	return b.drive(ctx, [][2]float64{{tx, tz}}, radius, limit)
+	return b.follow(ctx, [][2]float64{{tx, tz}}, radius, limit)
 }
 
 // grab reads the screen without the fight bookkeeping (safe to call from
@@ -65,6 +65,29 @@ func grab() (jev.Sight, bool) {
 		return jev.Sight{HP: -1}, false
 	}
 	return jev.Read(img), true
+}
+
+// closeText pages through an open text box (a message capsule, a
+// console) with A: while one is up the character can't move, and every
+// walk would end "blocked". It says whether there was one.
+func (b *bot) closeText() bool {
+	opened := false
+	if *noPad {
+		return false
+	}
+	for i := 0; i < 25; i++ {
+		s, ok := grab()
+		if !ok || !s.Text {
+			break
+		}
+		if !opened {
+			b.event("pilot", "a text box is open: paging through it")
+			opened = true
+		}
+		key("z", 200*time.Millisecond)
+		time.Sleep(800 * time.Millisecond)
+	}
+	return opened
 }
 
 // sensor reads the screen in the background and keeps the latest sight.
@@ -201,6 +224,8 @@ func (b *bot) drive(ctx context.Context, path [][2]float64, radius float64, limi
 		// in town A talks to whoever it is), back off, go round.
 		if !b.inTown {
 			key("z", 90*time.Millisecond)
+			time.Sleep(300 * time.Millisecond)
+			b.closeText() // A may have opened a capsule
 		}
 		b.press(ks[2], 300*time.Millisecond)
 		if dir, _, _, moved := b.press(ks[1], 500*time.Millisecond); moved {

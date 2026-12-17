@@ -115,3 +115,18 @@ func TestRead(t *testing.T) {
 }
 
 func px(f, n float64) int { return int(f * n) }
+
+func TestReadText(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 640, 480))
+	if Read(img).Text {
+		t.Fatal("a black frame read as a text box")
+	}
+	for y := 120; y < 205; y++ {
+		for x := 90; x < 465; x++ {
+			img.Set(x, y, color.RGBA{250, 250, 250, 255})
+		}
+	}
+	if !Read(img).Text {
+		t.Fatal("the text box wasn't seen")
+	}
+}

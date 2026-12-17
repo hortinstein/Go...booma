@@ -32,6 +32,10 @@ type Sight struct {
 	// locked enemy's name and attribute): an enemy is in front and in
 	// reach, and an attack now goes to it.
 	Target bool `json:"target,omitempty"`
+	// Text is true when a text box is open (a message capsule, a
+	// console, someone talking): the character can't move until it is
+	// paged through with A.
+	Text bool `json:"text,omitempty"`
 }
 
 // Blip is one enemy dot on the radar.
@@ -52,6 +56,10 @@ const (
 	radarY0, radarY1         = 0.1302, 0.4010
 	// The target box's top-left corner (blue border, like the radar's).
 	targetX, targetY = 0.0477, 0.7198
+	// The text box: white, upper middle. Two rows inside it, clear of the
+	// text's lines.
+	textX0, textX1     = 0.20, 0.70
+	textYTop, textYBot = 0.262, 0.415
 )
 
 // Read reads a frame.
@@ -105,6 +113,20 @@ func Read(img image.Image) Sight {
 	}
 	inR, inG, inB := rgb(img, tx+6, ty+6)
 	s.Target = float64(top) > 0.8*float64(tx1-tx-2) && float64(left) > 0.8*float64(ty1-ty-2) && inR < 40 && inG < 60 && inB < 140
+
+	// Text box: both rows almost all white.
+	whiteRow := func(fy float64) bool {
+		x0, y := at(textX0, fy)
+		x1, _ := at(textX1, fy)
+		n := 0
+		for x := x0; x < x1; x++ {
+			if r, g, bl := rgb(img, x, y); r > 225 && g > 225 && bl > 225 {
+				n++
+			}
+		}
+		return float64(n) > 0.9*float64(x1-x0)
+	}
+	s.Text = whiteRow(textYTop) && whiteRow(textYBot)
 
 	// Radar: its blue frame says it is up; enemies are small orange dots.
 	rx0, ry0 := at(radarX0, radarY0)

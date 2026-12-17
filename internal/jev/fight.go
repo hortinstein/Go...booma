@@ -185,7 +185,7 @@ func BuildFight(in FightInputs) Context {
 		mx, mz = mx+e.X, mz+e.Z
 	}
 	mx, mz = mx/float64(len(in.Enemies)), mz/float64(len(in.Enemies))
-	add("back_off", fmt.Sprintf("Run directly away from the enemies for about 1.2 s (about %d units). They follow: it buys a moment, not safety.", int(1.2*RunSpeed)),
+	add("back_off", fmt.Sprintf("Run directly away from the enemies for about 1.2 s (about %d units). They follow: it buys a moment, not safety.", int(math.Round(1.2*RunSpeed))),
 		Action{Kind: "step", X: mx, Z: mz, Seconds: 1.2, Target: Away}, 0.1)
 	add("sidestep", fmt.Sprintf("Step sideways past the nearest enemy (%s) for about 0.5 s, out of the line of its attack.", near.Bearing),
 		Action{Kind: "step", X: near.X, Z: near.Z, Seconds: 0.5, Target: Across}, 0.05)

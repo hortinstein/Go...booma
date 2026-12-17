@@ -10,9 +10,11 @@ import (
 	"time"
 )
 
-// RunSpeed is world units a character covers a second at a run (BoGoma's
-// dashboard uses the same figure for distance walked).
-const RunSpeed = 60.0
+// RunSpeed is world units a character covers a second at a run, measured
+// on a real client in December 2026: 47 units in 3 s in the lobby, 95 in
+// 8.6 s across Pioneer 2, about 13 a second in Forest 1's fights. (It was
+// 60, a guess, which made every walking time offered 4 times too short.)
+const RunSpeed = 14.0
 
 // Enemy is one placed enemy on the character's floor, in world coordinates.
 type Enemy struct {
