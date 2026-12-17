@@ -99,8 +99,9 @@ See `internal/bots` for the script language and item names.
 
 **PSO history** (under How it works) tells the story of the community and
 the cheaters: a sourced timeline from 2000 to the last official server in
-2010, the people involved (Barubary, Fuzziqer, Schthack, BlueCrab, Sodaboy),
-and how player killing, inventory wipes, freezes and crashes worked at the
+2010, the people involved (Barubary, Broomop, Fuzziqer, Schthack, BlueCrab,
+Sodaboy), a Ver.1 vs Ver.2 comparison (features, and the login, save and
+game-list commands that differ on the wire), and how player killing, inventory wipes, freezes and crashes worked at the
 packet level. Most of them come down to one byte pair: the client_id in a
 subcommand, which Dreamcast clients trusted. An interactive demo shows which
 versions obey a forged subcommand. The page also covers how Ver.2, the
