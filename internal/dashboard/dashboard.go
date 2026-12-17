@@ -120,6 +120,8 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("POST /api/packets", d.setPackets)
 	d.mux.HandleFunc("GET /api/meta", d.meta)
 	d.mux.HandleFunc("GET /api/items", d.itemCatalog)
+	d.mux.HandleFunc("GET /api/items/explain", d.explainItem)
+	d.mux.HandleFunc("GET /api/drops", d.dropLog)
 	d.mux.HandleFunc("GET /api/enemies", d.enemyList)
 	d.mux.HandleFunc("GET /api/loot", d.lootTables)
 	d.mux.HandleFunc("GET /api/stats", d.statsList)

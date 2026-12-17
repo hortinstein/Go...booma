@@ -32,6 +32,54 @@ type FloorDrop struct {
 	X      float32            `json:"x"`
 	Z      float32            `json:"z"`
 	Time   time.Time          `json:"time"`
+
+	rec *DropRecord // its entry in the drop log, marked when picked up
+}
+
+// DropRecord is one item appearing on a floor, kept server-wide for the
+// dashboard's item page with the item's raw 20 bytes so they can be
+// explained byte by byte.
+type DropRecord struct {
+	Seq      int                `json:"seq"`
+	Time     time.Time          `json:"time"`
+	Room     string             `json:"room"`
+	Floor    string             `json:"floor"`
+	Source   string             `json:"source"`
+	Via      string             `json:"via"` // the subcommand that announced it: 6x5F, 6x5D or 6x2A
+	By       string             `json:"by"`  // the player whose client sent it
+	Raw      string             `json:"raw"` // 20 bytes, hex: data1, item ID, data2
+	Item     gamedata.Described `json:"item"`
+	Amount   int                `json:"amount,omitempty"`
+	X        float32            `json:"x"`
+	Z        float32            `json:"z"`
+	PickedBy string             `json:"picked_by,omitempty"`
+	PickedAt *time.Time         `json:"picked_at,omitempty"`
+}
+
+// maxDropLog bounds the drop log.
+const maxDropLog = 300
+
+// RecentDrops returns the drop log, newest first.
+func (w *World) RecentDrops() []DropRecord {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	out := make([]DropRecord, 0, len(w.dropLog))
+	for i := len(w.dropLog) - 1; i >= 0; i-- {
+		out = append(out, *w.dropLog[i])
+	}
+	return out
+}
+
+// logDropLocked adds d to the drop log and links them.
+func (w *World) logDropLocked(r *Room, by *Player, via string, raw [20]byte, d *FloorDrop) {
+	w.dropSeq++
+	rec := &DropRecord{Seq: w.dropSeq, Time: d.Time, Room: r.Label(), Floor: d.Floor, Source: d.Source, Via: via,
+		By: by.Name(), Raw: fmt.Sprintf("%X", raw[:]), Item: d.Item, Amount: d.Amount, X: d.X, Z: d.Z}
+	d.rec = rec
+	w.dropLog = append(w.dropLog, rec)
+	if len(w.dropLog) > maxDropLog {
+		w.dropLog = append(w.dropLog[:0:0], w.dropLog[len(w.dropLog)-maxDropLog:]...)
+	}
 }
 
 // PickedItem is an item a player picked up this connection.
@@ -80,8 +128,10 @@ func (w *World) itemDropped(p *Player, s protocol.Subcommand) {
 			src = fmt.Sprintf("source %d", dr.Source)
 		}
 	}
-	w.putDropLocked(r, dr.Item.ID, &FloorDrop{Item: item, Amount: dr.Item.Amount, Source: src,
-		Floor: protocol.FloorName(dr.Floor), X: dr.X, Z: dr.Z, Time: time.Now()})
+	d := &FloorDrop{Item: item, Amount: dr.Item.Amount, Source: src,
+		Floor: protocol.FloorName(dr.Floor), X: dr.X, Z: dr.Z, Time: time.Now()}
+	w.logDropLocked(r, p, fmt.Sprintf("6x%02X", s.Num), dr.Item.Raw(), d)
+	w.putDropLocked(r, dr.Item.ID, d)
 	w.mu.Unlock()
 }
 
@@ -103,14 +153,17 @@ func (w *World) playerDropped(p *Player, s protocol.Subcommand) {
 		owner = r.Slots[pd.ClientID]
 	}
 	item := gamedata.Described{Name: fmt.Sprintf("item %08X", pd.ItemID)}
+	raw := protocol.Item{ID: pd.ItemID}.Raw() // only the ID is known if the item isn't in the inventory
 	for _, it := range owner.Char.Items {
 		if it.ID == pd.ItemID {
-			item = w.describe(it.Data1)
+			item, raw = w.describe(it.Data1), it.Raw()
 			break
 		}
 	}
-	w.putDropLocked(r, pd.ItemID, &FloorDrop{Item: item, Source: owner.Name(), Floor: protocol.FloorName(pd.Floor),
-		X: pd.X, Z: pd.Z, Time: time.Now()})
+	d := &FloorDrop{Item: item, Source: owner.Name(), Floor: protocol.FloorName(pd.Floor),
+		X: pd.X, Z: pd.Z, Time: time.Now()}
+	w.logDropLocked(r, p, "6x2A", raw, d)
+	w.putDropLocked(r, pd.ItemID, d)
 }
 
 func (w *World) putDropLocked(r *Room, id uint32, d *FloorDrop) {
@@ -154,6 +207,10 @@ func (w *World) pickedUp(p *Player, s protocol.Subcommand) {
 	}
 	pick := PickedItem{FloorDrop: *d, Room: r.Label()}
 	pick.Time = time.Now()
+	if d.rec != nil {
+		at := pick.Time
+		d.rec.PickedBy, d.rec.PickedAt = who.Name(), &at
+	}
 	who.PickedUp = append(who.PickedUp, pick)
 	if len(who.PickedUp) > maxPicked {
 		who.PickedUp = who.PickedUp[len(who.PickedUp)-maxPicked:]

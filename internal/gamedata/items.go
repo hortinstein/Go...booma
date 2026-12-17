@@ -21,10 +21,29 @@ import (
 
 // Item is one entry of the item catalog (data/items/items.json).
 type Item struct {
-	Code  string `json:"code"` // first bytes of the item data in hex: 00ccii weapon, 0101ii armor, 0102ii shield, 0103ii unit, 02ii mag, 03ttii tool
-	Kind  string `json:"kind"` // Weapon, Armor, Shield, Unit, Mag, Tool
-	Name  string `json:"name"`
-	Image string `json:"image"` // file in data/items, "" for none
+	Code  string     `json:"code"` // first bytes of the item data in hex: 00ccii weapon, 0101ii armor, 0102ii shield, 0103ii unit, 02ii mag, 03ttii tool
+	Kind  string     `json:"kind"` // Weapon, Armor, Shield, Unit, Mag, Tool
+	Name  string     `json:"name"`
+	Image string     `json:"image"`           // file in data/items, "" for none
+	Stats *ItemStats `json:"stats,omitempty"` // weapons, armor and shields (since game data version 4)
+}
+
+// ItemStats are the base numbers from the item table (ITEMPMT), as laid out
+// in newserv's ItemParameterTable.cc (WeaponV1V2, ArmorOrShieldV1V2).
+type ItemStats struct {
+	ATPMin   int `json:"atp_min,omitempty"`
+	ATPMax   int `json:"atp_max,omitempty"`
+	ATPReq   int `json:"atp_req,omitempty"`
+	MSTReq   int `json:"mst_req,omitempty"`
+	ATAReq   int `json:"ata_req,omitempty"`
+	ATA      int `json:"ata,omitempty"`
+	MaxGrind int `json:"max_grind,omitempty"` // highest grind (data1[3]) grinders can reach
+
+	DFP      int `json:"dfp,omitempty"`
+	EVP      int `json:"evp,omitempty"`
+	DFPRange int `json:"dfp_range,omitempty"` // a dropped armor's DEF bonus is 0..this
+	EVPRange int `json:"evp_range,omitempty"`
+	Level    int `json:"level,omitempty"` // required level (+1 as shown in game)
 }
 
 // Catalog is everything the dashboard needs to name and draw items.
@@ -72,6 +91,8 @@ func parseItems(pmt []byte, text Text) (*Catalog, error) {
 	add := func(code, kind string, nameID int) {
 		cat.Items = append(cat.Items, Item{Code: code, Kind: kind, Name: text.get(textItems, nameID)})
 	}
+	u16 := func(o int) int { return int(binary.LittleEndian.Uint16(pmt[o:])) }
+	stats := func(st ItemStats) { cat.Items[len(cat.Items)-1].Stats = &st }
 	list := func(table, i int) (count, off int) { return u32(table + 8*i), u32(table + 8*i + 4) }
 	valid := func(count, off, size int) bool {
 		return count > 0 && count < 256 && off >= 0 && off+count*size <= len(pmt)
@@ -86,14 +107,20 @@ func parseItems(pmt []byte, text Text) (*Catalog, error) {
 			continue // class 0 is a placeholder (a copy of the Saber), not an item
 		}
 		for i := 0; i < n; i++ {
-			add(fmt.Sprintf("00%02X%02X", c, i), "Weapon", u32(off+i*weaponSize))
+			e := off + i*weaponSize
+			add(fmt.Sprintf("00%02X%02X", c, i), "Weapon", u32(e))
+			stats(ItemStats{ATPMin: u16(e + 6), ATPMax: u16(e + 8), ATPReq: u16(e + 0x0A), MSTReq: u16(e + 0x0C),
+				ATAReq: u16(e + 0x0E), MaxGrind: int(pmt[e+0x10]), ATA: int(pmt[e+0x13])})
 		}
 	}
 	for k, kind := range []string{"Armor", "Shield"} {
 		n, off := list(slot(pmtArmor), k)
 		if valid(n, off, armorSize) {
 			for i := 0; i < n; i++ {
-				add(fmt.Sprintf("01%02X%02X", k+1, i), kind, u32(off+i*armorSize))
+				e := off + i*armorSize
+				add(fmt.Sprintf("01%02X%02X", k+1, i), kind, u32(e))
+				stats(ItemStats{DFP: u16(e + 4), EVP: u16(e + 6), Level: int(pmt[e+0x0C]),
+					DFPRange: int(pmt[e+0x12]), EVPRange: int(pmt[e+0x13])})
 			}
 		}
 	}
@@ -284,11 +311,16 @@ func LoadCatalog(dataDir string) (*Catalog, error) {
 	if err := json.Unmarshal(b, c); err != nil {
 		return nil, err
 	}
+	c.index()
+	return c, nil
+}
+
+// index builds the code lookup.
+func (c *Catalog) index() {
 	c.byCode = map[string]*Item{}
 	for i := range c.Items {
 		c.byCode[c.Items[i].Code] = &c.Items[i]
 	}
-	return c, nil
 }
 
 // Described is an inventory item as the dashboard shows it.

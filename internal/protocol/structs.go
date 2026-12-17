@@ -430,8 +430,14 @@ func (it Item) Category() string {
 type Item struct {
 	Data1    [12]byte
 	ID       uint32
-	Data2    [4]byte // mag stats, else normally zero (BoGoma bots put a tag here)
+	Data2    [4]byte
 	Equipped bool
+}
+
+// Raw is the item's 20 bytes in the order items are sent on the wire:
+// data1, item ID, data2.
+func (it Item) Raw() [20]byte {
+	return FloorItem{Data1: it.Data1, ID: it.ID, Data2: it.Data2}.Raw()
 }
 
 func (c Character) ClassName() string {
