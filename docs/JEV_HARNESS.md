@@ -107,8 +107,15 @@ cut instead of stopped at. A turn sharper than 100° gets one measured
 press and a camera reset, and the run carries on.
 
 What it can't handle it hands back to measured presses: no position
-report for 3 s while a key is held (a wall), two sharp-turn presses that
+report for 3 s while a key is held (a wall), less than 8 units of progress
+along the route in 3 s (sliding along a wall), two sharp-turn presses that
 didn't move, or arriving by reckoning but not by the real position.
+
+The heading is measured from where it was last taken, not from the last
+report. Sliding along a wall gives reports only 2 or 3 units apart, and
+before this change (run `cruise-3`) such reports never moved the reckoned
+heading: it stayed at −20° while the character slid toward +90°, and
+cruise held forward into the warp platform's rim for 20 s.
 
 Measured on the same legs:
 
@@ -185,6 +192,17 @@ runs, so no flag has been recorded. The fence's length is a guess (about
   starting fights the character couldn't reach (now `stuck`, back to
   Claude); steering (see Steering); and walking slowly, because each press
   stopped to measure (now cruise, see above).
+- Run `cruise-3` (`-v`, the stand-in for Jev): 4.5 of 6 minutes went on
+  reaching the warp. Its platform has a rim and is entered from the west,
+  but a retried walk started at the waypoint nearest the character, which
+  from the north is the warp itself; so Bogo pushed into the rim again and
+  again. The warp walk now always goes through the approach point, and
+  as one route rather than a walk a waypoint (each of those started with a
+  press and a camera reset: 2 to 4 s a waypoint).
+- Run `cruise-4` (after those fixes): the progress check handed a wall
+  slide back in 3 s; a 147 s fight with the stand-in ended in a death; the
+  walk back from the Medical Center ran straight with no hand-backs and
+  reached the warp. The one-route warp walk hasn't been seen live yet.
 - Run `cruise-2` (cruise steering, recorded): Claude picked `advance` and
   then `fight_nearest` ($0.04 for 2 calls), the pilot walked to the wolves
   and the fight began, but Jev answered 401: the TypeSafe key had

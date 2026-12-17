@@ -31,6 +31,9 @@ const (
 	sharpTurn    = 100 * math.Pi / 180 // beyond this, a measured press turns instead
 	staleAfter   = 3 * time.Second     // no position report while moving: blocked
 	sharpTries   = 2                   // sharp-turn presses that don't move: blocked
+	// No real progress toward the end (sliding along a wall, say): blocked.
+	progressWindow = 3 * time.Second
+	progressMin    = 8.0
 )
 
 // dead keeps the last reported position, the heading and speed between
@@ -44,6 +47,17 @@ type dead struct {
 	turning       float64 // -1, 0, +1: the side being turned toward
 	turnSince     float64
 	headingAtTurn float64
+	// Where the heading was last measured from. Reports can come close
+	// together (sliding along a wall), so a heading is taken over the
+	// distance since this point, not since the last report.
+	ax, az, atT float64
+	anchored    bool
+}
+
+// reset puts the reckoning at a known position, as after a measured press.
+func (d *dead) reset(x, z, t float64) {
+	d.x, d.z, d.t0 = x, z, t
+	d.ax, d.az, d.atT, d.anchored = x, z, t, true
 }
 
 // at is the dead-reckoned position at time t.
@@ -59,10 +73,14 @@ func (d *dead) headingAt(t float64) float64 {
 
 // report takes a new position from the client.
 func (d *dead) report(x, z, t float64) {
-	dist := math.Hypot(x-d.x, z-d.z)
-	dt := t - d.t0
+	if !d.anchored {
+		d.reset(x, z, t)
+		return
+	}
+	dist := math.Hypot(x-d.ax, z-d.az)
+	dt := t - d.atT
 	if dist > 4 && dt > 0.05 {
-		h := math.Atan2(z-d.z, x-d.x)
+		h := math.Atan2(z-d.az, x-d.ax)
 		// Learn the turn rate from a report made while turning.
 		if d.turning != 0 && d.haveHeading && t-d.turnSince > 0.3 {
 			if r := math.Abs(angleTo(d.headingAtTurn, h)) / (t - d.turnSince); r > 0.2 && r < 8 {
@@ -81,6 +99,7 @@ func (d *dead) report(x, z, t float64) {
 		}
 		sp := math.Max(RunPerMs*1000/3, math.Min(dist/dt, RunPerMs*1000*1.6))
 		d.speed = 0.6*d.speed + 0.4*sp
+		d.ax, d.az, d.atT = x, z, t
 	}
 	d.x, d.z, d.t0 = x, z, t
 }
@@ -113,6 +132,20 @@ func pursuit(path [][2]float64, idx int, x, z, ahead float64) ([2]float64, int) 
 		px, pz = nx, nz
 	}
 	return path[len(path)-1], len(path) - 1
+}
+
+// remaining is the distance left along path from (x, z), which is on or
+// near segment idx (from path[idx] to path[idx+1]).
+func remaining(path [][2]float64, idx int, x, z float64) float64 {
+	if idx >= len(path)-1 {
+		e := path[len(path)-1]
+		return math.Hypot(e[0]-x, e[1]-z)
+	}
+	r := math.Hypot(path[idx+1][0]-x, path[idx+1][1]-z)
+	for k := idx + 1; k < len(path)-1; k++ {
+		r += math.Hypot(path[k+1][0]-path[k][0], path[k+1][1]-path[k][1])
+	}
+	return r
 }
 
 // cruise follows path to within radius of its end without stopping.
@@ -169,6 +202,11 @@ func (b *bot) cruise(ctx context.Context, path [][2]float64, radius float64, lim
 	}
 	idx, sharpFails := 0, 0
 	lastX, lastZ, lastReport := x0, z0, now()
+	// Progress: the real distance left along the route, checked every
+	// progressWindow.
+	end := path[len(path)-1]
+	progX, progZ, progAt := x0, z0, now()
+	progLeft := remaining(path, 0, x0, z0)
 	hp0 := -1.0
 	tick := time.NewTicker(cruiseTick)
 	defer tick.Stop()
@@ -199,8 +237,18 @@ func (b *bot) cruise(ctx context.Context, path [][2]float64, radius float64, lim
 			hold("")
 			return "blocked"
 		}
+		if t-progAt >= progressWindow.Seconds() {
+			left := remaining(path, idx, lastX, lastZ)
+			if progLeft-left < progressMin {
+				hold("")
+				if *verbose {
+					log.Printf("cruise: %.0f units along the route in %.0f s (%.0f,%.0f to %.0f,%.0f): blocked", progLeft-left, t-progAt, progX, progZ, lastX, lastZ)
+				}
+				return "blocked"
+			}
+			progX, progZ, progAt, progLeft = lastX, lastZ, t, left
+		}
 		x, z := d.at(t)
-		end := path[len(path)-1]
 		if math.Hypot(end[0]-x, end[1]-z) <= radius {
 			hold("")
 			// The reckoning ran ahead of the last report: check.
@@ -229,9 +277,11 @@ func (b *bot) cruise(ctx context.Context, path [][2]float64, radius float64, lim
 				return "blocked"
 			}
 			if rx, rz, ok := b.pos(); ok {
-				d.x, d.z, d.t0 = rx, rz, now()
+				d.reset(rx, rz, now())
 				lastX, lastZ, lastReport = rx, rz, now()
 			}
+			progX, progZ, progAt = lastX, lastZ, now()
+			progLeft = remaining(path, idx, lastX, lastZ)
 			d.turning = 0
 		case math.Abs(err) <= straightBand:
 			if d.turning != 0 {

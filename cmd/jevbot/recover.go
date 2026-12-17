@@ -76,18 +76,25 @@ func (b *bot) toRagol(ctx context.Context) bool {
 			best = i
 		}
 	}
+	// The warp's platform has a rim: it is entered from the approach point
+	// before it (the west), never cut to from wherever the character is.
+	best = min(best, len(route)-2)
 	log.Printf("walking from Pioneer 2 (%.0f, %.0f) to the Ragol warp", x, z)
 	b.inTown = true
 	defer func() { b.inTown = false }()
-	for i, p := range route[best:] {
-		rad := 15.0
-		if i == len(route[best:])-1 {
-			rad = 12
-		}
-		if r := b.walkTo(ctx, p[0], p[1], rad, 50*time.Second); r != "arrived" {
-			log.Printf("warp walk: %s at waypoint %v", r, p)
-			return false
-		}
+	// One walk along all the waypoints: cruise takes the corners without
+	// stopping at each (a walk a waypoint started each one afresh, with a
+	// press and a camera reset).
+	way := route[best:]
+	long := math.Hypot(way[0][0]-x, way[0][1]-z)
+	for i := 1; i < len(way); i++ {
+		long += math.Hypot(way[i][0]-way[i-1][0], way[i][1]-way[i-1][1])
+	}
+	limit := time.Duration((long/(RunPerMs*1000)*1.6 + 15) * float64(time.Second))
+	if r := b.follow(ctx, way, 12, limit); r != "arrived" {
+		nx, nz, _ := b.pos()
+		log.Printf("warp walk: %s at %.0f,%.0f", r, nx, nz)
+		return false
 	}
 	key("z", 90*time.Millisecond)
 	sleep(ctx, 15*time.Second)
