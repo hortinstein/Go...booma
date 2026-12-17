@@ -97,6 +97,16 @@ they are in one. Weapons a bot drops carry its tag in data1 byte 11, which
 the Bots view finds in players' inventories. Bots live in `data/bots.json`.
 See `internal/bots` for the script language and item names.
 
+**PSO history** (under How it works) tells the story of the community and
+the cheaters: a sourced timeline from 2000 to the last official server in
+2010, the people involved (Barubary, Fuzziqer, Schthack, BlueCrab, Sodaboy),
+and how player killing, inventory wipes, freezes and crashes worked at the
+packet level. Most of them come down to one byte pair: the client_id in a
+subcommand, which Dreamcast clients trusted. An interactive demo shows which
+versions obey a forged subcommand. The page also covers how Ver.2, the
+GameCube release, proxies and community servers fixed it, and notes that
+BoGoma, like Sega's 2001 servers, doesn't check it yet.
+
 Quests can be imported and exported as `.qst`, the format quest packs are
 shared in (DC, PC and GC framings, online and download quests). Drop
 `.qst` files into `data/quests`, or use the API while the quest editor tab

@@ -103,6 +103,38 @@ input[type=checkbox]{width:auto}
 .bt-pgrid .gd-cell img,.bt-pgrid .gd-cell .noimg{width:64px;height:64px}
 .bt-amt{display:flex;gap:4px;align-items:center;margin:0;white-space:nowrap}.bt-amt input{width:70px}
 .bt-rules .pick{padding:2px 6px;margin:0}
+.ch-hero p{max-width:900px;line-height:1.55}
+.ch-jump{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ch-jump a{cursor:pointer}
+.ch-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+@media (max-width:1000px){.ch-cols{grid-template-columns:1fr}}
+.tab#tab-chronicle>.ch-cols,.tab#tab-chronicle>.card{margin-bottom:14px}
+.ch-src{font-size:10px;margin-left:2px}.ch-src a{color:var(--blue);text-decoration:none;margin-left:1px}
+.ch-tl{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+.ch-tl li{position:relative;padding:4px 0 10px 16px;line-height:1.45}
+.ch-tl li::before{content:"";position:absolute;left:-6px;top:9px;width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.ch-date{display:block;font-size:12px;color:var(--acc);font-weight:600}
+.ch-person{border-bottom:1px solid var(--line);padding:6px 0}.ch-person p{margin:4px 0;line-height:1.5}
+.ch-pkt{display:flex;gap:2px;margin:8px 0;font-size:12px}
+.ch-fld{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:5px 4px;text-align:center;min-width:0;overflow:hidden}
+.ch-fld span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ch-fld small{color:var(--dim);font-size:10px}
+.ch-fld.lie{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 22%,var(--panel))}
+.ch-fld.own{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--panel))}
+.ch-ctl{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin-bottom:6px}.ch-ctl label{margin:0}.ch-ctl select{width:auto}
+.ch-chk{display:flex;gap:6px;align-items:center}.ch-chk input{width:auto}
+.ch-verdict{margin:10px 0;padding:10px 12px;border-radius:6px;border:1px solid var(--line);line-height:1.5}
+.ch-verdict.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--panel))}
+.ch-verdict.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--panel))}
+.ch-verdict.warn{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--panel))}
+.ch-verdict b{display:block;margin-bottom:3px}
+.ch-hack{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}.ch-hack h3{margin:6px 0;font-size:15px}
+.ch-hack p,.ch-hack li{line-height:1.55;max-width:1000px}
+.ch-note{color:var(--acc);font-size:13px}
+.ch-fix{width:100%;border-collapse:collapse;font-size:13px}.ch-fix td,.ch-fix th{padding:6px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+.ch-fix th{color:var(--dim);font-weight:500}.ch-fix td:first-child{white-space:nowrap;color:var(--acc)}
+.ch-srcs li{margin:3px 0}.ch-srcs a{color:var(--blue)}
+.ch-svg{width:100%;max-width:440px}.ch-svg rect{fill:var(--panel2);stroke:var(--line)}.ch-svg .bad rect{stroke:var(--bad)}.ch-svg .vic rect{stroke:var(--acc)}.ch-svg .srv rect{stroke:var(--blue)}
+.ch-svg text{fill:var(--fg);text-anchor:middle;font-size:13px}.ch-svg text.s{fill:var(--dim);font-size:11px}.ch-svg text.t{font-weight:600}
+.ch-svg path{stroke:var(--dim);stroke-width:2;fill:none}.ch-svg marker path{fill:var(--dim);stroke:none}.ch-svg text.pk{fill:var(--bad);font-family:monospace;font-size:12px;text-anchor:start}
 .feed .k-say{color:var(--fg)}.feed .k-heard{color:var(--dim)}.feed .k-drop{color:var(--ok)}.feed .k-queued{color:var(--blue)}.feed .k-error{color:var(--bad)}
 /* Watch tab */
 .watch{max-width:960px;margin:0 auto}
@@ -481,6 +513,8 @@ img.ico.sm{width:22px;height:22px}
 
 <!-- ============ How it works: the guided tour (guide.js) ============ -->
 <section class="tab" id="tab-guide"></section>
+<!-- ============ PSO history: community, cheats and fixes (chronicle.js) ============ -->
+<section class="tab" id="tab-chronicle"></section>
 
 <!-- ============ TAB 1: sessions ============ -->
 <section class="tab" id="tab-sessions">
@@ -716,7 +750,7 @@ const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${e
 // <section id="tab-NAME">; showTab(NAME) opens it and fires "tabchange".
 const GROUPS = [
   {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
-  {id: "guide", label: "How it works", tabs: [["guide", "How it works"]]},
+  {id: "guide", label: "How it works", tabs: [["guide", "How it works"], ["chronicle", "PSO history"]]},
   {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"]]},
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
   {id: "bots", label: "Bots", tabs: [["bots", "Bots"]]},
@@ -968,5 +1002,6 @@ async function loadQuestList() {
 <script src="/static/bots.js"></script>
 <script src="/static/guide.js"></script>
 <script src="/static/drops.js"></script>
+<script src="/static/chronicle.js"></script>
 </body>
 </html>
