@@ -430,7 +430,14 @@ func (it Item) Category() string {
 type Item struct {
 	Data1    [12]byte
 	ID       uint32
+	Data2    [4]byte
 	Equipped bool
+}
+
+// Raw is the item's 20 bytes in the order items are sent on the wire:
+// data1, item ID, data2.
+func (it Item) Raw() [20]byte {
+	return FloorItem{Data1: it.Data1, ID: it.ID, Data2: it.Data2}.Raw()
 }
 
 func (c Character) ClassName() string {
@@ -482,6 +489,7 @@ func ParseCharacter(p []byte) (Character, error) {
 		it.Equipped = U32At(raw, base+4)&8 != 0
 		copy(it.Data1[:], raw[base+8:base+20])
 		it.ID = U32At(raw, base+20)
+		copy(it.Data2[:], raw[base+24:base+28])
 		c.Items = append(c.Items, it)
 	}
 	return c, nil

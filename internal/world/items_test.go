@@ -59,6 +59,18 @@ func TestDropsAndPickups(t *testing.T) {
 	if picks != 3 {
 		t.Fatalf("%d pickup events, want 3", picks)
 	}
+	// The drop log keeps the raw bytes, newest first, marked when picked up.
+	log := w.RecentDrops()
+	if len(log) != 2 {
+		t.Fatalf("drop log %+v", log)
+	}
+	if r := log[1]; r.Via != "6x5F" || r.By != "Alice" || r.Source != "enemy" || r.PickedBy != "Bob" || r.PickedAt == nil ||
+		r.Raw != "030000000000000000000000"+"01008100"+"00000000" {
+		t.Fatalf("monomate record %+v", r)
+	}
+	if r := log[0]; r.Raw != "04000000000000000000000002008100"+"25000000" || r.Amount != 37 || r.Seq != 2 {
+		t.Fatalf("meseta record %+v", r)
+	}
 }
 
 func TestPlayerSyncMakesFirstHitCount(t *testing.T) {

@@ -523,6 +523,12 @@ func (c *Client) SimulateCombat(enemies int, die bool) {
 		item := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00, 0, 0, 1}, ID: id}
 		c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromEnemy, uint16(enemies-1), 52, 8, item))
 		c.Send(protocol.CmdGameCommand, 0, protocol.BuildPickUp(c.ClientID, 1, id))
+		// A box drops a Saber +2 with 15% vs. A.Beast and some meseta,
+		// both left on the floor.
+		saber := protocol.FloorItem{Data1: [12]byte{0x00, 0x01, 0x00, 2, 0, 0, 2, 15}, ID: id + 0x100}
+		cash := protocol.FloorItem{Data1: [12]byte{0x04}, ID: id + 0x200, Amount: 40 + 10*c.ClientID}
+		c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 7, 60, 12, saber))
+		c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 7, 61, 14, cash))
 	}
 	hp := uint16(200)
 	for i := 0; i < 3; i++ {

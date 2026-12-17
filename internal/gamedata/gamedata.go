@@ -36,7 +36,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 3
+const Version = 4 // 4: weapon and armor stats in items.json
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {

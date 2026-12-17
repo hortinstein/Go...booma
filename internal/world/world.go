@@ -236,6 +236,8 @@ type World struct {
 	exchanges   []GuildCardExchange
 	cards       map[uint32]*GuildCardRecord
 	retired     map[string]Combat // combat totals of disconnected characters, by name
+	dropLog     []*DropRecord     // recent drops server-wide, oldest first (items.go)
+	dropSeq     int
 	started     time.Time
 
 	// Stats keeps persistent per-character statistics; nil keeps none.

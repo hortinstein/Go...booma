@@ -57,6 +57,22 @@ func (d *Dashboard) itemCatalog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// explainItem decodes 20 item bytes (?hex=) field by field, naming the item
+// from the disc's tables when they were extracted.
+func (d *Dashboard) explainItem(w http.ResponseWriter, r *http.Request) {
+	b, err := gamedata.ParseItemHex(r.URL.Query().Get("hex"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, d.catalog.Load().Explain(b))
+}
+
+// dropLog lists the items that recently appeared on floors, newest first.
+func (d *Dashboard) dropLog(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"available": d.catalog.Load() != nil, "drops": d.World.RecentDrops()})
+}
+
 // EnemyEntry is one bestiary row.
 type EnemyEntry struct {
 	Kind        int      `json:"kind"`
