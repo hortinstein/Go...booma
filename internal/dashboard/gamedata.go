@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 
+	"bogoma/internal/bots"
 	"bogoma/internal/gamedata"
 	"bogoma/internal/stats"
 )
@@ -50,6 +52,7 @@ func (d *Dashboard) itemCatalog(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"available": c != nil, "items": []gamedata.Item{}, "holders": map[string]int{}}
 	if c != nil {
 		out["items"], out["boxes"] = c.Items, c.Boxes
+		out["specials"], out["techniques"] = c.Specials, c.Techniques
 	}
 	if d.stats != nil {
 		out["holders"] = d.stats.Totals().ItemHolders
@@ -66,6 +69,25 @@ func (d *Dashboard) explainItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, d.catalog.Load().Explain(b))
+}
+
+// buildItem makes an item from a catalog code and its rolls without saving
+// it (the item workshop's preview): POST /api/items/build {BuildSpec}.
+func (d *Dashboard) buildItem(w http.ResponseWriter, r *http.Request) {
+	var spec gamedata.BuildSpec
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&spec); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	cat := d.catalog.Load()
+	b, err := cat.Build(spec)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	var raw [gamedata.ItemSize]byte
+	copy(raw[:], b.Data1[:])
+	writeJSON(w, http.StatusOK, map[string]any{"built": b, "breakdown": cat.Explain(raw), "taggable": bots.Taggable(b.Data1)})
 }
 
 // dropLog lists the items that recently appeared on floors, newest first.
