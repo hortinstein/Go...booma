@@ -14,7 +14,7 @@ import (
 // run by server.Bots).
 //
 //	GET    /api/bots               every bot, its state, activity, queued drops, tagged items held
-//	GET    /api/bots/example       a starting definition for "New bot"
+//	GET    /api/bots/example       a starting definition for "New bot", class names, section IDs, look limits per class
 //	POST   /api/bots               create or update (bots.Def; empty id creates)
 //	DELETE /api/bots/{id}
 //	POST   /api/bots/{id}/{action} start, stop, say {text}, drop {item, target},
@@ -28,7 +28,7 @@ func (d *Dashboard) routeBots() {
 		writeJSON(w, http.StatusOK, d.bots.View())
 	}))
 	d.mux.HandleFunc("GET /api/bots/example", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"bot": bots.Example(), "classes": protocol.ClassNames, "section_ids": protocol.SectionIDNames})
+		writeJSON(w, http.StatusOK, map[string]any{"bot": bots.Example(), "classes": protocol.ClassNames, "section_ids": protocol.SectionIDNames, "look_limits": protocol.ClassLookLimits})
 	})
 	d.mux.HandleFunc("POST /api/bots", d.withBots(func(w http.ResponseWriter, r *http.Request) {
 		var def bots.Def

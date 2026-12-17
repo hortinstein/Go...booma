@@ -149,6 +149,7 @@ type botRun struct {
 	steps []bots.Step
 	inbox chan inbound
 	stop  chan struct{}
+	since time.Time
 
 	mu    sync.Mutex
 	line  int                  // script line running now (0: none)
@@ -231,7 +232,7 @@ func (b *Bots) Start(id string) error {
 			return fmt.Errorf("a player called %s is online", def.Name)
 		}
 	}
-	r := &botRun{b: b, def: def, steps: steps, inbox: make(chan inbound, 64), stop: make(chan struct{}), cool: map[string]time.Time{}}
+	r := &botRun{b: b, def: def, steps: steps, inbox: make(chan inbound, 64), stop: make(chan struct{}), cool: map[string]time.Time{}, since: time.Now()}
 	b.running[id] = r
 	b.mu.Unlock()
 
@@ -242,7 +243,11 @@ func (b *Bots) Start(id string) error {
 	if _, err := w.AssignGuildCard(r.p, world.GuildCardIdentity{Serial: "bogoma-bot", Name: def.Name}); err != nil {
 		b.note(def.Name, "error", "guild card: "+err.Error())
 	}
-	c, _ := protocol.ParseCharacter(protocol.NewCharacterRaw(def.Name, byte(def.Class), byte(def.SectionID), uint32(def.Level), 0))
+	raw := protocol.NewCharacterRaw(def.Name, byte(def.Class), byte(def.SectionID), uint32(def.Level), 0)
+	if def.Look != nil {
+		protocol.SetLook(raw, *def.Look)
+	}
+	c, _ := protocol.ParseCharacter(raw)
 	w.SetCharacter(r.p, c)
 	w.RegisterOwnCard(r.p)
 	w.SetStage(r.p, "lobby", def.Ship, def.Block)
@@ -847,6 +852,8 @@ type BotStatus struct {
 	Floor    string     `json:"floor,omitempty"`
 	Position [2]float32 `json:"position"`
 	Line     int        `json:"line,omitempty"` // script line running now
+	Since    time.Time  `json:"since,omitzero"` // when it was started
+	With     []string   `json:"with,omitempty"` // players in its room
 }
 
 // HeldTagged is a bot-tagged item in a connected player's inventory.
@@ -871,8 +878,14 @@ type BotsView struct {
 func (b *Bots) View() BotsView {
 	v := BotsView{Help: bots.ScriptHelp}
 	w := b.srv.World
+	everyone := w.Players()
 	for _, d := range b.Store.List() {
 		st := BotStatus{Def: d}
+		if st.Look == nil {
+			// Older bots have no saved look: show the one picked from the name.
+			c, _ := protocol.ParseCharacter(protocol.NewCharacterRaw(d.Name, byte(d.Class), byte(d.SectionID), 1, 0))
+			st.Look = &c.Look
+		}
 		b.mu.Lock()
 		r := b.running[d.ID]
 		b.mu.Unlock()
@@ -880,6 +893,14 @@ func (b *Bots) View() BotsView {
 			pv := w.PlayerView(r.p)
 			st.Running, st.Session, st.Room, st.Floor = true, pv.SessionID, pv.Room, pv.Floor
 			st.Position = [2]float32{pv.Position[0], pv.Position[2]}
+			st.Since = r.since
+			for _, p := range everyone {
+				if p != r.p && !p.NPC {
+					if o := w.PlayerView(p); o.Room == pv.Room && o.Room != "" {
+						st.With = append(st.With, o.Name)
+					}
+				}
+			}
 			r.mu.Lock()
 			st.Line = r.line
 			r.mu.Unlock()

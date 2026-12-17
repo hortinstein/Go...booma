@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"bogoma/internal/gamedata"
+	"bogoma/internal/protocol"
 )
 
 // Def is one bot, as saved and as the dashboard edits it.
@@ -47,6 +48,9 @@ type Def struct {
 	// Tag marks the weapons this bot drops (see SetTag). 0 leaves them
 	// unmarked.
 	Tag byte `json:"tag"`
+	// Look is what the bot looks like; nil gives a look picked from its
+	// name. Clamped to what its class can wear when saved.
+	Look *protocol.Appearance `json:"look,omitempty"`
 }
 
 // Rule is one chat response.
@@ -122,6 +126,10 @@ func (d *Def) Validate(cat *gamedata.Catalog) error {
 	}
 	if d.Ship < 0 {
 		d.Ship = 0
+	}
+	if d.Look != nil {
+		l := d.Look.Clamp(d.Class)
+		d.Look = &l
 	}
 	steps, err := ParseScript(d.Script)
 	if err != nil {
@@ -309,5 +317,7 @@ func Example() Def {
 			{Match: "hello|hi|hey", Reply: "Hi {name}!", Cooldown: 10},
 			{Match: "gift|present", Reply: "Here you go, {name}: {item}!", Drop: "Saber +3", Cooldown: 60},
 		},
+		Look: &protocol.Appearance{NameColor: 0xFFFFFFFF, Costume: 2, Skin: 1, Face: 2, Hair: 3,
+			HairRGB: [3]uint16{220, 140, 40}, ProportionX: 0.5, ProportionY: 0.6},
 	}
 }

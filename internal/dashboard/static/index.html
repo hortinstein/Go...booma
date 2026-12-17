@@ -82,6 +82,27 @@ input[type=checkbox]{width:auto}
 .bt-rules td{padding:2px 3px;vertical-align:top}.bt-rules input{padding:3px 5px;font-size:13px}
 .bt-script{min-height:150px}
 .bt-line{color:var(--acc)}
+.bt-face{width:44px;height:44px;border-radius:6px;background:var(--panel2);object-fit:cover;flex:none}
+.bt-noface{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:18px}
+.bt-spin input{min-width:0}
+.bt-vw{display:flex;gap:16px;align-items:flex-start}.bt-vw .grow{flex:1;min-width:0}
+.bt-body{width:130px;height:260px;background:var(--panel2);border-radius:8px;object-fit:contain;flex:none}
+.bt-facts td{padding:2px 8px 2px 0;vertical-align:top}.bt-facts td:first-child{color:var(--dim);white-space:nowrap}
+.bt-acts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.bt-acts .btn{margin:0}
+.bt-sub{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}
+.bt-sub h3{margin:4px 0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.bt-itemis{display:flex;gap:6px;align-items:center;min-height:24px;font-size:12px;color:var(--dim)}.bt-itemis img.ico{width:24px;height:24px}
+.bt-look{display:flex;gap:14px;align-items:flex-start}.bt-look .grow{flex:1;min-width:0}
+.bt-look .row>div{min-width:90px}
+.bt-look input[type=color]{width:100%;height:32px;padding:2px}
+.bt-prev{display:flex;gap:6px}.bt-prev img{background:var(--panel2);border-radius:6px}
+.bt-picker{position:fixed;inset:0;background:#000a;z-index:50;display:flex;align-items:center;justify-content:center}
+.bt-picker[hidden]{display:none}
+.bt-picker>.card{width:min(900px,94vw);max-height:88vh;display:flex;flex-direction:column}
+.bt-pgrid{overflow:auto;flex:1;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.bt-pgrid .gd-cell img,.bt-pgrid .gd-cell .noimg{width:64px;height:64px}
+.bt-amt{display:flex;gap:4px;align-items:center;margin:0;white-space:nowrap}.bt-amt input{width:70px}
+.bt-rules .pick{padding:2px 6px;margin:0}
 .feed .k-say{color:var(--fg)}.feed .k-heard{color:var(--dim)}.feed .k-drop{color:var(--ok)}.feed .k-queued{color:var(--blue)}.feed .k-error{color:var(--bad)}
 /* Watch tab */
 .watch{max-width:960px;margin:0 auto}
@@ -457,23 +478,28 @@ img.ico.sm{width:22px;height:22px}
 <section class="tab" id="tab-bots">
   <div class="bt-layout">
     <div>
-      <div class="card"><h2>Bots <button class="btn small" style="float:right" onclick="btNew()">+ New bot</button></h2><div id="bt-list"></div></div>
-      <div class="card" id="bt-control" hidden><h2>Drive <span id="bt-cname"></span></h2>
-        <div class="bt-row"><input id="bt-say" placeholder="Say something ($C6 colours work)" onkeydown="if (event.key === 'Enter') btAct('say')"><button class="btn small" onclick="btAct('say')">Say</button></div>
-        <div class="bt-row"><input id="bt-item" placeholder="Item: Saber +3, Monomate x5, 500 meseta, 000105…" onkeydown="if (event.key === 'Enter') btAct('drop')">
-          <select id="bt-target"></select><button class="btn small" onclick="btAct('drop')">Drop</button></div>
-        <div class="bt-row"><select id="bt-who"></select>
-          <button class="btn small sec2" onclick="btAct('goto')" title="run over to them (same room)">Go to</button>
-          <button class="btn small sec2" onclick="btAct('follow')" title="join the game they are in">Join their game</button>
-          <button class="btn small sec2" onclick="btAct('home')" title="back to the bot's lobby">Home</button></div>
-        <span class="msg" id="bt-cmsg"></span>
-      </div>
-      <div class="card"><h2>Activity</h2><div class="feed" id="bt-activity"></div></div>
+      <div class="card"><h2>Bots <button class="btn small sec2" style="float:right" onclick="btNew()" title="open the full editor for a new bot">+ New bot…</button></h2>
+        <div class="bt-row bt-spin"><input id="bt-spin-name" maxlength="12" placeholder="Name a bot" onkeydown="if (event.key === 'Enter') btSpin()">
+          <select id="bt-spin-class" title="class"></select>
+          <button class="btn small" onclick="btSpin()" title="create it with a random look and start it">Spin up</button></div>
+        <span class="msg" id="bt-spin-msg"></span>
+        <div id="bt-list"></div></div>
+      <div class="card"><h2>Activity <span class="sub" id="bt-act-who"></span></h2><div class="feed" id="bt-activity"></div></div>
     </div>
     <div>
-      <div class="card" id="bt-editor"><div class="empty">Pick a bot, or make a new one.</div></div>
+      <div class="card" id="bt-view"><div class="empty">Pick a bot from the list to see it and drive it, or name one and spin it up.</div></div>
+      <div class="card" id="bt-editor" hidden></div>
       <div class="card"><h2>Waiting to be delivered <span class="sub">drops for players who weren't in a game yet</span></h2><div id="bt-pending"></div></div>
       <div class="card"><h2>Bot weapons players hold <span class="sub">tagged weapons in connected characters' inventories (as of their last 61/98)</span></h2><div id="bt-held"></div></div>
+    </div>
+  </div>
+  <div id="bt-picker" class="bt-picker" hidden onclick="if (event.target === this) btPickClose()">
+    <div class="card"><h2>Pick an item <span class="sub" id="bp-for"></span><button class="btn small sec2" style="float:right" onclick="btPickClose()">✕</button></h2>
+      <div class="bt-row"><input id="bp-q" placeholder="Search names or codes"><select id="bp-kind"><option value="">All kinds</option></select>
+        <label class="bt-amt" title="weapons: grind +N · tools: how many (1-10)">Amount <input id="bp-amt" type="number" min="0" max="100" value="0"></label></div>
+      <div class="bt-row"><input id="bp-meseta" type="number" min="1" max="999999" placeholder="or meseta"><button class="btn small sec2" onclick="btPickMeseta()">Meseta</button>
+        <span class="sub grow">Mags and technique disks can't be picked (their bytes hold stats; give them in hex).</span></div>
+      <div class="gd-grid bt-pgrid" id="bp-grid"></div>
     </div>
   </div>
 </section>

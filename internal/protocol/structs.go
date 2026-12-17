@@ -528,6 +528,11 @@ func NewCharacterRaw(name string, class, sectionID byte, level uint32, meseta ui
 	binary.LittleEndian.PutUint16(raw[sh+0x36:], uint16(h>>21&0xFF))
 	binary.LittleEndian.PutUint32(raw[offProportionX:], math.Float32bits(float32(h>>24%100)/100))
 	binary.LittleEndian.PutUint32(raw[offProportionY:], math.Float32bits(float32(h>>8%100)/100))
+	if int(class) < len(ClassLookLimits) {
+		// Keep the hashed look to parts the class has, with its class flags.
+		c, _ := ParseCharacter(raw)
+		SetLook(raw, c.Look)
+	}
 	return raw
 }
 

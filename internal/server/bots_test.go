@@ -79,6 +79,11 @@ func TestServerBot(t *testing.T) {
 	if len(joined) != 1 || joined[0].Name != "Gifty" || joined[0].GuildCard == 0 {
 		t.Fatalf("68 lists %+v", joined)
 	}
+	// The look chosen in the dashboard is what the others see.
+	if c, err := protocol.ParseCharacter(joined[0].Raw); err != nil || c.Look.Hair != def.Look.Hair ||
+		c.Look.Costume != def.Look.Costume || c.Look.HairRGB != def.Look.HairRGB || c.Look.ClassFlags != 0x45 {
+		t.Errorf("68 look %+v, want %+v (%v)", c.Look, *def.Look, err)
+	}
 	if c, err := protocol.ParseCharacter(joined[0].Raw); err != nil || c.Name != "Gifty" || c.Level != 20 || c.Class != 3 {
 		t.Fatalf("bot character %+v %v", c, err)
 	}

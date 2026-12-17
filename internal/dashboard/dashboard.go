@@ -113,6 +113,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/rooms/{id}", d.roomDetail)
 	d.mux.HandleFunc("GET /api/players/{session}", d.playerDetail)
 	d.mux.HandleFunc("GET /api/avatar/{session}", d.avatarImage)
+	d.mux.HandleFunc("GET /api/avatar/preview", d.avatarPreview)
 	d.mux.HandleFunc("GET /api/maps", d.listMaps)
 	d.mux.HandleFunc("PUT /api/maps/{key}", d.putMap)
 	d.mux.HandleFunc("GET /maps/{file}", d.mapImage)

@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"bogoma/internal/gamedata"
 )
 
 func TestParseScript(t *testing.T) {
@@ -43,6 +45,8 @@ func TestParseItem(t *testing.T) {
 		{"trimate", [12]byte{3, 0, 2, 0, 0, 1}, "Trimate"},
 		{"Frame", [12]byte{1, 1, 0}, "Frame"},
 		{"000105", [12]byte{0, 1, 5}, "Weapon 000105"},
+		{"#000100 +3", [12]byte{0, 1, 0, 3}, "Saber +3"},
+		{"#030000 x4", [12]byte{3, 0, 0, 0, 0, 4}, "Monomate x4"},
 	} {
 		it, err := ParseItem(c.spec, nil)
 		if err != nil {
@@ -53,11 +57,16 @@ func TestParseItem(t *testing.T) {
 			t.Errorf("%s: % X %q", c.spec, it.Data1, it.Name)
 		}
 	}
+	// Catalog codes pick one of several items that share a name.
+	cat := &gamedata.Catalog{Items: []gamedata.Item{{Code: "001001", Kind: "Weapon", Name: "AGITO"}, {Code: "001002", Kind: "Weapon", Name: "AGITO"}}}
+	if it, err := ParseItem("#001002 +1", cat); err != nil || it.Data1 != [12]byte{0, 0x10, 2, 1} || it.Name != "AGITO +1" {
+		t.Errorf("#001002: % X %q %v", it.Data1, it.Name, err)
+	}
 	m, err := ParseItem("500 meseta", nil)
 	if err != nil || m.Meseta != 500 || m.Data1[0] != 4 {
 		t.Errorf("meseta: %+v %v", m, err)
 	}
-	for _, bad := range []string{"", "Excalibur", "Mono", "Saber x2", "Monomate +1", "Monomate x11", "05000000", "0 meseta", "Mon"} {
+	for _, bad := range []string{"", "Excalibur", "Mono", "Saber x2", "Monomate +1", "Monomate x11", "05000000", "0 meseta", "Mon", "#0302", "#ZZ", "#0099"} {
 		if _, err := ParseItem(bad, nil); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
@@ -143,5 +152,17 @@ func TestStore(t *testing.T) {
 	}
 	if d, ok := s2.ByTag(2); !ok || d.Name != "Gifty Two" {
 		t.Errorf("by tag: %+v", d)
+	}
+}
+
+func TestLookClamped(t *testing.T) {
+	d := Example()
+	d.Class = 4 // RAcast: no hair or costumes
+	d.Look.Hair, d.Look.Costume, d.Look.Head = 6, 3, 8
+	if err := d.Validate(nil); err != nil {
+		t.Fatal(err)
+	}
+	if d.Look.Hair != 0 || d.Look.Costume != 0 || d.Look.Head != 3 || d.Look.ClassFlags != 0x51 {
+		t.Errorf("look not fitted to RAcast: %+v", *d.Look)
 	}
 }

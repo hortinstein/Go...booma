@@ -80,12 +80,18 @@ The player's lifetime log ties it to the inventory: "gained Monomate
 (picked up from Booma on Forest 1)".
 
 **Bots** (the Bots section) are characters the server itself puts in a
-lobby. You give each one a name, class, Section ID and level, a behaviour
+lobby. Name one and press *Spin up* to put it in the lobby straight away,
+or pick a bot from the list to see its render, where it is and who is with
+it, drive it, configure it or kill it. You give each one a name, class,
+Section ID, level and look (costume, skin, face, head or hair, hair and name
+colour, build and height, limited to what the class has on Ver.2), a behaviour
 script (`say`, `wait`, `move`, `goto`, `face`, `drop`, `follow`, `home`,
 `stop`, run in a loop) and chat answers ("when they say *gift*, reply
 *Here you go, {name}* and drop *Saber +3*"). Players see the bot in the
 lobby, its chat bubbles and the items it drops; the dashboard can also make
 it talk, run to a player, join a player's game or drop an item by hand.
+Items to drop are picked from your disc's item catalogue (written as
+`#000100 +3`, since several items share a name) or typed by name.
 Items exist only in games, so a drop for someone in a lobby waits until
 they are in one. Weapons a bot drops carry its tag in data1 byte 11, which
 the Bots view finds in players' inventories. Bots live in `data/bots.json`.

@@ -25,6 +25,8 @@ type Item struct {
 //	Monomate x5      weapon, xN stacks a tool (1-10)
 //	500 meseta       a pile of meseta
 //	000105           raw data1 bytes in hex (up to 12 bytes, zero padded)
+//	#000100 +5       a catalog item by code (names repeat; the dashboard's
+//	                 item picker writes these)
 //
 // Mags are refused: their bytes encode stats that are easy to get wrong
 // (give the raw hex if you know them).
@@ -67,7 +69,13 @@ func ParseItem(spec string, cat *gamedata.Catalog) (Item, error) {
 		grind, _ = strconv.Atoi(m[1])
 		s = strings.TrimSpace(s[:len(s)-len(m[0])])
 	}
-	code, name, err := lookup(s, cat)
+	var code, name string
+	var err error
+	if c, ok := strings.CutPrefix(s, "#"); ok {
+		code, name, err = byCode(c, cat)
+	} else {
+		code, name, err = lookup(s, cat)
+	}
 	if err != nil {
 		return Item{}, err
 	}
@@ -179,6 +187,34 @@ func lookup(s string, cat *gamedata.Catalog) (code, name string, err error) {
 		names = append(names, e.name)
 	}
 	return "", "", fmt.Errorf("%q could be %s", s, strings.Join(names, ", "))
+}
+
+// byCode takes a catalog code ("#000100", how the dashboard's item picker
+// names items, since several share a name) and finds its name.
+func byCode(c string, cat *gamedata.Catalog) (code, name string, err error) {
+	c = strings.ToUpper(strings.TrimSpace(c))
+	if len(c) < 4 || len(c) > 6 || len(c)%2 != 0 || !hexRe.MatchString(padCode(c)) {
+		return "", "", fmt.Errorf("#%s: an item code is 4-6 hex digits", c)
+	}
+	if strings.HasPrefix(c, "0302") {
+		return "", "", fmt.Errorf("technique disks can't be dropped by code; give their hex bytes")
+	}
+	if cat != nil {
+		for _, it := range cat.Items {
+			if strings.EqualFold(it.Code, c) && it.Name != "" {
+				return padCode(c), it.Name, nil
+			}
+		}
+	}
+	for _, b := range builtinItems {
+		if b[0] == padCode(c) {
+			return b[0], b[1], nil
+		}
+	}
+	if cat == nil {
+		return "", "", fmt.Errorf("no item #%s (without disc data only common items are known)", c)
+	}
+	return "", "", fmt.Errorf("no item #%s in the catalog", c)
 }
 
 // padCode turns a catalog code into data1 bytes: mags are "02ii", the rest
