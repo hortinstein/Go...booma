@@ -323,6 +323,23 @@ func (c *Catalog) index() {
 	}
 }
 
+// item finds a catalog entry by code (catalogs made by hand, without
+// index, are searched).
+func (c *Catalog) item(code string) *Item {
+	if c == nil {
+		return nil
+	}
+	if c.byCode != nil {
+		return c.byCode[code]
+	}
+	for i := range c.Items {
+		if c.Items[i].Code == code {
+			return &c.Items[i]
+		}
+	}
+	return nil
+}
+
 // Described is an inventory item as the dashboard shows it.
 type Described struct {
 	Code     string `json:"code"`
@@ -356,9 +373,9 @@ func (c *Catalog) Describe(d [12]byte) Described {
 	}
 	var it *Item
 	if c != nil {
-		it = c.byCode[code]
+		it = c.item(code)
 		if it == nil && d[0] == 0x03 && d[1] == 0x02 {
-			it = c.byCode["030200"]
+			it = c.item("030200")
 		}
 	}
 	if it != nil {

@@ -92,6 +92,13 @@ lobby, its chat bubbles and the items it drops; the dashboard can also make
 it talk, run to a player, join a player's game or drop an item by hand.
 Items to drop are picked from your disc's item catalogue (written as
 `#000100 +3`, since several items share a name) or typed by name.
+The **item workshop** on the Items page makes items with your own rolls:
+click any item in the catalogue, then set its grind, special, attributes,
+unit slots, DEF/EVP bonus, unit modifier, stack size or technique level and
+wrapping. You see its bytes as you go and anything the game wouldn't roll.
+Saved items go in an item library (`data/bot_items.json`) and bots drop them
+as `@name` in chat answers and script lines; the workshop can also drop one
+straight away from a running bot.
 Items exist only in games, so a drop for someone in a lobby waits until
 they are in one. Weapons a bot drops carry its tag in data1 byte 11, which
 the Bots view finds in players' inventories. Bots live in `data/bots.json`.

@@ -6,7 +6,7 @@
 
 // ?tab=bots&bot=<id> opens with that bot selected.
 const BT = {timer: 0, view: null, sel: new URLSearchParams(location.search).get("bot"), edit: null, dirty: false, meta: null,
-  shown: null, pickFor: null, lookTimer: 0};
+  shown: null, pickFor: null, lookTimer: 0, lib: []};
 
 async function btApi(path, method = "GET", body) {
   const r = await fetch(path, {method, headers: {"Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined});
@@ -23,6 +23,7 @@ async function btRefresh() {
     $("bt-spin-class").innerHTML = btOpts(BT.meta.classes, BT.meta.bot.class);
   }
   loadItems().catch(() => {});
+  fetch("/api/items/library").then(r => r.json()).then(j => { BT.lib = j.items || []; }).catch(() => {});
   btRender();
 }
 
@@ -382,11 +383,15 @@ async function btDelete(id) {
 const btPickable = i => i.name && i.kind !== "Mag" && !i.code.startsWith("0302") && i.name !== "????";
 
 // btItemFor resolves an item text the way the server will, for display:
-// "#CODE [+N|xN]", "N meseta" or a catalogue name.
+// "@library-item", "#CODE [+N|xN]", "N meseta" or a catalogue name.
 function btItemFor(spec) {
   const items = GD.items && GD.items.items || [];
   const s = (spec || "").trim();
   if (!s) return null;
+  if (s.startsWith("@")) {
+    const l = (BT.lib || []).find(x => x.id === s.slice(1).toLowerCase());
+    return l ? {...l.item, name: l.label, extra: `(${l.item.name} ${l.item.detail || ""})`.replace(" )", ")"), code: "@" + l.id} : null;
+  }
   if (/^\d+\s*meseta$/i.test(s)) return {name: s.replace(/meseta/i, "Meseta"), kind: "Meseta"};
   const m = s.match(/^(.*?)(\s*\+\d+|\s*x\d+)?$/i), base = m[1].trim(), extra = (m[2] || "").trim();
   let it;
@@ -406,6 +411,7 @@ async function btPick(inputId) {
   const d = await loadItems().catch(() => null);
   $("bt-picker").hidden = false;
   $("bp-for").textContent = inputId === "bt-item" ? "to drop now" : inputId === "be-sitem" ? "for a script drop line" : "for a chat answer";
+  btPickLib();
   if (!d || !d.available) {
     $("bp-grid").innerHTML = `<div class="empty">No item catalogue yet: start the server with <code>-disc path/to/your/pso.cdi</code> so it reads the item tables from your disc. Until then, type item names (Saber, Monomate…) or hex.</div>`;
     return;
@@ -417,7 +423,18 @@ async function btPick(inputId) {
 }
 function btPickClose() { $("bt-picker").hidden = true; }
 
+// btPickLib lists the items saved in the Items page's workshop first.
+function btPickLib() {
+  const q = $("bp-q").value.trim().toLowerCase();
+  const lib = (BT.lib || []).filter(l => !q || l.label.toLowerCase().includes(q) || l.id.includes(q) || l.item.name.toLowerCase().includes(q));
+  $("bp-lib").innerHTML = lib.length ? `<div class="sub" style="margin:4px 0">Your items (made on the Items page)</div><div class="gd-grid bt-pgrid">${lib.map(l => `
+      <div class="gd-cell clickable" onclick="btPickSet('@${esc(l.id)}')" title="@${esc(l.id)}">${l.item.image ? itemImg(l.item.image, "") : `<div class="noimg">${itemIcon(l.item)}</div>`}
+        <b>${esc(l.label)}</b><span class="sub">${esc(l.item.name)} ${esc(l.item.detail || "")}</span></div>`).join("")}</div><div class="sub" style="margin:8px 0 4px">Catalogue</div>`
+    : `<div class="sub" style="margin:4px 0">Make items with your own grind, special and attributes on the <a class="roomlink" onclick="btPickClose(); showTab('items')">Items page</a>; they show up here.</div>`;
+}
+
 function btPickList() {
+  btPickLib();
   const d = GD.items;
   if (!d || !d.available) return;
   const q = $("bp-q").value.trim().toLowerCase(), kind = $("bp-kind").value;
