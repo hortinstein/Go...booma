@@ -25,6 +25,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -129,6 +131,10 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("POST /api/items/build", d.buildItem)
 	d.mux.HandleFunc("GET /api/drops", d.dropLog)
 	d.mux.HandleFunc("GET /api/enemies", d.enemyList)
+	d.mux.HandleFunc("GET /api/checks", d.checks)
+	d.mux.HandleFunc("GET /api/disc/text", d.discFile(func(dir string) (any, error) { return gamedata.LoadGameText(dir) }))
+	d.mux.HandleFunc("GET /api/disc/quests", d.discFile(func(dir string) (any, error) { return gamedata.LoadDiscQuests(dir) }))
+	d.mux.HandleFunc("GET /api/disc/ui", d.discFile(func(dir string) (any, error) { return gamedata.LoadUI(dir) }))
 	d.mux.HandleFunc("GET /api/loot", d.lootTables)
 	d.mux.HandleFunc("GET /api/loot/observed", d.observedDrops)
 	d.mux.HandleFunc("GET /api/stats", d.statsList)
@@ -515,7 +521,18 @@ func (d *Dashboard) discStatus(w http.ResponseWriter, r *http.Request) {
 		"enemies": d.bestiary.Load() != nil,
 		"loot":    d.loot.Load() != nil,
 		"avatars": d.avatars.Load() != nil,
+		"stats":   d.hasDiscFile("enemies", "stats.json"),
+		"story":   d.hasDiscFile("text", "offline_quests.json"),
 	})
+}
+
+// hasDiscFile reports whether the extraction wrote dataDir/dir/name.
+func (d *Dashboard) hasDiscFile(dir, name string) bool {
+	if d.dataDir == "" {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(d.dataDir, dir, name))
+	return err == nil
 }
 
 func (d *Dashboard) meta(w http.ResponseWriter, r *http.Request) {
@@ -542,6 +559,8 @@ func (d *Dashboard) meta(w http.ResponseWriter, r *http.Request) {
 		"enemies": enemies, "objects": objects, "floors": protocol.FloorNames, "colors": colorTable(),
 		"classes": protocol.ClassNames, "section_ids": protocol.SectionIDNames, "commands": commands,
 		"avatars": d.avatars.Load() != nil,
+		"stats":   d.hasDiscFile("enemies", "stats.json"),
+		"story":   d.hasDiscFile("text", "offline_quests.json"),
 	})
 }
 

@@ -199,6 +199,9 @@ func main() {
 			dash.SetBestiary(b)
 			log.Printf("item and enemy names loaded (%d enemy layouts)", len(b.Sets))
 		}
+		if s, err := gamedata.LoadEnemyStats(*dataDir); err == nil {
+			w.SetEnemyStats(s)
+		}
 		if l, err := gamedata.LoadLoot(*dataDir); err == nil {
 			dash.SetLoot(l)
 			log.Printf("drop tables loaded (%d difficulty/Section ID tables)", len(l.Tables))

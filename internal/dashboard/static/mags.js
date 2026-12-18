@@ -31,6 +31,7 @@ async function renderMags() {
         <div class="card" id="mg-maker"></div>
         <div class="card" id="mg-out"></div>
       </div>
+      <div class="card" id="mg-feed"></div>
       <div class="card" id="mg-bits"></div>
       <div class="card" id="mg-layout"></div>`;
   }
@@ -44,6 +45,7 @@ async function renderMags() {
   mgRenderLayout();
   mgBuild();
   mgLoadBots();
+  mgFeedReset();
 }
 
 function mgPick(code, keep) {
@@ -52,6 +54,7 @@ function mgPick(code, keep) {
   document.querySelectorAll(".mg-cell").forEach(c => c.classList.toggle("held", c.getAttribute("onclick").includes(`'${code}'`)));
   mgRenderMaker();
   mgBuild();
+  mgFeedReset();
   $("mg-maker").scrollIntoView({behavior: "smooth", block: "nearest"});
 }
 
@@ -238,3 +241,85 @@ async function mgDrop() {
 }
 
 document.addEventListener("tabchange", e => { if (e.detail === "mags") renderMags(); });
+
+// ---------------------------------------------------------------------------
+// Feeding simulator. Each mag names one of eight feed tables in the disc's
+// item table (ITEMPMT); a table says what each of the 11 foods does to DEF,
+// POW, DEX, MIND (in hundredths of a level), IQ and synchro. The rules are
+// newserv's (Items.cc, apply_mag_feed_result): a stat only drops by less
+// than its progress within the level, a level 200 mag stops at 99% in each
+// stat, synchro stays 0-120 and IQ 0-200. Evolution (a new form at levels
+// 10, 35, 50 …) is hard-coded in the game client and not simulated.
+
+const MAG_FOODS = ["Monomate", "Dimate", "Trimate", "Monofluid", "Difluid", "Trifluid", "Antidote", "Antiparalysis", "Sol Atomizer", "Moon Atomizer", "Star Atomizer"];
+const MF_KEYS = [["def", "DEF"], ["pow", "POW"], ["dex", "DEX"], ["mind", "MIND"], ["iq", "IQ"], ["synchro", "Sync"]];
+
+function mgFeedTable() {
+  const it = mgItem(MG.code), cat = GD.items || {};
+  if (!it || it.feed_table == null || !cat.mag_feed) return null;
+  return {index: it.feed_table, rows: cat.mag_feed[it.feed_table]};
+}
+
+function mgFeedReset() {
+  const s = MG.spec || mgNewSpec();
+  MG.feed = {def: s.def * 100, pow: s.pow * 100, dex: s.dex * 100, mind: s.mind * 100, synchro: s.synchro, iq: s.iq, log: []};
+  mgRenderFeed();
+}
+
+function mgFeedOne(f) {
+  const st = MG.feed, lvl = () => Math.floor(st.def / 100) + Math.floor(st.pow / 100) + Math.floor(st.dex / 100) + Math.floor(st.mind / 100);
+  for (const k of ["def", "pow", "dex", "mind"]) {
+    let d = f[k];
+    const cur = st[k] % 100;
+    if (d > 0 || (d < 0 && -d < cur)) {
+      if (lvl() >= 200 && 99 - cur < d) d = 99 - cur;
+      st[k] += d;
+    }
+  }
+  st.synchro = Math.min(120, Math.max(0, st.synchro + f.synchro));
+  st.iq = Math.min(200, Math.max(0, st.iq + f.iq));
+}
+
+function mgFeed(food, times) {
+  const t = mgFeedTable();
+  if (!t) return;
+  times = Math.max(1, Math.min(999, times | 0));
+  const before = mgFeedLevel();
+  for (let i = 0; i < times; i++) mgFeedOne(t.rows[food]);
+  MG.feed.log.unshift(`${times} × ${MAG_FOODS[food]}: level ${before} → ${mgFeedLevel()}`);
+  MG.feed.log = MG.feed.log.slice(0, 8);
+  mgRenderFeed();
+}
+
+const mgFeedLevel = () => ["def", "pow", "dex", "mind"].reduce((a, k) => a + Math.floor(MG.feed[k] / 100), 0);
+
+function mgFeedApply() {
+  const f = MG.feed;
+  Object.assign(MG.spec, {def: Math.floor(f.def / 100), pow: Math.floor(f.pow / 100), dex: Math.floor(f.dex / 100), mind: Math.floor(f.mind / 100), synchro: f.synchro, iq: f.iq});
+  mgRenderMaker(); mgBuild();
+  $("mg-maker").scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+
+function mgRenderFeed() {
+  const box = $("mg-feed");
+  if (!box) return;
+  const t = mgFeedTable(), it = mgItem(MG.code);
+  if (!t) {
+    box.innerHTML = `<h2>Feeding</h2><div class="empty">What each food does to a mag comes from your disc's item table: start the server with <code>-disc path/to/your/pso.cdi</code>${GD.items && GD.items.items && GD.items.items.length && !(GD.items.mag_feed) ? " (this extraction is older: restart the server to refresh it)" : ""}.</div>`;
+    return;
+  }
+  const f = MG.feed, sign = v => v > 0 ? `<span class="mf-up">+${v}</span>` : v < 0 ? `<span class="mf-down">${v}</span>` : `<span class="sub">0</span>`;
+  const statBar = k => { const v = f[k]; return `<div class="mf-stat"><span>${k.toUpperCase()}</span><b>${Math.floor(v / 100)}</b><div class="bar"><i style="width:${v % 100}%"></i></div><span class="sub">${v % 100}%</span></div>`; };
+  box.innerHTML = `<h2>Feeding <span class="sub">${esc(it.name)} eats from feed table ${t.index} of 8</span></h2>
+    <p class="sub">Click a food to feed it once (or the number in the box). Stats move in hundredths of a level, so +40 POW is 40% of a POW level. Starts from the maker's stats; evolution into a new mag at levels 10, 35 and 50 is decided by the game client and isn't simulated.</p>
+    <div class="mf-cols">
+      <div><table class="mf-table"><tr><th>Food</th>${MF_KEYS.map(([, h]) => `<th class="num">${h}</th>`).join("")}<th></th></tr>
+        ${t.rows.map((r, i) => `<tr><td>${esc(MAG_FOODS[i])}</td>${MF_KEYS.map(([k]) => `<td class="num">${sign(r[k])}</td>`).join("")}
+          <td><button class="btn small" onclick="mgFeed(${i}, +$('mf-n').value)">feed</button></td></tr>`).join("")}</table>
+        <div class="bt-row"><label class="sub">feed <input id="mf-n" type="number" min="1" max="999" value="${$("mf-n") ? $("mf-n").value : 1}" style="width:64px"> at a time</label></div></div>
+      <div><div class="mf-level">Level <b>${mgFeedLevel()}</b> <span class="sub">· synchro ${f.synchro}% · IQ ${f.iq}</span></div>
+        ${["def", "pow", "dex", "mind"].map(statBar).join("")}
+        <div class="bt-row"><button class="btn small" onclick="mgFeedApply()">Use these stats in the maker</button><button class="btn small sec2" onclick="mgFeedReset()">Start again</button></div>
+        <div class="sub mf-log">${f.log.map(esc).join("<br>")}</div></div>
+    </div>`;
+}

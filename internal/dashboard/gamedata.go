@@ -13,6 +13,7 @@ import (
 	"bogoma/internal/bots"
 	"bogoma/internal/gamedata"
 	"bogoma/internal/stats"
+	"bogoma/internal/world"
 )
 
 // SetStats gives the dashboard the persistent player statistics and the
@@ -53,6 +54,9 @@ func (d *Dashboard) itemCatalog(w http.ResponseWriter, r *http.Request) {
 	if c != nil {
 		out["items"], out["boxes"] = c.Items, c.Boxes
 		out["specials"], out["techniques"] = c.Specials, c.Techniques
+		if c.MagFeed != nil {
+			out["mag_feed"] = c.MagFeed
+		}
 	}
 	if d.stats != nil {
 		out["holders"] = d.stats.Totals().ItemHolders
@@ -137,6 +141,9 @@ type EnemyEntry struct {
 	Areas       []string `json:"areas"`
 	Kills       int      `json:"kills"`
 	Encountered int      `json:"encountered"`
+	// Stats are HP, ATP… on Normal, Hard, Very Hard and Ultimate (from the
+	// disc's battle parameters; nil before game data version 6).
+	Stats *[4]gamedata.EnemyStats `json:"stats,omitempty"`
 }
 
 // GET /api/enemies: every enemy kind on the disc's maps, with kill counts
@@ -152,6 +159,7 @@ func (d *Dashboard) enemyList(w http.ResponseWriter, r *http.Request) {
 	if d.stats != nil {
 		t = d.stats.Totals()
 	}
+	es, _ := gamedata.LoadEnemyStats(d.dataDir)
 	var list []EnemyEntry
 	for k := 1; k < len(b.Names); k++ {
 		if len(b.Areas[k]) == 0 && b.Images[k] == "" {
@@ -160,6 +168,11 @@ func (d *Dashboard) enemyList(w http.ResponseWriter, r *http.Request) {
 		e := EnemyEntry{Kind: k, Name: b.Names[k], Ultimate: b.Name(k, true), Image: b.Images[k], Areas: b.Areas[k]}
 		if e.Areas == nil {
 			e.Areas = []string{}
+		}
+		if es != nil {
+			if s, ok := es.Stats[k]; ok {
+				e.Stats = &s
+			}
 		}
 		e.Kills = t.Kills[e.Name] + t.Kills[e.Ultimate]
 		e.Encountered = t.Encountered[e.Name] + t.Encountered[e.Ultimate]
@@ -223,7 +236,7 @@ func (d *Dashboard) statsDetail(w http.ResponseWriter, r *http.Request) {
 // GET /gamedata/{dir}/{file}: an extracted picture (items/ or enemies/).
 func (d *Dashboard) gameImage(w http.ResponseWriter, r *http.Request) {
 	dir, name := r.PathValue("dir"), r.PathValue("file")
-	if (dir != "items" && dir != "enemies") || d.dataDir == "" || filepath.Ext(name) != ".png" {
+	if (dir != "items" && dir != "enemies" && dir != "ui") || d.dataDir == "" || filepath.Ext(name) != ".png" {
 		http.NotFound(w, r)
 		return
 	}
@@ -252,4 +265,30 @@ func (d *Dashboard) gameImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "max-age=3600")
 	w.Write(b)
+}
+
+// discFile serves a JSON file extracted from the disc, or {"available":
+// false} when this data directory has none (an older extraction, or no disc).
+func (d *Dashboard) discFile(load func(string) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.dataDir == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"available": false})
+			return
+		}
+		v, err := load(d.dataDir)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"available": false})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"available": true, "data": v})
+	}
+}
+
+// GET /api/checks: reports the server's checks flagged (world/checks.go).
+func (d *Dashboard) checks(w http.ResponseWriter, r *http.Request) {
+	flags := d.World.Flags()
+	if flags == nil {
+		flags = []world.Flag{}
+	}
+	writeJSON(w, http.StatusOK, flags)
 }

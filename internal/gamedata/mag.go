@@ -185,3 +185,55 @@ var magStats = []string{"DEF", "POW", "DEX", "MIND"}
 
 // errNoMag is Build's answer to mag fields on another kind of item.
 var errNoMag = errors.New("mag stats only apply to mags")
+
+// ---------------------------------------------------------------------------
+// Feeding. Each mag names one of eight feed tables in the item table
+// (ITEMPMT); a table says, for each of the 11 items a mag eats, how its DEF,
+// POW, DEX, MIND, IQ and synchro change. Layout from newserv's
+// ItemParameterTable.cc (MagFeedResult, 8 bytes of signed changes). The
+// Mags tab's feeding simulator applies them the way newserv's Items.cc
+// (apply_mag_feed_result) does.
+
+// MagFoods are the items a mag eats, in feed table order.
+var MagFoods = []struct {
+	Code, Name string
+}{
+	{"030000", "Monomate"}, {"030001", "Dimate"}, {"030002", "Trimate"},
+	{"030100", "Monofluid"}, {"030101", "Difluid"}, {"030102", "Trifluid"},
+	{"030600", "Antidote"}, {"030601", "Antiparalysis"},
+	{"030300", "Sol Atomizer"}, {"030400", "Moon Atomizer"}, {"030500", "Star Atomizer"},
+}
+
+// MagFeed is the change one item makes. Stats move in hundredths of a level:
+// +50 DEF is half a level of DEF.
+type MagFeed struct {
+	DEF     int `json:"def"`
+	POW     int `json:"pow"`
+	DEX     int `json:"dex"`
+	MIND    int `json:"mind"`
+	IQ      int `json:"iq"`
+	Synchro int `json:"synchro"`
+}
+
+const magFeedTables = 8
+
+func parseMagFeed(pmt []byte, at int) [][]MagFeed {
+	if at <= 0 || at+4*magFeedTables > len(pmt) {
+		return nil
+	}
+	out := make([][]MagFeed, 0, magFeedTables)
+	for t := 0; t < magFeedTables; t++ {
+		o := int(binary.LittleEndian.Uint32(pmt[at+4*t:]))
+		if o <= 0 || o+8*len(MagFoods) > len(pmt) {
+			return nil
+		}
+		row := make([]MagFeed, len(MagFoods))
+		for i := range row {
+			b := pmt[o+8*i:]
+			row[i] = MagFeed{DEF: int(int8(b[0])), POW: int(int8(b[1])), DEX: int(int8(b[2])), MIND: int(int8(b[3])),
+				IQ: int(int8(b[4])), Synchro: int(int8(b[5]))}
+		}
+		out = append(out, row)
+	}
+	return out
+}

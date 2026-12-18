@@ -37,7 +37,15 @@ const (
 	SmallVQ       = 0x10
 	SmallVQMM     = 0x11
 	TwiddledMMAlt = 0x12
+	Palette4      = 0x05 // 4-bit indices into a palette (.PVP), twiddled
+	Palette4MM    = 0x06
+	Palette8      = 0x07 // 8-bit indices
+	Palette8MM    = 0x08
 )
+
+// ErrNeedsPalette is returned by Decode for palettized textures: decode them
+// with DecodePalette and the palette from their .PVP file.
+var ErrNeedsPalette = errors.New("palettized texture: needs a palette")
 
 // Texture is a decoded texture.
 type Texture struct {
@@ -47,7 +55,10 @@ type Texture struct {
 }
 
 // Decode reads one texture (GBIX optional, then PVRT).
-func Decode(d []byte) (*Texture, error) {
+func Decode(d []byte) (*Texture, error) { return DecodePalette(d, nil) }
+
+// DecodePalette reads a texture that may index a palette (see Palette).
+func DecodePalette(d []byte, pal []color.NRGBA) (*Texture, error) {
 	t := &Texture{}
 	if bytes.HasPrefix(d, []byte("GBIX")) {
 		if len(d) < 16 {
@@ -90,6 +101,37 @@ func Decode(d []byte) (*Texture, error) {
 		for i := range px {
 			px[i] = r.u16()
 		}
+	case Palette4, Palette8, Palette4MM, Palette8MM:
+		if pal == nil {
+			return nil, ErrNeedsPalette
+		}
+		if w != h {
+			return nil, fmt.Errorf("non-square palettized texture %dx%d", w, h)
+		}
+		bits := 8
+		if dataFmt == Palette4 || dataFmt == Palette4MM {
+			bits = 4
+		}
+		if dataFmt == Palette4MM || dataFmt == Palette8MM {
+			r.skip(mipSkipBits(w, bits))
+		}
+		idx, err := r.twiddledIndex(w, bits)
+		if err != nil {
+			return nil, err
+		}
+		img := image.NewNRGBA(image.Rect(0, 0, w, h))
+		for i, v := range idx {
+			c := color.NRGBA{}
+			if int(v) < len(pal) {
+				c = pal[v]
+			}
+			if c.A < 255 {
+				t.Translucent = true
+			}
+			img.SetNRGBA(i%w, i/w, c)
+		}
+		t.Image = img
+		return t, r.err
 	default:
 		return nil, fmt.Errorf("unsupported data format %#x", dataFmt)
 	}
@@ -271,6 +313,7 @@ func AFS(d []byte) ([][]byte, error) {
 // Named is one texture of a PVM set.
 type Named struct {
 	Name string
+	Raw  []byte // the GBIX/PVRT bytes, for DecodePalette when Texture is nil
 	*Texture
 }
 
@@ -327,13 +370,15 @@ func PVM(d []byte) ([]Named, error) {
 			if next+8 <= len(d) && string(d[next:next+4]) == "PVRT" {
 				psize := int(binary.LittleEndian.Uint32(d[next+4:]))
 				end := min(next+8+psize, len(d))
-				out[i].Texture, _ = Decode(d[o:end])
+				out[i].Raw = d[o:end]
+				out[i].Texture, _ = Decode(out[i].Raw)
 				o, i = end, i+1
 				continue
 			}
 			o = next
 		case "PVRT":
-			out[i].Texture, _ = Decode(d[o : o+8+size])
+			out[i].Raw = d[o : o+8+size]
+			out[i].Texture, _ = Decode(out[i].Raw)
 			o, i = o+8+size, i+1
 		default:
 			o += 8 + size
@@ -342,6 +387,60 @@ func PVM(d []byte) ([]Named, error) {
 		for o < len(d) && o%4 != 0 {
 			o++
 		}
+	}
+	return out, nil
+}
+
+// twiddledIndex reads w*w palette indices of bits (4 or 8) each in twiddled
+// order; with 4 bits the low nibble comes first.
+func (r *reader) twiddledIndex(w, bits int) ([]byte, error) {
+	n := w * w * bits / 8
+	if r.off+n > len(r.d) {
+		return nil, errors.New("texture data truncated")
+	}
+	out := make([]byte, w*w)
+	for i := 0; i < w*w; i++ {
+		var v byte
+		if bits == 8 {
+			v = r.d[r.off+i]
+		} else {
+			v = r.d[r.off+i/2] >> (4 * (i & 1)) & 15
+		}
+		x, y := untwiddle(i)
+		out[y*w+x] = v
+	}
+	r.off += n
+	return out, nil
+}
+
+// mipSkipBits is the size of the smaller mip levels of a palettized texture
+// (1x1 up to w/2), which come before the top level.
+func mipSkipBits(w, bits int) int {
+	n := 0
+	for s := 1; s < w; s <<= 1 {
+		n += max(s*s*bits/8, 1)
+	}
+	return n
+}
+
+// Palette reads a .PVP file: "PVPL", u32 size, u16 pixel format, then at
+// 0x0E a u16 entry count and the 16-bit entries from 0x10.
+func Palette(d []byte) ([]color.NRGBA, error) {
+	if len(d) < 16 || !bytes.HasPrefix(d, []byte("PVPL")) {
+		return nil, errors.New("not a PVP palette")
+	}
+	f := d[8]
+	n := int(binary.LittleEndian.Uint16(d[14:]))
+	if 16+2*n > len(d) {
+		return nil, errors.New("palette truncated")
+	}
+	out := make([]color.NRGBA, n)
+	for i := range out {
+		c, ok := toColor(f, binary.LittleEndian.Uint16(d[16+2*i:]))
+		if !ok {
+			return nil, fmt.Errorf("unsupported palette format %d", f)
+		}
+		out[i] = c
 	}
 	return out, nil
 }

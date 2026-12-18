@@ -36,7 +36,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 5 // 4: weapon and armor stats in items.json; 5: drop-table report
+const Version = 6 // 4: weapon and armor stats in items.json; 5: drop-table report; 6: enemy stats, mag feeding, text, quests, icons
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {
@@ -60,6 +60,7 @@ type Result struct {
 	Maps, KeptFits, Models int
 	Items, Images, Enemies int
 	LootTables             int
+	Quests, UI             int      // offline quests, interface textures (version 6)
 	Failed                 []string // per-map or per-step errors, not fatal
 }
 
@@ -143,6 +144,19 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 		if err := extractEnemies(img, text, filepath.Join(dataDir, "enemies"), &res); err != nil {
 			res.Failed = append(res.Failed, "enemies: "+err.Error())
 		}
+		if _, err := extractEnemyStats(img, filepath.Join(dataDir, "enemies")); err != nil {
+			res.Failed = append(res.Failed, "enemy stats: "+err.Error())
+		}
+		textDir := filepath.Join(dataDir, "text")
+		if err := os.MkdirAll(textDir, 0o755); err != nil {
+			return res, err
+		}
+		if err := saveText(text, textDir); err != nil {
+			res.Failed = append(res.Failed, "game text: "+err.Error())
+		}
+		if res.Quests, err = extractQuests(img, text, textDir); err != nil {
+			res.Failed = append(res.Failed, "offline quests: "+err.Error())
+		}
 	}
 	if n, err := extractLoot(img, filepath.Join(dataDir, "items")); err != nil {
 		res.Failed = append(res.Failed, "drop tables: "+err.Error())
@@ -151,6 +165,13 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 		if err := WriteLootReport(dataDir); err != nil {
 			res.Failed = append(res.Failed, "drop-table report: "+err.Error())
 		}
+	}
+	uiDir := filepath.Join(dataDir, "ui")
+	if err := os.MkdirAll(uiDir, 0o755); err != nil {
+		return res, err
+	}
+	if res.UI, err = extractUI(img, uiDir); err != nil {
+		res.Failed = append(res.Failed, "interface textures: "+err.Error())
 	}
 	if res.Maps == 0 && res.Models == 0 {
 		return res, fmt.Errorf("nothing extracted: %s", strings.Join(res.Failed, "; "))
@@ -163,8 +184,8 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 	for _, f := range res.Failed {
 		logf("game data: %s", f)
 	}
-	logf("game data: %d floor plans (%d hand fits kept), %d model files, %d items, %d enemies, %d drop tables, %d pictures in %.1fs",
-		res.Maps, res.KeptFits, res.Models, res.Items, res.Enemies, res.LootTables, res.Images, time.Since(t0).Seconds())
+	logf("game data: %d floor plans (%d hand fits kept), %d model files, %d items, %d enemies, %d drop tables, %d pictures, %d offline quests, %d interface textures in %.1fs",
+		res.Maps, res.KeptFits, res.Models, res.Items, res.Enemies, res.LootTables, res.Images, res.Quests, res.UI, time.Since(t0).Seconds())
 	return res, nil
 }
 

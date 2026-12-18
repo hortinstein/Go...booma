@@ -86,7 +86,7 @@ function wsRender(msg) {
       <button class="btn small sec2" style="float:right" onclick="WS.code = null; wsRender()">Close</button></h2>
     <div class="ws-grid">
       <div>
-        <div class="ws-base">${itemIcon(it)} <div><b>${esc(it.name)}</b><div class="sub">${esc(it.kind)} · <span class="mono">${esc(WS.code)}</span></div></div></div>
+        <div class="ws-base">${itemIcon(it)} <div><b>${esc(it.name)}</b><div class="sub">${esc(it.kind)} · <span class="mono">${esc(WS.code)}</span></div>${it.desc ? `<div class="ws-desc">${esc(it.desc.replace(/\s*\n\s*/g, " "))}</div>` : ""}</div></div>
         <div id="ws-form">${wsForm()}</div>
       </div>
       <div id="ws-prev"></div>
