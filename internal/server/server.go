@@ -138,10 +138,11 @@ func (s *Server) Shutdown() {
 	s.wg.Wait()
 }
 
-// pinger sends 0x1D to every client every 30 s so dead connections are
-// detected and NAT mappings stay alive.
+// pinger sends 0x1D to every client every 15 s so dead connections are
+// detected and NAT mappings stay alive. The client answers with 1D, which
+// measures the round trip (world/net.go).
 func (s *Server) pinger() {
-	t := time.NewTicker(30 * time.Second)
+	t := time.NewTicker(15 * time.Second)
 	defer t.Stop()
 	for range t.C {
 		s.mu.Lock()
@@ -155,6 +156,7 @@ func (s *Server) pinger() {
 		}
 		s.mu.Unlock()
 		for _, sess := range list {
+			s.World.PingSent(sess.player)
 			sess.Send(protocol.CmdPing, 0, nil)
 		}
 	}

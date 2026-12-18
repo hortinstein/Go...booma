@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bogoma/internal/obs"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +42,7 @@ type Session struct {
 func newSession(s *Server, c net.Conn, kind Kind, ship int) *Session {
 	sess := &Session{srv: s, conn: protocol.NewConn(c), kind: kind, ship: ship}
 	sess.player = s.World.AddPlayer(c.RemoteAddr().String(), sess)
+	s.World.SetTrace(sess.player, startTrace(c.RemoteAddr(), kind, ship, sess.player.SessionID))
 	if kind == KindShip {
 		// Known from the port alone, before the client says anything; the
 		// packet inspector uses it to place the connection on its ship.
@@ -105,6 +107,7 @@ func (s *Session) run() {
 			return
 		}
 		if err := s.dispatch(p); err != nil {
+			s.srv.World.Span(s.player).Event("error", obs.A("message", err.Error()), obs.A("command", fmt.Sprintf("%02X", p.Command)))
 			s.srv.logf("%s: %v", s.name(), err)
 		}
 	}
@@ -128,7 +131,9 @@ func (s *Session) cleanup() {
 func (s *Session) dispatch(p protocol.Packet) error {
 	switch p.Command {
 	// --- available everywhere -----------------------------------------------
-	case protocol.CmdPing, protocol.CmdTimeAccepted, protocol.CmdDisconnect, protocol.CmdQuestCancel,
+	case protocol.CmdPing:
+		s.srv.World.PingAnswered(s.player)
+	case protocol.CmdTimeAccepted, protocol.CmdDisconnect, protocol.CmdQuestCancel,
 		protocol.CmdDoneLoading, protocol.CmdArrowUpdate, protocol.CmdSimpleMail, protocol.CmdGuildSearch,
 		protocol.CmdChoiceSearch, 0x89, 0xC2, 0xC3:
 		return nil
@@ -193,6 +198,8 @@ func (s *Session) onLoginCheck(p protocol.Packet) error {
 	s.srv.logf("%s license check: serial=%q access_key=%q hw=%q", s.name(), lc.Serial, mask(lc.AccessKey), lc.HardwareID)
 	if !s.srv.Config.Get().AllowUnregistered && lc.Serial == "" {
 		s.send(protocol.CmdLoginCheck, protocol.LoginBadSerialNumber, nil)
+		obs.Logins.Inc("rejected")
+		s.srv.World.Span(s.player).Fail("login rejected: empty serial")
 		return errors.New("rejected: empty serial and unregistered users disabled")
 	}
 	// 9A has no guild card field and no character name; the number is
@@ -227,6 +234,7 @@ func (s *Session) onLogin(p protocol.Packet) error {
 
 	cfg := s.srv.Config.Get()
 	if s.kind == KindLogin {
+		obs.Logins.Inc("ok")
 		s.srv.World.SetStage(s.player, "login", -1, 0)
 		if cfg.Welcome.ShowBannerOnLogin && cfg.Welcome.Banner != "" {
 			s.send(protocol.CmdLargeMessage, 0, protocol.BareText(cfg.Welcome.Banner))
@@ -363,4 +371,28 @@ func (s *Session) onPlayerData(p protocol.Packet) error {
 		s.sendBlockMenu()
 	}
 	return nil
+}
+
+// startTrace begins a connection's span. A ship connection from the address
+// that just used the login gate joins that trace, so a player's visit is one
+// trace: login gate, then ship.
+func startTrace(addr net.Addr, kind Kind, ship, session int) *obs.Span {
+	host := addr.String()
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	key := "visit:" + host
+	name := "login gate connection"
+	var parent *obs.Span
+	if kind == KindShip {
+		name, parent = fmt.Sprintf("ship %d connection", ship+1), obs.Tracing.Take(key)
+		obs.Connections.Inc("ship")
+	} else {
+		obs.Connections.Inc("login")
+	}
+	sp := obs.Tracing.Start(name, parent, obs.A("net.peer.address", host), obs.A("bogoma.session", session))
+	if kind == KindLogin {
+		obs.Tracing.Remember(key, sp, 2*time.Minute)
+	}
+	return sp
 }

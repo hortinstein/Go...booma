@@ -1,6 +1,7 @@
 package world
 
 import (
+	"bogoma/internal/obs"
 	"encoding/binary"
 	"fmt"
 	"time"
@@ -168,6 +169,8 @@ func (w *World) itemDropped(p *Player, s protocol.Subcommand) {
 			src = fmt.Sprintf("source %d", dr.Source)
 		}
 	}
+	obs.Drops.Inc(item.Kind)
+	w.eventLocked(p, "drop", obs.A("item", item.Name), obs.A("item.kind", item.Kind), obs.A("source", src))
 	d := &FloorDrop{Item: item, Amount: dr.Item.Amount, Source: src,
 		Floor: protocol.FloorName(dr.Floor), X: dr.X, Z: dr.Z, Time: time.Now()}
 	line := w.logDropLocked(r, p, fmt.Sprintf("6x%02X", s.Num), dr.Item.Raw(), d)

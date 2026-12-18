@@ -10,6 +10,7 @@ import (
 
 	"bogoma/internal/config"
 	"bogoma/internal/mockclient"
+	"bogoma/internal/obs"
 	"bogoma/internal/protocol"
 	"bogoma/internal/quest"
 	"bogoma/internal/world"
@@ -367,4 +368,60 @@ func checkChatRelayLogged(t *testing.T, w *world.World) {
 	if welcomes == 0 {
 		t.Error("no ship welcome (02) in the packet log")
 	}
+}
+
+// TestProbeTraceAndPing runs the synthetic probe against a real server and
+// checks the trace it leaves and the ping round trip.
+func TestProbeTraceAndPing(t *testing.T) {
+	srv, addr := startServer(t)
+	before := obs.Logins.Value("ok")
+	p := &obs.Prober{LoginAddr: func() string { return addr }}
+	r := p.Probe()
+	if !r.OK || len(r.Steps) != 2 {
+		t.Fatalf("probe: %+v", r)
+	}
+	if obs.Logins.Value("ok") != before+1 {
+		t.Error("login not counted")
+	}
+	var found bool
+	waitFor(t, "the probe's trace", func() bool {
+		for _, tv := range obs.Tracing.Recent(50) {
+			names := map[string]bool{}
+			for _, s := range tv.Spans {
+				names[s.Name] = true
+			}
+			if tv.Name == "login gate connection" && tv.Player == obs.ProbeName && names["ship 1 connection"] && names["lobby"] {
+				found = true
+			}
+		}
+		return found
+	})
+
+	// A client in a lobby answers a ping; the round trip is measured.
+	c := mockclient.New("Pinger")
+	ship, err := c.LoginGate(addr, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EnterShip(ship, 1); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var sess *Session
+	srv.mu.Lock()
+	for s := range srv.sessions {
+		if s.player.Name() == "Pinger" {
+			sess = s
+		}
+	}
+	srv.mu.Unlock()
+	if sess == nil {
+		t.Fatal("no session for Pinger")
+	}
+	srv.World.PingSent(sess.player)
+	sess.Send(protocol.CmdPing, 0, nil)
+	waitFor(t, "the ping reply", func() bool {
+		n := srv.World.PlayerView(sess.player).Net
+		return n != nil && n.Answered == 1 && n.Sent == 1 && n.LossPct == 0
+	})
 }
