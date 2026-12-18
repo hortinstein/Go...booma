@@ -216,7 +216,7 @@ function chBuild() {
       <p class="ch-note">Why a crash could take a VMU save with it isn't spelled out in the sources we found. A crash in the middle of writing the VMU is the usual explanation; treat that as an assumption, not a fact.</p>
     </div>
     <div class="ch-hack"><h3>Breaking the encryption</h3>
-      <p>Every PSO Ver.2 packet is encrypted with a stream cipher keyed by two 32-bit seeds the server sends in the first packet (the Packets tab and "How it works" show it live). Once a cheater has the algorithm, a PC between the console and the server can decrypt, edit and re-encrypt anything, no cheat device needed. Barubary said she broke it for Dreamcast/PC and gave the source code away. The GameCube trial reused it, which she blamed for Level 200 characters appearing on the trial servers ${chSrc("ssbaru", "dcemu")}. The cipher is a lagged-subtract generator seeded from the packet: it hides traffic from casual sniffing, but it isn't authentication.</p>
+      <p>Every PSO Ver.2 packet is encrypted with a stream cipher keyed by two 32-bit seeds the server sends in the first packet (the Packets tab and "How BoGoma works" show it live). Once a cheater has the algorithm, a PC between the console and the server can decrypt, edit and re-encrypt anything, no cheat device needed. Barubary said she broke it for Dreamcast/PC and gave the source code away. The GameCube trial reused it, which she blamed for Level 200 characters appearing on the trial servers ${chSrc("ssbaru", "dcemu")}. The cipher is a lagged-subtract generator seeded from the packet: it hides traffic from casual sniffing, but it isn't authentication.</p>
     </div>
   </div>
 

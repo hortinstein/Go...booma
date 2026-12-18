@@ -74,9 +74,9 @@ function drBuild() {
       <div id="dr-bd"><div class="sub">Nothing picked yet.</div></div>
       <div class="dr-decode">
         <input id="dr-hex" spellcheck="false" placeholder="paste 12, 16 or 20 bytes of hex, e.g. 00 01 00 03 …">
-        <button id="dr-go">Decode</button>
+        <button class="btn sec2 small" id="dr-go">Decode</button>
       </div>
-      <div class="dr-ex">${DR_EXAMPLES.map(([n, h]) => `<button data-hex="${h}">${esc(n)}</button>`).join("")}</div>
+      <div class="dr-ex">${DR_EXAMPLES.map(([n, h]) => `<button class="btn sec2 small" data-hex="${h}">${esc(n)}</button>`).join("")}</div>
     </div>
   </div>
   <div class="card">
@@ -266,7 +266,7 @@ function drGrind(bd) {
   return `<div class="dr-grind">
     ${meter}
     <div class="dr-grow"><span class="sub">Try a grinder on it (each use raises byte 3; the game stops at the maximum):</span></div>
-    <div class="dr-gbtn">${[["Monogrinder", 1], ["Digrinder", 2], ["Trigrinder", 3]].map(([n, a]) => `<button class="dr-grinder" data-add="${a}"${full ? " disabled" : ""}>${n} <span class="sub">+${a}</span></button>`).join("")}</div>
+    <div class="dr-gbtn">${[["Monogrinder", 1], ["Digrinder", 2], ["Trigrinder", 3]].map(([n, a]) => `<button class="btn sec2 small dr-grinder" data-add="${a}"${full ? " disabled" : ""}>${n} <span class="sub">+${a}</span></button>`).join("")}</div>
   </div>`;
 }
 

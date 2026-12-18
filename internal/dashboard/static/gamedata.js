@@ -76,6 +76,7 @@ function enemyName(d, kind, diff) {
 
 async function renderLoot() {
   const [d] = await Promise.all([loadLoot(), loadItems()]);
+  document.querySelector("#lt-card .gd-tools").hidden = !d.available; // nothing to filter without tables
   if (!d.available) { $("lt-body").innerHTML = `<div class="empty">No drop tables yet: start the server with <code>-disc path/to/your/pso.cdi</code> (drop tables were added in extraction version 3; older data re-extracts on the next start).</div>`; $("lt-note").textContent = ""; return; }
   const L = d.loot;
   const ds = $("lt-diff"), ss = $("lt-sec");
@@ -129,7 +130,7 @@ async function lootSources(code) {
   }
   const L = d.loot || {};
   $("it-src").innerHTML = `<div class="card" style="margin:0 0 10px"><h2>${it.image ? itemImg(it.image, "ico") : ""} ${esc(it.name)} <span class="sub">where it drops as a rare · best odds first</span>
-      <button style="float:right" onclick="lootSources('${code}')">close</button></h2>
+      <button class="btn sec2 small" style="float:right;text-transform:none;letter-spacing:0" onclick="lootSources('${code}')">Close</button></h2>
     ${!d.available ? `<div class="empty">no drop tables loaded</div>` : !rows.length ? `<div class="empty">not in any rare slot: it only comes from common drops, shops or quests (or not at all)</div>` :
     `<table><tr><th>Difficulty</th><th>Section ID</th><th>From</th><th class="num">Rare rate</th><th class="num">Per kill / box</th></tr>${rows.slice(0, 200).map(r => `
       <tr><td>${esc(L.difficulties[r.t.difficulty])}</td><td>${sec(L.section_ids[r.t.section_id])}</td><td>${esc(r.from)}</td><td class="num">${oneIn(r.rate)}</td><td class="num">${oneIn(r.kill)}</td></tr>`).join("")}</table>${rows.length > 200 ? `<div class="sub">…and ${rows.length - 200} more</div>` : ""}`}</div>`;
@@ -155,7 +156,7 @@ async function renderEnemies() {
 // ---------- Player stats tab ----------
 async function renderStats() {
   const list = await (await fetch("/api/stats")).json();
-  if (!list.length) { $("st-list").innerHTML = `<div class="empty">No characters yet. Everyone who logs in gets a lifetime record here.</div>`; return; }
+  if (!list.length) { $("st-list").innerHTML = `<div class="empty">No characters yet. Everyone who logs in gets a lifetime record here (bots and mock clients don't).</div>`; return; }
   $("st-list").innerHTML = `<table><tr><th>Character</th><th>Class</th><th class="num">Lv</th><th>Last seen</th><th class="num">Sessions</th><th class="num">Online</th><th class="num">In games</th>
     <th class="num">Distance</th><th class="num">Kills</th><th class="num">Fought</th><th class="num">Deaths</th><th class="num">Items gained</th></tr>${list.map(p => `
     <tr class="clickable" onclick="openStats(${p.guild_card})"><td><b>${esc(p.name)}</b> ${sec(p.section_id)} ${p.online ? '<span class="pill" style="color:var(--ok)">online</span>' : ""}<div class="sub">guild card ${p.guild_card}</div></td>
