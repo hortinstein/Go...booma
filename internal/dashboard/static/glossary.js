@@ -24,7 +24,7 @@ const GLOSSARY = [
   ["Subcommand (6x)", "Network", "A message from one console to the others, wrapped in command 60, 62, 6C or 6D. The server relays it, so a hit, a drop or a step is something one console says and the rest believe. Written 6xNN, like 6x0A (enemy hit) or 6x5F (item dropped).", ["packets", "Packets"]],
   ["Relay", "Network", "The server copying one client's subcommand to the others in the room. It is how everyone sees the same game without the server simulating it.", ["network", "Network map"]],
   ["Client ID / slot", "Network", "A player's number in a lobby or room, 0 to 3 in games. Subcommands name players by slot, which is how a forged one can name somebody else.", null],
-  ["Guild card", "Network", "A player's account number, shown on the card players trade. BoGoma uses it to tie characters and recordings to one person.", ["characters", "Online now & guild cards"]],
+  ["Guild card", "Network", "A player's account number, shown on the card players trade. BoGoma uses it to tie characters and recordings to one person.", ["characters", "Guild cards"]],
   ["Ping", "Network", "Small commands sent to check the connection is still up. The network map can hide them.", ["network", "Network map"]],
   // Items and enemies
   ["Item data (20 bytes)", "Items", "Every item is 12 bytes of data1, a 4-byte item ID and 4 bytes of data2. data1[0] is the kind (weapon, armour, mag, tool), and the rest depends on the kind: grind, specials, attributes, stack size.", ["drops", "Dropped items"]],

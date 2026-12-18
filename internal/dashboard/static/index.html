@@ -616,6 +616,7 @@ img.ico.sm{width:22px;height:22px}
 
 <!-- ============ TAB 1: sessions ============ -->
 <section class="tab" id="tab-sessions">
+  <div class="grid g3" id="charcards" style="margin-bottom:14px"></div>
   <div class="grid g2">
     <div class="card"><h2>Connected players</h2><div id="players"></div></div>
     <div class="card"><h2>Active lobbies &amp; games</h2><div id="rooms"></div></div>
@@ -637,8 +638,7 @@ img.ico.sm{width:22px;height:22px}
 
 <!-- ============ TAB 2: characters ============ -->
 <section class="tab" id="tab-characters">
-  <div class="grid g3" id="charcards"></div>
-  <div class="grid g2" style="margin-top:14px">
+  <div class="grid g2">
     <div class="card"><h2>Guild card directory</h2><div id="gcdir"></div></div>
     <div class="card"><h2>Guild card exchanges</h2><div class="feed" id="gcex"></div></div>
   </div>
@@ -839,7 +839,7 @@ img.ico.sm{width:22px;height:22px}
 </div>
 <div id="match" hidden onclick="if (event.target === this) closeMatch()">
   <div class="mv-box">
-    <div class="mv-head"><h1 id="mv-title">Match</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeMatch()">✕ Close</button></div>
+    <div class="mv-head"><h1 id="mv-title">Match</h1><button class="btn sec2 small" style="margin-left:auto" id="mv-link" onclick="mvCopyLink()" title="a link that opens this game">Copy link</button><button class="btn sec2 small" onclick="closeMatch()">✕ Close</button></div>
     <div id="mv-body"></div>
     <div class="card" id="mv-tl-card"><h2>Timeline <span class="sub">combat, drops, pickups and chat in this game, newest first · still here after the game ends</span></h2>
       <div class="mv-tl-tools" id="mv-tl-tools"></div><div id="mv-tl"></div></div>
@@ -863,11 +863,10 @@ const GROUPS = [
   {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
   {id: "guide", label: "Learn", tabs: [["guide", "How BoGoma works"], ["glossary", "Glossary"], ["chronicle", "PSO history"]]},
   {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"], ["history", "Recorded games"]]},
-  {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
-  {id: "bots", label: "Bots", tabs: [["bots", "Bots"]]},
+  {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Guild cards"]]},
   {id: "data", label: "Game data", tabs: [["items", "Items & workshop"], ["loot", "Drop tables"], ["mags", "Mags"], ["enemies", "Enemies"], ["drops", "Dropped items"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
-  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["runtime", "Runtime"]]},
+  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["bots", "Bots"], ["runtime", "Runtime"]]},
 ];
 let TAB = "overview";
 const LAST = {}; // group -> last sub-tab opened
@@ -958,7 +957,7 @@ function renderSnapshot(s) {
       <div class="sub">${esc(p.room||"")} ${p.stage==="game" ? "· "+esc(p.floor) : ""} · HP ${p.current_hp ?? "— (reported on first hit)"}</div>
       <table style="margin-top:6px">${Object.entries(p.stats||{}).map(([k,v]) => `<tr><td>${k}</td><td class="num">${v}</td><td style="width:60%"><div class="bar"><i style="width:${Math.min(100,v/10)}%"></i></div></td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:6px">Inventory: ${(p.items||[]).map(i => `<span class="pill mono">${esc(i)}</span>`).join(" ") || "-"}</div>
-    </div>`).join("") : `<div class="card empty">No characters yet — log in with a Dreamcast or run the mock client.</div>`;
+    </div>`).join("") : "";
   $("gcdir").innerHTML = table(s.guild_cards, [
     {h:"GC #", f:g => g.guild_card}, {h:"Name", f:g => esc(g.name)}, {h:"Class", f:g => esc(g.class)},
     {h:"Section ID", f:g => sec(g.section_id)}, {h:"Description", f:g => esc(g.description)},
@@ -1131,6 +1130,8 @@ async function loadQuestList() {
   } else connect();
   // ?tab=watch etc. opens a tab directly (bookmarkable).
   if (/^[a-z]+$/.test(qs.get("tab") || "")) showTab(qs.get("tab"), {push: false});
+  // ?match=ID opens that game's match view (the match view's Copy link).
+  if (/^\d+$/.test(qs.get("match") || "")) openMatch(+qs.get("match"));
 })();
 </script>
 <script src="/static/packets.js"></script>

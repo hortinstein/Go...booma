@@ -138,7 +138,7 @@ const G_STEPS = [
    text: "The client proves it has a licence (serial and access key; the game already checked them locally), logs in with its character name, and gets a guild card number, the clock, a welcome banner and the ship menu. Picking a ship returns a redirect to that ship's port.",
    seq: [["c", 0x9A, "9A licence check"], ["s", 0x9A, "9A OK"], ["c", 0x9D, "9D login + name"], ["s", 0x04, "04 guild card number"],
          ["s", 0xB1, "B1 server time"], ["s", 0x1A, "1A banner"], ["s", 0x07, "07 ship menu"], ["c", 0x10, "10 pick a ship"], ["s", 0x19, "19 redirect → ship ip:port"]]},
-  {id: "ship", n: 4, title: "Ship & block", where: "stage: ship → block", stage: ["ship", "block"], tab: "characters",
+  {id: "ship", n: 4, title: "Ship & block", where: "stage: ship → block", stage: ["ship", "block"], tab: "sessions",
    text: "The client reconnects to the ship (new handshake, new seeds), logs in again and, when asked, uploads its whole character: inventory, stats, level, meseta, name, class and Section ID. Then it picks a block.",
    seq: [["s", 0x02, "02 Welcome (new seeds)"], ["c", 0x9D, "9D login"], ["s", 0x95, "95 send me your character"],
          ["c", 0x61, "61 character data (0x41C bytes)"], ["s", 0x07, "07 block menu"], ["c", 0x10, "10 pick a block"]]},
