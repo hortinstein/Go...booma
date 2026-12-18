@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"bogoma/internal/gamedata"
+	"bogoma/internal/mapgeo"
 	"bogoma/internal/protocol"
 )
 
@@ -114,5 +116,40 @@ func TestCheatedDrops(t *testing.T) {
 	}
 	if v := log[0].Verdict; v != "suspicious" || !strings.Contains(log[0].Problems[0].Text, "already dropped") {
 		t.Errorf("duplicate ID: %q %+v", v, log[0].Problems)
+	}
+}
+
+// Kills and enemy drops are counted per drop table (difficulty and the
+// leader's Section ID) and enemy kind.
+func TestDropTallies(t *testing.T) {
+	w := New(16)
+	a := newChar(t, w, "Alice") // Section ID 0, Viridia
+	res, err := w.CreateGame(a, "g", "", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := res.Room
+	v := g.Variations[1]
+	b := &gamedata.Bestiary{Names: []string{"Unknown", "Booma", "Rag Rappy"},
+		Sets: map[string][]int{gamedata.SetKey(mapgeo.Areas[1].ID, int(v[0]), int(v[1])): {1, 1, 2}}}
+	w.SetBestiary(b)
+	for e := 0; e < 3; e++ {
+		w.ObserveSubcommands(a, protocol.BuildEnemyHit(uint16(e), 500, true), nil)
+	}
+	mate := protocol.FloorItem{Data1: [12]byte{0x03}, ID: 0x00010001}
+	cash := protocol.FloorItem{Data1: [12]byte{0x04}, ID: 0x00010002, Amount: 9}
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromEnemy, 0, 0, 0, mate), nil)
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromEnemy, 2, 0, 0, cash), nil)
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromBox, 0, 0, 0, protocol.FloorItem{Data1: [12]byte{0x03}, ID: 0x00010003}), nil)
+	ts := w.DropTallies()
+	if len(ts) != 2 {
+		t.Fatalf("tallies %+v", ts)
+	}
+	boo, rap := ts[0], ts[1] // most kills first
+	if boo.Kind != 1 || boo.Kills != 2 || boo.Drops != 1 || boo.Classes[4] != 1 || boo.Codes["030000"] != 1 || boo.Difficulty != 1 || boo.SectionID != 0 {
+		t.Errorf("Booma %+v", boo)
+	}
+	if rap.Kind != 2 || rap.Kills != 1 || rap.Drops != 1 || rap.Classes[5] != 1 {
+		t.Errorf("Rag Rappy %+v", rap)
 	}
 }

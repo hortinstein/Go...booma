@@ -325,6 +325,9 @@ func (c *Catalog) index() {
 
 // item finds a catalog entry by code (catalogs made by hand, without
 // index, are searched).
+// Lookup finds an item by its six-digit code (nil when unknown or c is nil).
+func (c *Catalog) Lookup(code string) *Item { return c.item(code) }
+
 func (c *Catalog) item(code string) *Item {
 	if c == nil {
 		return nil
