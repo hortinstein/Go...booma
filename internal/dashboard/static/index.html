@@ -376,6 +376,7 @@ img.ico.sm{width:22px;height:22px}
 .gl-list{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 28px}
 .gl-row{padding:9px 0;border-bottom:1px solid var(--line);break-inside:avoid}
 .gl-row dt{font-weight:600;margin-bottom:3px}.gl-row dt .pill{margin-left:6px;font-weight:400}
+.gl-row.gl-hit{background:color-mix(in srgb,var(--acc) 14%,transparent);transition:background .3s}
 .gl-row dd{margin:0;color:var(--dim);line-height:1.5}.gl-see{white-space:nowrap;color:var(--blue);text-decoration:none}.gl-see:hover{text-decoration:underline}
 /* Disc data banner */
 #disc-banner{max-width:1500px;margin:12px auto 0;padding:10px 14px;border:1px solid var(--acc);border-radius:8px;background:color-mix(in srgb,var(--acc) 8%,var(--panel));display:flex;gap:14px;align-items:flex-start}
@@ -579,7 +580,7 @@ img.ico.sm{width:22px;height:22px}
   <span class="stat">sys <b id="h-sys">-</b> MB</span>
   <span class="stat">pkts/s <b id="h-pps">0</b></span>
   <span class="stat">uptime <b id="h-up">-</b></span>
-  <div class="sq-wrap"><input id="sq" type="search" autocomplete="off" spellcheck="false" placeholder="Find a player or guild card  ( / )" aria-label="Find a player by name or guild card number"><div id="sq-res" hidden></div></div>
+  <div class="sq-wrap"><input id="sq" type="search" autocomplete="off" spellcheck="false" placeholder="Search players, pages, items  ( / )" aria-label="Search players by name or guild card, pages, glossary words and items"><div id="sq-res" hidden></div></div>
   <span id="conn" class="pill">connecting…</span>
 </header>
 <nav id="groups"></nav>
@@ -589,18 +590,18 @@ img.ico.sm{width:22px;height:22px}
 
 <!-- ============ Overview: the landing page ============ -->
 <section class="tab active" id="tab-overview">
-  <div class="card"><h2>Right now <a class="ov-go" onclick="showTab('sessions')">players &amp; rooms →</a></h2><div class="ov-tiles" id="ov-now"></div></div>
-  <div class="card"><h2>All time <span class="sub">every character's lifetime record in data/players</span> <a class="ov-go" onclick="showTab('players')">all characters →</a></h2><div class="ov-tiles" id="ov-life"></div></div>
-  <div class="card"><h2>Last 14 days <a class="ov-go" onclick="showTab('history')">recorded games →</a></h2><div class="ov-dayrow" id="ov-days"></div></div>
+  <div class="card"><h2>Right now <a class="ov-go" href="?tab=sessions">players &amp; rooms →</a></h2><div class="ov-tiles" id="ov-now"></div></div>
+  <div class="card"><h2>All time <span class="sub">every character's lifetime record in data/players</span> <a class="ov-go" href="?tab=players">all characters →</a></h2><div class="ov-tiles" id="ov-life"></div></div>
+  <div class="card"><h2>Last 14 days <a class="ov-go" href="?tab=history">recorded games →</a></h2><div class="ov-dayrow" id="ov-days"></div></div>
   <div class="grid g3">
-    <div class="card"><h2>Most time in games <a class="ov-go" onclick="showTab('players')">all →</a></h2><div id="ov-top"></div></div>
+    <div class="card"><h2>Most time in games <a class="ov-go" href="?tab=players">all →</a></h2><div id="ov-top"></div></div>
     <div class="card"><h2>Recently seen</h2><div id="ov-recent"></div></div>
-    <div class="card"><h2>Enemies defeated <a class="ov-go" onclick="showTab('enemies')">enemies →</a></h2><div id="ov-enemies"></div></div>
+    <div class="card"><h2>Enemies defeated <a class="ov-go" href="?tab=enemies">enemies →</a></h2><div id="ov-enemies"></div></div>
     <div class="card"><h2>Time per floor</h2><div id="ov-floors"></div></div>
     <div class="card"><h2>Classes</h2><div id="ov-classes"></div></div>
     <div class="card"><h2>Section IDs</h2><div id="ov-secids"></div></div>
     <div class="card"><h2>Levels</h2><div id="ov-levels"></div></div>
-    <div class="card"><h2>Server data <a class="ov-go" onclick="showTab('controls')">settings →</a></h2><div id="ov-data"></div></div>
+    <div class="card"><h2>Server data <a class="ov-go" href="?tab=controls">settings →</a></h2><div id="ov-data"></div></div>
   </div>
 </section>
 
@@ -615,6 +616,7 @@ img.ico.sm{width:22px;height:22px}
 
 <!-- ============ TAB 1: sessions ============ -->
 <section class="tab" id="tab-sessions">
+  <div class="grid g3" id="charcards" style="margin-bottom:14px"></div>
   <div class="grid g2">
     <div class="card"><h2>Connected players</h2><div id="players"></div></div>
     <div class="card"><h2>Active lobbies &amp; games</h2><div id="rooms"></div></div>
@@ -636,8 +638,7 @@ img.ico.sm{width:22px;height:22px}
 
 <!-- ============ TAB 2: characters ============ -->
 <section class="tab" id="tab-characters">
-  <div class="grid g3" id="charcards"></div>
-  <div class="grid g2" style="margin-top:14px">
+  <div class="grid g2">
     <div class="card"><h2>Guild card directory</h2><div id="gcdir"></div></div>
     <div class="card"><h2>Guild card exchanges</h2><div class="feed" id="gcex"></div></div>
   </div>
@@ -760,8 +761,8 @@ img.ico.sm{width:22px;height:22px}
 <section class="tab" id="tab-players">
   <div class="card"><h2>Every character seen <span class="sub">lifetime, saved in data/players · click one for its profile and log</span></h2><div id="st-list"></div></div>
 </section>
-<section class="tab" id="tab-items">
-  <div class="ws-layout"><div class="card" id="ws-card"></div><div class="card" id="ws-lib"></div></div>
+<!-- ============ drop tables (gamedata.js) ============ -->
+<section class="tab" id="tab-loot">
   <div class="card" id="lt-card">
     <h2>Drop tables <span class="sub">read from your disc's ITEMPT/ITEMRT · what each enemy and box drops, per difficulty and Section ID</span></h2>
     <div class="gd-tools"><select id="lt-diff"></select><select id="lt-sec"></select>
@@ -770,6 +771,9 @@ img.ico.sm{width:22px;height:22px}
       <span class="lt-dl">all 40 tables: <a href="/gamedata/items/drop-tables.html" target="_blank" rel="noopener">page</a> · <a href="/gamedata/items/drop-tables.csv">CSV</a></span></div>
     <div id="lt-body"></div>
   </div>
+</section>
+<section class="tab" id="tab-items">
+  <div class="ws-layout"><div class="card" id="ws-card"></div><div class="card" id="ws-lib"></div></div>
   <div class="card">
     <div class="gd-tools"><input id="it-q" placeholder="filter items…"><select id="it-kind"><option value="">all kinds</option></select>
       <label><input type="checkbox" id="it-held"> only items players have had</label><span class="sub" id="it-count"></span></div>
@@ -835,7 +839,7 @@ img.ico.sm{width:22px;height:22px}
 </div>
 <div id="match" hidden onclick="if (event.target === this) closeMatch()">
   <div class="mv-box">
-    <div class="mv-head"><h1 id="mv-title">Match</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeMatch()">✕ Close</button></div>
+    <div class="mv-head"><h1 id="mv-title">Match</h1><button class="btn sec2 small" style="margin-left:auto" id="mv-link" onclick="mvCopyLink()" title="a link that opens this game">Copy link</button><button class="btn sec2 small" onclick="closeMatch()">✕ Close</button></div>
     <div id="mv-body"></div>
     <div class="card" id="mv-tl-card"><h2>Timeline <span class="sub">combat, drops, pickups and chat in this game, newest first · still here after the game ends</span></h2>
       <div class="mv-tl-tools" id="mv-tl-tools"></div><div id="mv-tl"></div></div>
@@ -859,11 +863,10 @@ const GROUPS = [
   {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
   {id: "guide", label: "Learn", tabs: [["guide", "How BoGoma works"], ["glossary", "Glossary"], ["chronicle", "PSO history"]]},
   {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"], ["history", "Recorded games"]]},
-  {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
-  {id: "bots", label: "Bots", tabs: [["bots", "Bots"]]},
-  {id: "data", label: "Game data", tabs: [["items", "Items & drop tables"], ["mags", "Mags"], ["drops", "Dropped items"], ["enemies", "Enemies"]]},
+  {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Guild cards"]]},
+  {id: "data", label: "Game data", tabs: [["items", "Items & workshop"], ["loot", "Drop tables"], ["mags", "Mags"], ["enemies", "Enemies"], ["drops", "Dropped items"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
-  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["runtime", "Runtime"]]},
+  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["bots", "Bots"], ["runtime", "Runtime"]]},
 ];
 let TAB = "overview";
 const LAST = {}; // group -> last sub-tab opened
@@ -880,9 +883,24 @@ function showTab(tab, {push = true} = {}) {
   document.querySelector(`#groups button[data-group=${g.id}]`).scrollIntoView({block: "nearest", inline: "nearest"});
   document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + tab));
   document.body.classList.toggle("wide", tab === "packets" || tab === "network");
-  if (push && !new URLSearchParams(location.search).has("static")) history.replaceState(null, "", tab === "overview" ? location.pathname : `?tab=${tab}`);
+  // Each tab is a history entry, so Back returns to the previous tab.
+  if (push && !new URLSearchParams(location.search).has("static")) {
+    const url = tab === "overview" ? location.pathname : `?tab=${tab}`;
+    if (location.search !== (tab === "overview" ? "" : `?tab=${tab}`)) history.pushState({tab}, "", url);
+  }
   document.dispatchEvent(new CustomEvent("tabchange", {detail: tab}));
 }
+window.addEventListener("popstate", () => showTab(new URLSearchParams(location.search).get("tab") || "overview", {push: false}));
+// Links between pages are plain <a href="?tab=…">, so they can be opened in a
+// new tab or copied; a plain click switches tabs in place.
+document.addEventListener("click", e => {
+  const a = e.target.closest('a[href^="?tab="]');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+  const tab = new URLSearchParams(a.getAttribute("href").slice(1)).get("tab");
+  if (!groupOf(tab)) return;
+  e.preventDefault();
+  showTab(tab);
+});
 $("groups").innerHTML = GROUPS.map(g => `<button data-group="${g.id}"${g.id === "overview" ? ' class="active"' : ""}>${g.label}</button>`).join("");
 $("groups").querySelectorAll("button").forEach(b => b.onclick = () => {
   const g = GROUPS.find(g => g.id === b.dataset.group);
@@ -939,7 +957,7 @@ function renderSnapshot(s) {
       <div class="sub">${esc(p.room||"")} ${p.stage==="game" ? "· "+esc(p.floor) : ""} · HP ${p.current_hp ?? "— (reported on first hit)"}</div>
       <table style="margin-top:6px">${Object.entries(p.stats||{}).map(([k,v]) => `<tr><td>${k}</td><td class="num">${v}</td><td style="width:60%"><div class="bar"><i style="width:${Math.min(100,v/10)}%"></i></div></td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:6px">Inventory: ${(p.items||[]).map(i => `<span class="pill mono">${esc(i)}</span>`).join(" ") || "-"}</div>
-    </div>`).join("") : `<div class="card empty">No characters yet — log in with a Dreamcast or run the mock client.</div>`;
+    </div>`).join("") : "";
   $("gcdir").innerHTML = table(s.guild_cards, [
     {h:"GC #", f:g => g.guild_card}, {h:"Name", f:g => esc(g.name)}, {h:"Class", f:g => esc(g.class)},
     {h:"Section ID", f:g => sec(g.section_id)}, {h:"Description", f:g => esc(g.description)},
@@ -1111,7 +1129,9 @@ async function loadQuestList() {
     $("conn").textContent = "static";
   } else connect();
   // ?tab=watch etc. opens a tab directly (bookmarkable).
-  if (/^[a-z]+$/.test(qs.get("tab") || "")) showTab(qs.get("tab"));
+  if (/^[a-z]+$/.test(qs.get("tab") || "")) showTab(qs.get("tab"), {push: false});
+  // ?match=ID opens that game's match view (the match view's Copy link).
+  if (/^\d+$/.test(qs.get("match") || "")) openMatch(+qs.get("match"));
 })();
 </script>
 <script src="/static/packets.js"></script>

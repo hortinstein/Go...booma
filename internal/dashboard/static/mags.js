@@ -145,12 +145,12 @@ function mgRenderOut() {
       <div class="bt-row"><input id="mg-label" maxlength="40" value="${esc(MG.label)}" placeholder="name, e.g. Lucky Varuna">
         <button class="btn small" onclick="mgSave(false)">${MG.id ? "Save changes" : "Save to item library"}</button>
         ${MG.id ? `<button class="btn small sec2" onclick="mgSave(true)">Save as new</button>` : ""}<span class="msg" id="mg-msg"></span></div>
-      <div class="sub">Saved, it is <span class="mono">@its-name</span> for bots' answers and scripts, and listed with the other custom items on Items &amp; drop tables.</div></div>
+      <div class="sub">Saved, it is <span class="mono">@its-name</span> for bots' answers and scripts, and listed with the other custom items on Items &amp; workshop.</div></div>
     <div class="bt-sub"><h3>Drop it now</h3>
       ${running.length ? `<div class="bt-row"><span class="sub">from</span><select id="mg-bot">${running.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select>
         <span class="sub">for</span><select id="mg-target">${["nearest", "everyone", ...players].map(p => `<option>${esc(p)}</option>`).join("")}</select>
         <button class="btn small" onclick="mgDrop()">Drop</button><span class="msg" id="mg-dmsg"></span></div>`
-        : `<div class="sub">No bot is running. Start one in the <a onclick="showTab('bots')" class="roomlink">Bots tab</a> to drop this mag in a game.</div>`}</div>`;
+        : `<div class="sub">No bot is running. Start one in the <a href="?tab=bots" class="roomlink">Bots tab</a> to drop this mag in a game.</div>`}</div>`;
   $("mg-label").addEventListener("input", e => { MG.label = e.target.value; });
 }
 

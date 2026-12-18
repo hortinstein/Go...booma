@@ -138,7 +138,7 @@ const G_STEPS = [
    text: "The client proves it has a licence (serial and access key; the game already checked them locally), logs in with its character name, and gets a guild card number, the clock, a welcome banner and the ship menu. Picking a ship returns a redirect to that ship's port.",
    seq: [["c", 0x9A, "9A licence check"], ["s", 0x9A, "9A OK"], ["c", 0x9D, "9D login + name"], ["s", 0x04, "04 guild card number"],
          ["s", 0xB1, "B1 server time"], ["s", 0x1A, "1A banner"], ["s", 0x07, "07 ship menu"], ["c", 0x10, "10 pick a ship"], ["s", 0x19, "19 redirect → ship ip:port"]]},
-  {id: "ship", n: 4, title: "Ship & block", where: "stage: ship → block", stage: ["ship", "block"], tab: "characters",
+  {id: "ship", n: 4, title: "Ship & block", where: "stage: ship → block", stage: ["ship", "block"], tab: "sessions",
    text: "The client reconnects to the ship (new handshake, new seeds), logs in again and, when asked, uploads its whole character: inventory, stats, level, meseta, name, class and Section ID. Then it picks a block.",
    seq: [["s", 0x02, "02 Welcome (new seeds)"], ["c", 0x9D, "9D login"], ["s", 0x95, "95 send me your character"],
          ["c", 0x61, "61 character data (0x41C bytes)"], ["s", 0x07, "07 block menu"], ["c", 0x10, "10 pick a block"]]},
@@ -283,7 +283,7 @@ function gBuild() {
       ["history", "Recorded games", "replay any past game"],
       ["players", "All characters", "lifetime stats per character"],
       ["controls", "Settings", "banner, ships, rates, quests — applied live"],
-    ].map(([t, l, d]) => `<a class="g-go" onclick="showTab('${t}')"><b>${l} →</b><span class="sub">${d}</span></a>`).join("")}</div>
+    ].map(([t, l, d]) => `<a class="g-go" href="?tab=${t}"><b>${l} →</b><span class="sub">${d}</span></a>`).join("")}</div>
      <p class="sub" style="margin-top:12px">For the byte-level details, read <code>docs/PROTOCOL_WALKTHROUGH.md</code> in the repository.</p>`)}
   </div>`;
 
@@ -386,7 +386,7 @@ function gRenderNodeInfo() {
   $("g-node").innerHTML = `<h3>${gIcon(n.icon, 18)} ${n.title}</h3><p>${n.what}</p>
     <div class="g-live"><span class="g-dot"></span><b>Now:</b> ${esc(live)}</div>${list ? `<ul class="g-ul">${list}</ul>` : ""}
     <div class="sub" style="margin-top:8px">Code: <code>${n.code}</code></div>
-    <a class="ov-go g-open" onclick="showTab('${n.tab}')">Open the full view →</a>`;
+    <a class="ov-go g-open" href="?tab=${n.tab}">Open the full view →</a>`;
 }
 // Packets move along the diagram's edges as dots.
 function gPulse(path, kind) {
@@ -462,7 +462,7 @@ function gRenderStepInfo() {
     <div class="g-live"><span class="g-dot"></span><b>Now:</b> ${s.stage ? `${here.length} player${here.length === 1 ? "" : "s"} at this stage${here.length ? ": " + here.slice(0, 6).map(p => esc(p.name || "#" + p.session_id)).join(", ") : ""}`
       : id === "dns" ? (G.dns.length ? `last lookup ${esc(G.dns[G.dns.length - 1].Name)}` : (CFG && !CFG.network.dns_enabled ? "the DNS server is disabled in the settings" : "no DNS lookups since this page opened")) : ls ? `last handshake ${gAgo(ls.time)}` : "no new connections since this page opened"}</div>
     ${live.length ? `<h4 class="g-h4">Seen on this server <span class="sub">(pings and movement left out)</span></h4>${live.map(gPktRow).join("")}` : id === "dns" ? "" : `<div class="empty">No packets from this step since the page opened. Connect a Dreamcast or run <code>go run ./cmd/mockclient -scenario combat -n 3</code>.</div>`}
-    <a class="ov-go g-open" onclick="showTab('${s.tab}')">Open the full view →</a>`;
+    <a class="ov-go g-open" href="?tab=${s.tab}">Open the full view →</a>`;
   box.querySelectorAll(".g-prow").forEach(el => el.onclick = () => gPick(+el.dataset.seq));
 }
 function gRenderStepCounts() {

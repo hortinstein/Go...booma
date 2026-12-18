@@ -68,7 +68,7 @@ function lootItem(code) {
 }
 function lootItemCell(code) {
   const i = lootItem(code);
-  return `<span class="clickable" onclick="lootSources('${i.code}')">${i.image ? itemImg(i.image, "ico") : itemIcon(i)} ${esc(i.name)}</span>`;
+  return `<span class="clickable" title="every enemy and box that drops it" onclick="if (TAB !== 'items') { GD.src = ''; showTab('items'); } lootSources('${i.code}')">${i.image ? itemImg(i.image, "ico") : itemIcon(i)} ${esc(i.name)}</span>`;
 }
 function enemyName(d, kind, diff) {
   return (diff === 3 ? d.ultimate_names?.[kind] : d.enemy_names?.[kind]) || d.enemy_names?.[kind] || `enemy ${kind}`;
@@ -186,7 +186,8 @@ async function renderStats() {
 
 document.addEventListener("tabchange", e => {
   clearInterval(GD.statsTimer); GD.statsTimer = 0;
-  if (e.detail === "items") { GD.loot = null; renderItems(true); renderLoot(); }
+  if (e.detail === "items") renderItems(true);
+  if (e.detail === "loot") { GD.loot = null; renderLoot(); }
   if (e.detail === "enemies") renderEnemies();
   if (e.detail === "players") { renderStats(); GD.statsTimer = setInterval(renderStats, 5000); }
 });

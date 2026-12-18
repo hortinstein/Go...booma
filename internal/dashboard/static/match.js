@@ -27,6 +27,15 @@ function openMatch(id) {
   mvLoadMaps().then(() => MV.room && mvRender());
   mvPoll();
   MV.timer = setInterval(mvPoll, 1000);
+  // The address bar names the game, so it can be shared or bookmarked.
+  history.replaceState(history.state, "", `?tab=${TAB}&match=${id}`);
+}
+
+function mvCopyLink() {
+  const url = `${location.origin}${location.pathname}?tab=sessions&match=${MV.id}`;
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(
+    () => { $("mv-link").textContent = "Copied"; setTimeout(() => { $("mv-link").textContent = "Copy link"; }, 1500); },
+    () => prompt("Link to this game:", url));
 }
 
 // ---- map backgrounds (data/maps/, see dashboard/maps.go) ----
@@ -178,6 +187,7 @@ function mvBindCal() {
 function closeMatch() {
   clearInterval(MV.timer);
   MV.timer = 0;
+  if (!$("match").hidden && new URLSearchParams(location.search).has("match")) history.replaceState(history.state, "", TAB === "overview" ? location.pathname : `?tab=${TAB}`);
   $("match").hidden = true;
 }
 

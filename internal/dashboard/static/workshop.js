@@ -18,7 +18,7 @@ const wsKind = code => code === "0302" ? "Disk" : code.startsWith("00") ? "Weapo
 async function wsOpen(code, keep) {
   await loadItems();
   const it = wsItem(code);
-  if (!it || !wsPickable(it)) { wsRender(`${it ? esc(it.name) + ": m" : "M"}ags are made in the <a class="roomlink" onclick="showTab('mags')">Mags tab</a>, with their stats, photon blasts and colour.`); return; }
+  if (!it || !wsPickable(it)) { wsRender(`${it ? esc(it.name) + ": m" : "M"}ags are made in the <a class="roomlink" href="?tab=mags">Mags tab</a>, with their stats, photon blasts and colour.`); return; }
   if (code === "030200") code = "0302";
   WS.code = code;
   if (!keep) { WS.spec = {code, level: code === "0302" ? 1 : 0, count: wsKind(code) === "Tool" ? 1 : 0, attrs: [{type: 0, amount: 0}, {type: 0, amount: 0}, {type: 0, amount: 0}]}; WS.id = ""; WS.label = ""; WS.note = ""; WS.savedHex = ""; }
@@ -102,7 +102,7 @@ function wsRender(msg) {
       ${running.length ? `<div class="bt-row"><span class="sub">from</span><select id="ws-bot">${running.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("")}</select>
         <span class="sub">for</span><select id="ws-target">${["nearest", "everyone", ...players].map(p => `<option>${esc(p)}</option>`).join("")}</select>
         <button class="btn small" onclick="wsDrop()">Drop</button><span class="msg" id="ws-dmsg"></span></div>`
-        : `<div class="sub">No bot is running. Start one in the <a onclick="showTab('bots')" class="roomlink">Bots tab</a> to drop this straight away.</div>`}</div>`;
+        : `<div class="sub">No bot is running. Start one in the <a href="?tab=bots" class="roomlink">Bots tab</a> to drop this straight away.</div>`}</div>`;
   card.querySelectorAll("[data-w]").forEach(el => el.addEventListener("input", () => {
     WS.spec[el.dataset.w] = el.type === "checkbox" ? el.checked : +el.value;
     wsPreviewSoon();

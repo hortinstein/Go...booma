@@ -10,7 +10,7 @@ const GLOSSARY = [
   ["Leader", "Game", "The player who owns a room, normally its first member. If the leader leaves, another member takes over. The leader's console rolls every enemy and box drop, using the leader's Section ID.", ["sessions", "Players & rooms"]],
   ["Room / game", "Game", "Up to four players on one ship playing Forest, Caves and the rest. Lobbies hold up to twelve but have no enemies.", ["sessions", "Players & rooms"]],
   ["Difficulty", "Game", "Normal, Hard, Very Hard or Ultimate. Raises enemy stats and picks a different set of drop tables.", null],
-  ["Rare", "Game", "An item from the drop tables' rare slots: each enemy has a small chance (often 1 in hundreds or thousands) of dropping one specific item.", ["items", "Items & drop tables"]],
+  ["Rare", "Game", "An item from the drop tables' rare slots: each enemy has a small chance (often 1 in hundreds or thousands) of dropping one specific item.", ["loot", "Drop tables"]],
   ["Grind", "Game", "A weapon's +N. Each grinder used from the inventory adds +1 (Monogrinder), +2 (Digrinder) or +3 (Trigrinder), up to that weapon's own maximum from the item table.", ["drops", "Dropped items"]],
   ["Tekker", "Game", "The shop on Pioneer 2 that identifies weapons found with unknown special attacks.", null],
   ["Meseta", "Game", "Money. On the floor it is an item with an amount in place of item data.", null],
@@ -24,18 +24,18 @@ const GLOSSARY = [
   ["Subcommand (6x)", "Network", "A message from one console to the others, wrapped in command 60, 62, 6C or 6D. The server relays it, so a hit, a drop or a step is something one console says and the rest believe. Written 6xNN, like 6x0A (enemy hit) or 6x5F (item dropped).", ["packets", "Packets"]],
   ["Relay", "Network", "The server copying one client's subcommand to the others in the room. It is how everyone sees the same game without the server simulating it.", ["network", "Network map"]],
   ["Client ID / slot", "Network", "A player's number in a lobby or room, 0 to 3 in games. Subcommands name players by slot, which is how a forged one can name somebody else.", null],
-  ["Guild card", "Network", "A player's account number, shown on the card players trade. BoGoma uses it to tie characters and recordings to one person.", ["characters", "Online now & guild cards"]],
+  ["Guild card", "Network", "A player's account number, shown on the card players trade. BoGoma uses it to tie characters and recordings to one person.", ["characters", "Guild cards"]],
   ["Ping", "Network", "Small commands sent to check the connection is still up. The network map can hide them.", ["network", "Network map"]],
   // Items and enemies
   ["Item data (20 bytes)", "Items", "Every item is 12 bytes of data1, a 4-byte item ID and 4 bytes of data2. data1[0] is the kind (weapon, armour, mag, tool), and the rest depends on the kind: grind, specials, attributes, stack size.", ["drops", "Dropped items"]],
   ["Item ID", "Items", "The number that names one item in a room, so a pickup can say which. Two drops with the same ID mean somebody forged one.", ["drops", "Dropped items"]],
-  ["Drop table (ITEMPT / ITEMRT)", "Items", "Files on the disc giving each enemy's chance to drop anything and its rare item, per difficulty and Section ID. The leader's console reads them; BoGoma reads them from your disc to compare.", ["items", "Items & drop tables"]],
-  ["Item table (ITEMPMT)", "Items", "The disc's file of item stats: names, the highest grind, attack and defence ranges. BoGoma uses it to spot items no game could make.", ["items", "Items & drop tables"]],
+  ["Drop table (ITEMPT / ITEMRT)", "Items", "Files on the disc giving each enemy's chance to drop anything and its rare item, per difficulty and Section ID. The leader's console reads them; BoGoma reads them from your disc to compare.", ["loot", "Drop tables"]],
+  ["Item table (ITEMPMT)", "Items", "The disc's file of item stats: names, the highest grind, attack and defence ranges. BoGoma uses it to spot items no game could make.", ["items", "Items & workshop"]],
   ["Legality check", "Items", "BoGoma's test of a drop or inventory item against the game's limits: illegal (no game could make it) or suspicious (possible but unusual).", ["drops", "Dropped items"]],
   ["6x60 / 6x5F", "Items", "An enemy or box drop. A console asks with 6x60 when an enemy dies or a box breaks; the leader's console rolls the drop and announces it with 6x5F, carrying the 20 item bytes.", ["drops", "Dropped items"]],
   ["Enemy index", "Items", "The slot number of one enemy in a room, counted through every floor's enemy lists. Hits and kills name enemies by index; the disc's map files say which enemy that is.", ["enemies", "Enemies"]],
   // BoGoma
-  ["Disc data", "BoGoma", "Files BoGoma extracts from your own PSO disc image (with -disc): item and enemy names, drop tables, maps and character renders. Never downloaded.", ["items", "Items & drop tables"]],
+  ["Disc data", "BoGoma", "Files BoGoma extracts from your own PSO disc image (with -disc): item and enemy names, drop tables, maps and character renders. Never downloaded.", ["items", "Items & workshop"]],
   ["Bot", "BoGoma", "A player the server itself runs, so a room can be tested with nobody online.", ["bots", "Bots"]],
   ["Mock client", "BoGoma", "A test program that logs in over the network like a console. Drawn with a dashed ring on the network map.", ["network", "Network map"]],
   ["Recording", "BoGoma", "Every packet of a game saved to disk, so it can be replayed in Recorded games.", ["history", "Recorded games"]],
@@ -59,7 +59,7 @@ function renderGlossary() {
   const rows = GLOSSARY.filter(([t, g, d]) => (GL.group === "all" || g === GL.group) &&
     (!GL.q || (t + " " + d.replace(/<[^>]+>/g, "")).toLowerCase().includes(GL.q)));
   $("gl-list").innerHTML = rows.length ? rows.map(([t, g, d, see]) => `<div class="gl-row" id="gl-${t.toLowerCase().replace(/[^a-z0-9]+/g, "-")}">
-      <dt>${esc(t)} <span class="pill">${g}</span></dt><dd>${d}${see ? ` <a href="#" class="gl-see" onclick="showTab('${see[0]}');return false">See: ${esc(see[1])} →</a>` : ""}</dd></div>`).join("")
+      <dt>${esc(t)} <span class="pill">${g}</span></dt><dd>${d}${see ? ` <a href="?tab=${see[0]}" class="gl-see">See: ${esc(see[1])} →</a>` : ""}</dd></div>`).join("")
     : `<div class="empty">No word matches “${esc(GL.q)}”.</div>`;
 }
 document.addEventListener("tabchange", e => { if (e.detail === "glossary") renderGlossary(); });

@@ -1,7 +1,8 @@
 "use strict";
 // Header search: find a player by name or guild card number, then jump to
 // them online, their saved character, the recorded games they were in, or
-// the drops they made or picked up. Press / to focus it.
+// the drops they made or picked up. It also finds pages, glossary words and
+// items (mags open in the mag maker). Press / to focus it.
 
 const SQ = {stats: null, games: null, at: 0, loading: null, sel: 0, hits: []};
 
@@ -10,6 +11,7 @@ const SQ = {stats: null, games: null, at: 0, loading: null, sel: 0, hits: []};
 function sqLoad() {
   if (Date.now() - SQ.at < 30000) return SQ.loading || Promise.resolve();
   SQ.at = Date.now();
+  loadItems().catch(() => {});
   return SQ.loading = Promise.all([
     fetch("/api/stats").then(r => r.json()).catch(() => []),
     fetch("/api/sessions").then(r => r.json()).catch(() => ({})),
@@ -40,7 +42,26 @@ function sqFind(q) {
     who.forEach(n => names.add(n));
   }
   for (const n of names) hits.push({group: "Drops", label: `Drops by ${n}`, sub: "dropped or picked up", go: () => dropsBy(n)});
-  return hits.slice(0, 40);
+  if (!digits) {
+    for (const g of GROUPS) for (const [tab, label] of g.tabs)
+      if ((label + " " + g.label).toLowerCase().includes(q))
+        hits.push({group: "Pages", label, sub: g.label === label ? "" : g.label, go: () => showTab(tab)});
+    for (const [term, , def] of GLOSSARY) if (term.toLowerCase().includes(q)) {
+      const id = "gl-" + term.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      hits.push({group: "Glossary", label: term, sub: def.replace(/<[^>]+>/g, "").slice(0, 70) + "…",
+        go: () => { showTab("glossary"); setTimeout(() => { const el = $(id); if (el) { el.scrollIntoView({block: "center"}); el.classList.add("gl-hit"); setTimeout(() => el.classList.remove("gl-hit"), 1500); } }, 50); }});
+    }
+    let n = 0;
+    for (const it of (GD.items && GD.items.items) || []) {
+      if (n >= 8) break;
+      if (!it.name || !it.name.toLowerCase().includes(q)) continue;
+      n++;
+      hits.push({group: "Items", label: it.name, sub: `${it.kind} · ${it.code}`,
+        go: it.kind === "Mag" ? () => { showTab("mags"); setTimeout(() => mgPick(it.code), 50); }
+          : () => { showTab("items"); $("it-q").value = it.name; renderItems(); }});
+    }
+  }
+  return hits.slice(0, 50);
 }
 
 function sqRender() {
@@ -53,7 +74,7 @@ function sqRender() {
     const head = h.group !== last ? `<div class="sq-g">${h.group}</div>` : "";
     last = h.group;
     return `${head}<div class="sq-hit${i === SQ.sel ? " on" : ""}" data-i="${i}"><b>${esc(h.label)}</b><span>${esc(h.sub)}</span></div>`;
-  }).join("") : `<div class="empty">No player, guild card or recorded game matches “${esc(q)}”.</div>`;
+  }).join("") : `<div class="empty">Nothing matches “${esc(q)}”.</div>`;
   box.hidden = false;
 }
 
