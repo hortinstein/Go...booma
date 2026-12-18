@@ -81,6 +81,11 @@ function drBuild() {
       <div class="dr-ex">${DR_EXAMPLES.map(([n, h]) => `<button class="btn sec2 small" data-hex="${h}">${esc(n)}</button>`).join("")}</div>
     </div>
   </div>
+  <div class="card" id="dr-obs-card">
+    <h2>Drops vs the drop tables <span class="sub">every enemy kill and drop since the server started, against your disc's ITEMPT/ITEMRT</span></h2>
+    <p class="dr-obs-intro">The leader's console rolls each enemy's drop from the table for the game's difficulty and <b>the leader's Section ID</b>. The server can't see the roll, but it sees every kill and every drop, so it can ask: if the table decided these drops, how likely is what we saw? A tiny chance (under <span id="dr-obs-th">0.1%</span>) means something else decided them, most likely a modified game. Small counts prove nothing either way.</p>
+    <div id="dr-obs"></div>
+  </div>
   <div class="card">
     <h2>Layout per kind of item <span class="sub">the first byte picks the layout · after newserv's ItemData.hh</span></h2>
     ${drKindTable()}
@@ -159,7 +164,41 @@ async function drPoll() {
     $("dr-nodisc").textContent = d.available ? "" : "No disc data extracted, so items show only their kind. The bytes below still decode.";
     drRenderList();
     if (!DR.sel && !DR.hex && DR.drops.length) drPick(DR.drops[0].seq);
+    drRenderObserved(await (await fetch("/api/loot/observed")).json());
   } catch (e) { /* server restarting */ }
+}
+
+// drChance writes a probability for people: "1 in 4", "0.02%".
+function drChance(p) {
+  if (p >= 0.5) return "likely";
+  if (p >= 0.01) return `1 in ${Math.round(1 / p)}`;
+  if (p >= 1e-6) return `${(p * 100).toPrecision(2)}%`;
+  return "under one in a million";
+}
+
+function drRenderObserved(d) {
+  const el = $("dr-obs");
+  $("dr-obs-th").textContent = `${(d.threshold || 0.001) * 100}%`;
+  if (!d.available) { el.innerHTML = `<div class="empty">Needs the drop tables and enemy lists from your disc: start the server with <code>-disc path/to/your/pso.cdi</code>.</div>`; return; }
+  if (!d.rows.length) { el.innerHTML = `<div class="empty">No kills of known enemies yet. Play a game (quests don't count: their enemies aren't the standard layouts).</div>`; return; }
+  const cls = ["Weapon", "Armor", "Shield", "Unit", "Tool", "Meseta", "other"];
+  el.innerHTML = `<table class="dr-obs"><thead><tr><th>enemy</th><th>table</th><th class="num">kills</th><th>drops: seen vs table</th><th>rare</th><th></th></tr></thead><tbody>${d.rows.map(o => {
+    const seenPct = o.kills ? 100 * Math.min(o.drops, o.kills) / o.kills : 0;
+    const p = Math.min(o.p_high, o.p_low);
+    const seenCls = o.classes.map((n, k) => n ? `${cls[k]} ${n}` : "").filter(Boolean).join(", ");
+    const v = o.verdict ? `<span class="lgv ${o.verdict.startsWith("too few") ? "lgv-suspicious" : "lgv-illegal"}">${o.verdict}</span>` : "";
+    return `<tr class="${o.verdict ? "dr-flag-illegal" : ""}">
+      <td><b>${esc(o.name || "kind " + o.kind)}</b></td>
+      <td>${esc(o.difficulty_name)}<div class="sub">${esc(o.section_name)} leader</div></td>
+      <td class="num">${o.kills}</td>
+      <td>${o.unknown_table ? `<span class="sub">not in the table: it never drops anything</span>${o.drops ? ` · <b>${o.drops} seen</b>` : ""}` : `
+        <div class="dr-rate" title="seen ${seenPct.toFixed(0)}% · table ${o.drop_percent}%"><i style="width:${seenPct}%"></i><b style="left:${o.drop_percent}%"></b></div>
+        <div class="sub"><b class="dr-fg">${o.drops}</b> seen · ${o.expected_drops.toFixed(1)} expected (${o.drop_percent}%) · chance: ${drChance(p)}</div>
+        <div class="sub">table class ${esc(o.table_class)}${seenCls ? ` · seen ${esc(seenCls)}` : ""}</div>`}</td>
+      <td>${o.rare_code ? `${esc(o.rare_name || o.rare_code)}<div class="sub"><b class="dr-fg">${o.rare_seen}</b> seen · ${o.rare_expected < 0.01 ? o.rare_expected.toExponential(1) : o.rare_expected.toFixed(2)} expected${o.rare_seen ? ` · chance ${drChance(o.p_rare)}` : ""}</div>` : `<span class="sub">none</span>`}</td>
+      <td>${v}</td></tr>`;
+  }).join("")}</tbody></table>
+  <div class="dr-legend"><span><i style="background:#58a6ff"></i>drop rate seen</span><span><i style="background:var(--fg);width:2px"></i>the table's rate</span></div>`;
 }
 
 function drRenderList() {

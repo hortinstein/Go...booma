@@ -86,6 +86,7 @@ func (w *World) enemyHit(p *Player, h protocol.EnemyHit) {
 	if killed {
 		r.enemyDead[h.EnemyIndex] = true
 		p.Combat.Kills++
+		w.tallyKillLocked(r, int(h.EnemyIndex))
 	}
 	if dmg > 0 {
 		p.Combat.DamageDealt += dmg
@@ -208,19 +209,26 @@ const maxStep = 150
 // enemyNameLocked names enemy index in game r from the disc's enemy lists,
 // or "" when unknown (no disc data, or a quest's own enemies).
 func (w *World) enemyNameLocked(r *Room, index int) string {
+	kind, ok := w.enemyKindLocked(r, index)
+	if !ok {
+		return ""
+	}
+	return w.enemies.Load().Name(kind, r.Difficulty == 3)
+}
+
+// enemyKindLocked finds which kind of enemy (the bestiary's index, which
+// the drop tables use too) index is in game r.
+func (w *World) enemyKindLocked(r *Room, index int) (int, bool) {
 	b := w.enemies.Load()
 	if b == nil || r.QuestID != "" {
-		return ""
+		return 0, false
 	}
 	var sets []gamedata.FloorSet
 	for _, fl := range r.floorLayouts() {
 		sets = append(sets, gamedata.FloorSet{Floor: fl.Floor, Area: fl.Area, Layout: fl.Layout, Entities: fl.Entities})
 	}
 	_, kind, ok := b.Locate(sets, index)
-	if !ok {
-		return ""
-	}
-	return b.Name(kind, r.Difficulty == 3)
+	return kind, ok
 }
 
 func (w *World) combatEvent(p *Player, e CombatEvent) {

@@ -157,6 +157,7 @@ func (w *World) itemDropped(p *Player, s protocol.Subcommand) {
 		switch dr.Source {
 		case protocol.DropFromEnemy:
 			src = "enemy"
+			w.tallyDropLocked(r, dr.Entity, dr.Item)
 			if n := w.enemyNameLocked(r, dr.Entity); n != "" {
 				src = n
 			}

@@ -31,6 +31,11 @@ type Client struct {
 
 	GuildCard uint32
 	ClientID  int
+	// EnemyBase is added to the enemy numbers SimulateCombat hits. Enemy
+	// numbers run across every floor, Pioneer 2's people first, so on a
+	// server with disc data a base past them (20 on the US disc) hits real
+	// Forest 1 enemies.
+	EnemyBase int
 	Floor     int // current floor: 15 in a lobby, 0 (Pioneer 2) on joining a game
 	LeaderID  int
 	ShipName  string
@@ -504,8 +509,14 @@ func complete(files map[string][]byte, sizes map[string]int) bool {
 
 // SimulateCheatedDrops announces drops no unmodified game could make, the
 // way a modified leader client could: a Saber ground to +99 with 120%
-// Native, then a Monomate re-announced under an ID already used.
-func (c *Client) SimulateCheatedDrops() {
+// Native, a Monomate re-announced under an ID already used, and a drop
+// from every one of the enemies SimulateCombat killed (more than the drop
+// tables give).
+func (c *Client) SimulateCheatedDrops(enemies int) {
+	for e := 0; e < enemies; e++ {
+		it := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00, 0, 0, 1}, ID: uint32(0x00010000+c.ClientID<<8) | uint32(0x40+e)}
+		c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromEnemy, uint16(c.EnemyBase+e), 50, 10, it))
+	}
 	base := uint32(0x00010000+c.ClientID<<8) | 0x80
 	hacked := protocol.FloorItem{Data1: [12]byte{0x00, 0x01, 0x00, 99, 0, 0, 1, 120}, ID: base}
 	mate := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00, 0, 0, 1}, ID: base + 1}
@@ -524,7 +535,7 @@ func (c *Client) SimulateCombat(enemies int, die bool) {
 		total := uint16(0)
 		for hit := 0; hit < 3; hit++ {
 			total += uint16(25 + 10*hit + e)
-			c.Send(protocol.CmdGameCommand, 0, protocol.BuildEnemyHit(uint16(e), total, hit == 2))
+			c.Send(protocol.CmdGameCommand, 0, protocol.BuildEnemyHit(uint16(c.EnemyBase+e), total, hit == 2))
 		}
 	}
 	// The last enemy drops a Monomate, which this client picks up. Real
@@ -533,7 +544,7 @@ func (c *Client) SimulateCombat(enemies int, die bool) {
 	if enemies > 0 {
 		id := uint32(0x00010000+c.ClientID<<8) | uint32(enemies)
 		item := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00, 0, 0, 1}, ID: id}
-		c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromEnemy, uint16(enemies-1), 52, 8, item))
+		c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromEnemy, uint16(c.EnemyBase+enemies-1), 52, 8, item))
 		c.Send(protocol.CmdGameCommand, 0, protocol.BuildPickUp(c.ClientID, 1, id))
 		// A box drops a Saber +2 with 15% vs. A.Beast and some meseta,
 		// both left on the floor.

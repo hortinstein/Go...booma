@@ -246,6 +246,7 @@ type World struct {
 	retired     map[string]Combat // combat totals of disconnected characters, by name
 	dropLog     []*DropRecord     // recent drops server-wide, oldest first (items.go)
 	dropSeq     int
+	tally       map[tallyKey]*DropTally // kills and enemy drops per table (dropstats.go)
 	started     time.Time
 
 	// Stats keeps persistent per-character statistics; nil keeps none.
