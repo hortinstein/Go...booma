@@ -227,7 +227,16 @@ func untwiddle(i int) (x, y int) {
 	return
 }
 
+// errTwiddleSize: twiddled (Morton order) data only fills a power-of-two
+// square; any other width would index past the image.
+var errTwiddleSize = errors.New("twiddled texture size is not a power of two")
+
+func pow2(w int) bool { return w > 0 && w&(w-1) == 0 }
+
 func (r *reader) twiddled16(w int) ([]uint16, error) {
+	if !pow2(w) {
+		return nil, errTwiddleSize
+	}
 	if r.off+w*w*2 > len(r.d) {
 		return nil, errors.New("texture data truncated")
 	}
@@ -245,6 +254,9 @@ func (r *reader) twiddled16(w int) ([]uint16, error) {
 func (r *reader) vq(w int, mm, small bool) ([]uint16, error) {
 	if w < 2 {
 		return nil, errors.New("VQ texture too small")
+	}
+	if !pow2(w) {
+		return nil, errTwiddleSize
 	}
 	books := 256
 	if small {
@@ -394,7 +406,10 @@ func PVM(d []byte) ([]Named, error) {
 // twiddledIndex reads w*w palette indices of bits (4 or 8) each in twiddled
 // order; with 4 bits the low nibble comes first.
 func (r *reader) twiddledIndex(w, bits int) ([]byte, error) {
-	n := w * w * bits / 8
+	if !pow2(w) {
+		return nil, errTwiddleSize
+	}
+	n := (w*w*bits + 7) / 8 // a 1x1 4-bit texture still takes a byte
 	if r.off+n > len(r.d) {
 		return nil, errors.New("texture data truncated")
 	}
