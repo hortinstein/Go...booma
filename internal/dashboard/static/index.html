@@ -7,6 +7,7 @@
 <style>
 :root{--bg:#0d1117;--panel:#161b22;--panel2:#1f2630;--line:#2d3542;--fg:#e6edf3;--dim:#8b949e;--acc:#f0b429;--ok:#3fb950;--bad:#f85149;--blue:#58a6ff}
 *{box-sizing:border-box}
+[hidden]{display:none!important} /* the hidden attribute wins over any display rule */
 body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
 header{display:flex;align-items:center;gap:16px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
 header h1{font-size:18px;margin:0;color:var(--acc);letter-spacing:.5px}
@@ -46,11 +47,13 @@ body.wide main{max-width:none}
 .g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin:0 0 10px}
+.card h2 .sub{text-transform:none;letter-spacing:0;font-weight:400;margin-left:8px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--dim);font-weight:600;font-size:12px}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .empty{color:var(--dim);font-style:italic;padding:8px 0}
+.gd-grid>.empty,.grid>.empty{grid-column:1/-1}
 .feed{max-height:420px;overflow:auto;font-size:13px}
 .feed div{padding:3px 0;border-bottom:1px dashed var(--line)}
 .t{color:var(--dim);font-size:11px;margin-right:6px;font-variant-numeric:tabular-nums}
@@ -177,7 +180,6 @@ input[type=checkbox]{width:auto}
 .hex{font-family:ui-monospace,monospace;font-size:11px;color:var(--dim);word-break:break-all}
 .mono{font-family:ui-monospace,monospace}
 .bar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
-.big{font-size:26px;font-weight:700}
 .sub{color:var(--dim);font-size:12px}
 .enemy-table input,.enemy-table select{padding:2px 4px;font-size:12px}
 .enemy-table td{padding:2px 3px}
@@ -372,9 +374,7 @@ img.ico.sm{width:22px;height:22px}
 .dr-gbar div{height:100%;background:#f0883e;border-radius:5px 0 0 5px}
 .dr-gbar i{position:absolute;top:0;bottom:0;width:2px;background:var(--panel2)}
 .dr-gbtn{display:flex;gap:6px;flex-wrap:wrap}
-.dr-gbtn button,.dr-ex button,.dr-decode button{background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:5px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
-.dr-gbtn button:hover:not(:disabled),.dr-ex button:hover,.dr-decode button:hover{border-color:var(--dim)}
-.dr-gbtn button:disabled{opacity:.45;cursor:default}
+.btn:disabled{opacity:.45;cursor:default}
 .dr-fields{margin-top:10px}.dr-fields tr.hl td{background:var(--panel2)}.dr-fields tr.dr-un td{color:var(--dim)}.dr-fields tr.dr-un b{font-weight:400}
 .dr-notes{margin:10px 0 0;padding-left:18px;font-size:13px}.dr-notes li{margin-bottom:3px}
 .dr-decode{display:flex;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
@@ -562,7 +562,7 @@ img.ico.sm{width:22px;height:22px}
 
 <!-- ============ TAB 3: combat ============ -->
 <section class="tab" id="tab-combat">
-  <div class="grid g3" id="combat-totals"></div>
+  <div class="card"><div class="ov-tiles" id="combat-totals"></div></div>
   <div class="grid g2" style="margin-top:14px">
     <div class="card"><h2>Damage leaderboard</h2><div id="leader"></div></div>
     <div class="card"><h2>Combat event stream</h2><div class="feed" id="combat"></div></div>
@@ -625,7 +625,7 @@ img.ico.sm{width:22px;height:22px}
 <section class="tab" id="tab-runtime">
   <div class="card">
     <h2>Runtime telemetry</h2>
-    <div class="grid g3" id="rt"></div>
+    <div class="ov-tiles" id="rt"></div>
   </div>
 </section>
 
@@ -765,12 +765,12 @@ const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${e
 // <section id="tab-NAME">; showTab(NAME) opens it and fires "tabchange".
 const GROUPS = [
   {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
-  {id: "guide", label: "How it works", tabs: [["guide", "How it works"], ["chronicle", "PSO history"]]},
+  {id: "guide", label: "Learn", tabs: [["guide", "How BoGoma works"], ["chronicle", "PSO history"]]},
   {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"]]},
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
   {id: "bots", label: "Bots", tabs: [["bots", "Bots"]]},
   {id: "history", label: "History", tabs: [["history", "Recorded games"]]},
-  {id: "data", label: "Game data", tabs: [["items", "Items & drops"], ["drops", "Dropped items"], ["enemies", "Enemies"]]},
+  {id: "data", label: "Game data", tabs: [["items", "Items & drop tables"], ["drops", "Dropped items"], ["enemies", "Enemies"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
   {id: "server", label: "Server", tabs: [["controls", "Settings"], ["runtime", "Runtime"]]},
 ];
@@ -812,6 +812,8 @@ function psoPreview(text, color = "#ffffff") {
 ["banner","shipinfo","greeting"].forEach(k => $("c-"+k).addEventListener("input", e => $("p-"+k).innerHTML = psoPreview(e.target.value)));
 
 // ---------- rendering ----------
+const fmtN = n => (n || 0).toLocaleString();
+const fmtBytes = n => { n = n || 0; const u = ["B", "KB", "MB", "GB"]; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return `${i ? n.toFixed(1) : n} <small>${u[i]}</small>`; };
 function table(rows, cols) {
   if (!rows || !rows.length) return `<div class="empty">nothing yet</div>`;
   return `<table><tr>${cols.map(c => `<th class="${c.num?'num':''}">${c.h}</th>`).join("")}</tr>` +
@@ -862,12 +864,12 @@ function renderSnapshot(s) {
     {h:"Damage taken", num:1, f:r => r.damage_taken}, {h:"Deaths", num:1, f:r => r.deaths},
   ]);
   const tot = lb.reduce((a,r) => ({d:a.d+r.damage_dealt,k:a.k+r.kills,t:a.t+r.damage_taken,x:a.x+r.deaths}), {d:0,k:0,t:0,x:0});
-  $("combat-totals").innerHTML = [["Total damage dealt",tot.d],["Enemies killed",tot.k],["Damage taken",tot.t],["Player deaths",tot.x]]
-    .map(([l,v]) => `<div class="card"><div class="sub">${l}</div><div class="big">${v}</div></div>`).join("");
-  $("rt").innerHTML = [["Heap in use", rt.heap_alloc_mb+" MB"],["Heap reserved", rt.heap_sys_mb+" MB"],["Total from OS", rt.sys_mb+" MB"],
-    ["Goroutines", rt.goroutines],["GC cycles", rt.num_gc],["Packets / sec", rt.packets_per_sec],["Packets total", rt.packets_total],
-    ["Bytes total", rt.bytes_total],["Event subscribers", rt.sse_clients]]
-    .map(([l,v]) => `<div class="card"><div class="sub">${l}</div><div class="big">${v}</div></div>`).join("");
+  $("combat-totals").innerHTML = [["Total damage dealt",fmtN(tot.d)],["Enemies killed",fmtN(tot.k)],["Damage taken",fmtN(tot.t)],["Player deaths",fmtN(tot.x)]]
+    .map(([l,v]) => `<div class="ov-tile"><div class="ov-l">${l}</div><div class="ov-v">${v}</div></div>`).join("");
+  $("rt").innerHTML = [["Heap in use", rt.heap_alloc_mb+" <small>MB</small>"],["Heap reserved", rt.heap_sys_mb+" <small>MB</small>"],["Total from OS", rt.sys_mb+" <small>MB</small>"],
+    ["Goroutines", fmtN(rt.goroutines)],["GC cycles", fmtN(rt.num_gc)],["Packets / sec", fmtN(rt.packets_per_sec)],["Packets total", fmtN(rt.packets_total)],
+    ["Bytes total", fmtBytes(rt.bytes_total)],["Event subscribers", rt.sse_clients]]
+    .map(([l,v]) => `<div class="ov-tile"><div class="ov-l">${l}</div><div class="ov-v">${v}</div></div>`).join("");
   $("pk-on").checked = rt.packet_log_on;
   if (window.NET) NET.snapshot(s);
   if (!$("chat").dataset.init) { $("chat").dataset.init = 1; (s.chat||[]).forEach(addChat); }
