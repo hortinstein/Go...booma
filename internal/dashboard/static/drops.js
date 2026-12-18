@@ -4,7 +4,7 @@
 // log of 6x5F/6x5D/6x2A) and /api/items/explain (the byte breakdown, see
 // internal/gamedata/itembytes.go).
 
-const DR = {on: false, timer: null, drops: [], sel: null, hex: "", bd: null, built: false, hover: -1};
+const DR = {flagged: false, on: false, timer: null, drops: [], sel: null, hex: "", bd: null, built: false, hover: -1};
 
 // Colours per part of the item (the dashboard's palette).
 const DR_PARTS = {
@@ -23,6 +23,7 @@ const DR_EXAMPLES = [
   ["Monomates ×7", "030000000007000000000000" + "11000100" + "00000000"],
   ["Trigrinder", "030A02000001000000000000" + "12000100" + "00000000"],
   ["Foie Lv.5 disk", "030204000000000000000000" + "13000100" + "00000000"],
+  ["Hacked Saber +99", "000100630000017800000000" + "80000100" + "00000000"],
   ["120 Meseta", "040000000000000000000000" + "14000100" + "78000000"],
 ];
 
@@ -67,6 +68,7 @@ function drBuild() {
     <div class="card">
       <h2>Recent drops <span class="sub" id="dr-count"></span></h2>
       <div class="sub" id="dr-nodisc" style="margin-bottom:6px"></div>
+      <label class="dr-flt"><input type="checkbox" id="dr-flagged"> only items no unmodified game could make <span class="sub" id="dr-nflag"></span></label>
       <div id="dr-list" class="dr-list"></div>
     </div>
     <div class="card" id="dr-detail">
@@ -83,6 +85,7 @@ function drBuild() {
     <h2>Layout per kind of item <span class="sub">the first byte picks the layout · after newserv's ItemData.hh</span></h2>
     ${drKindTable()}
   </div>`;
+  $("dr-flagged").onchange = e => { DR.flagged = e.target.checked; drRenderList(); };
   $("dr-go").onclick = () => drDecode($("dr-hex").value, null);
   $("dr-hex").onkeydown = e => { if (e.key === "Enter") drDecode($("dr-hex").value, null); };
   t.querySelectorAll(".dr-ex button").forEach(b => b.onclick = () => { $("dr-hex").value = drSpaced(b.dataset.hex); drDecode(b.dataset.hex, null); });
@@ -161,18 +164,32 @@ async function drPoll() {
 
 function drRenderList() {
   $("dr-count").textContent = DR.drops.length ? `${DR.drops.length} remembered · newest first · polled every 3 s` : "";
-  if (!DR.drops.length) {
-    $("dr-list").innerHTML = `<div class="sub">No drops since the server started. Kill something in a game; the leader's 6x5F shows up here.</div>`;
+  const nFlag = DR.drops.filter(d => d.verdict).length;
+  $("dr-nflag").textContent = `(${nFlag} of ${DR.drops.length})`;
+  const rows = DR.flagged ? DR.drops.filter(d => d.verdict) : DR.drops;
+  if (!rows.length) {
+    $("dr-list").innerHTML = `<div class="empty">${DR.drops.length ? "Nothing flagged: every item here could have come from an unmodified game." : "No drops since the server started. Kill something in a game; the leader's 6x5F shows up here."}</div>`;
     return;
   }
-  $("dr-list").innerHTML = `<table><thead><tr><th>item</th><th>from</th><th>where</th><th>via</th><th>picked up</th></tr></thead><tbody>${DR.drops.map(d =>
-    `<tr class="clickable${DR.sel === d.seq ? " dr-sel" : ""}" data-seq="${d.seq}" title="${esc(drSpaced(d.raw))}">
-      <td>${drIcon(d.item)} ${drItemName(d.item, d.amount)}</td>
+  $("dr-list").innerHTML = `<table><thead><tr><th>item</th><th>from</th><th>where</th><th>via</th><th>picked up</th></tr></thead><tbody>${rows.map(d =>
+    `<tr class="clickable${DR.sel === d.seq ? " dr-sel" : ""}${d.verdict ? " dr-flag-" + d.verdict : ""}" data-seq="${d.seq}" title="${esc(drSpaced(d.raw))}">
+      <td>${drIcon(d.item)} ${drItemName(d.item, d.amount)} ${drVerdict(d.verdict)}</td>
       <td>${esc(d.source)}</td>
       <td>${esc(d.floor)}<div class="sub">${esc(d.room)} · ${drAgo(d.time)}</div></td>
       <td><code>${d.via}</code><div class="sub">${esc(d.by)}</div></td>
       <td>${d.picked_by ? `<span class="dr-picked">${esc(d.picked_by)}</span>` : `<span class="sub">on the floor</span>`}</td></tr>`).join("")}</tbody></table>`;
   $("dr-list").querySelectorAll("tr[data-seq]").forEach(tr => tr.onclick = () => drPick(+tr.dataset.seq));
+}
+
+// drVerdict is the badge for an item no unmodified game could make.
+function drVerdict(v) { return v ? `<span class="lgv lgv-${v}" title="${v === "illegal" ? "no unmodified game can make this" : "possible, but not from an ordinary drop"}">${v}</span>` : ""; }
+
+// openItemBytes shows any item's bytes on this page (inventories link here).
+function openItemBytes(hex) {
+  showTab("drops");
+  $("dr-hex").value = drSpaced(hex);
+  drDecode(hex, null);
+  setTimeout(() => $("dr-detail").scrollIntoView({behavior: "smooth", block: "start"}), 50);
 }
 
 function drPick(seq) {
@@ -204,10 +221,14 @@ function drRenderBreakdown(bd, drop) {
   bd.fields.forEach((f, k) => { for (let i = f.o; i < f.o + f.l; i++) owner[i] = k; });
   // Alternate shade within a part so neighbouring fields stay apart.
   const shade = bd.fields.map((f, k) => k > 0 && bd.fields[k - 1].p === f.p && bd.fields[k - 1].o + bd.fields[k - 1].l === f.o ? (k % 2) : 0);
+  // Problems from the bytes, plus the drop log's own (a duplicated item ID).
+  const probs = [...(bd.problems || [])];
+  for (const p of (drop?.problems || [])) if (!probs.some(q => q.text === p.text)) probs.push(p);
+  const bad = new Set(probs.map(p => p.field));
   const boxes = bytes.map((b, i) => {
     const k = owner[i], f = bd.fields[k] || {p: "unused", n: "?"};
     const first = !bd.fields[owner[i - 1]] || owner[i - 1] !== k;
-    return `<div class="dr-b${first ? " first" : ""}${i === 12 || i === 16 ? " gap" : ""}${shade[k] ? " alt" : ""}" data-f="${k}" style="--c:${DR_PARTS[f.p].c}" title="byte ${i}: ${esc(f.n)}">
+    return `<div class="dr-b${first ? " first" : ""}${i === 12 || i === 16 ? " gap" : ""}${shade[k] ? " alt" : ""}${bad.has(f.n) ? " bad" : ""}" data-f="${k}" style="--c:${DR_PARTS[f.p].c}" title="byte ${i}: ${esc(f.n)}">
       <span class="dr-bx">${b}</span><span class="dr-bi">${i}</span></div>`;
   }).join("");
   const it = bd.item;
@@ -234,12 +255,15 @@ function drRenderBreakdown(bd, drop) {
       ${unid ? `<span class="dr-badge">unidentified</span>` : ""}</div>
       <div class="sub">${esc(it.kind || "unknown")}${it.code ? ` · item code <code>${it.code}</code> (bytes 0–2)` : ""}</div></div></div>
     ${facts.length ? `<div class="dr-facts">${facts.join("")}</div>` : ""}
+    ${probs.length ? `<div class="dr-probs lg-box-${probs.some(p => p.level === "illegal") ? "illegal" : "suspicious"}"><b>${probs.some(p => p.level === "illegal") ? "No unmodified game can make this item" : "Possible, but not from an ordinary drop"}</b>
+      <ul>${probs.map(p => `<li>${drVerdict(p.level)} ${esc(p.text)} <span class="sub">(${esc(p.field)})</span></li>`).join("")}</ul>
+      <div class="sub">The leader's client rolls every drop and the server only forwards it, so a modified client can announce anything. These checks compare the bytes with what the game and this disc's item table allow.</div></div>` : ""}
     <div class="dr-bytes">${boxes}</div>
     <div class="dr-bytes-l"><span style="grid-column:span 12">data1</span><span style="grid-column:span 4">item ID</span><span style="grid-column:span 4">data2</span></div>
     ${statLine}
     ${bd.max_grind || bytes[0] === "00" ? drGrind(bd) : ""}
     <table class="dr-fields"><thead><tr><th>bytes</th><th>field</th><th>value</th><th>meaning</th></tr></thead><tbody>${bd.fields.map((f, k) =>
-      `<tr data-f="${k}"${f.p === "unused" ? ` class="dr-un"` : ""}><td><i class="dr-dot" style="background:${DR_PARTS[f.p].c}"></i>${f.l > 1 ? `${f.o}–${f.o + f.l - 1}` : f.o}</td><td>${esc(f.n)}</td><td><b>${esc(f.v)}</b></td><td class="sub">${esc(f.d || "")}</td></tr>`).join("")}</tbody></table>
+      `<tr data-f="${k}" class="${f.p === "unused" ? "dr-un" : ""}${bad.has(f.n) ? " dr-badrow" : ""}"><td><i class="dr-dot" style="background:${DR_PARTS[f.p].c}"></i>${f.l > 1 ? `${f.o}–${f.o + f.l - 1}` : f.o}</td><td>${esc(f.n)}</td><td><b>${esc(f.v)}</b></td><td class="sub">${esc(f.d || "")}</td></tr>`).join("")}</tbody></table>
     ${bd.notes?.length ? `<ul class="dr-notes">${bd.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
   // Hover a byte or a row: light up the other.
   const root = $("dr-bd");

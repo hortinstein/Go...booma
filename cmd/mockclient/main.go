@@ -37,6 +37,7 @@ var (
 	stay     = flag.Bool("stay", false, "stay connected (chatting/moving) until Ctrl-C")
 	join     = flag.String("join", "", "join this existing game (e.g. one a Dreamcast created) instead of creating BotGame")
 	quiet    = flag.Bool("q", false, "only print results, not every step")
+	cheat    = flag.Bool("cheat", false, "combat: the first client also announces impossible drops (a Saber +99, a duplicated item ID), to see the item checks flag them")
 	cardTo   = flag.String("card-to", "", "after entering the lobby, send this client's guild card to the player with this name")
 )
 
@@ -186,6 +187,10 @@ func run(i int, nm string, stop chan struct{}) error {
 		time.Sleep(200 * time.Millisecond)
 		c.SimulateCombat(3+i, i%2 == 1)
 		log.Printf("[%s] OK: combat simulated", nm)
+		if *cheat && i == 0 {
+			c.SimulateCheatedDrops()
+			log.Printf("[%s] OK: cheated drops announced", nm)
+		}
 	}
 	return idle(c, stop)
 }

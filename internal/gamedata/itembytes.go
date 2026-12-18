@@ -53,6 +53,9 @@ type Breakdown struct {
 	Stats  *ItemStats  `json:"stats,omitempty"`
 	Fields []ByteField `json:"fields"`
 	Notes  []string    `json:"notes,omitempty"` // things worth knowing about this item
+	// Problems are what no unmodified game could produce (legality.go).
+	Problems []Problem `json:"problems,omitempty"`
+	Verdict  string    `json:"verdict,omitempty"` // "", "suspicious" or "illegal"
 	// Weapons: grind and its maximum (0 when the item table is unknown).
 	Grind    int `json:"grind,omitempty"`
 	MaxGrind int `json:"max_grind,omitempty"`
@@ -235,6 +238,8 @@ func (c *Catalog) Explain(b [ItemSize]byte) Breakdown {
 	if b[0] != 0x02 && b[0] != 0x04 {
 		unused(16, 4)
 	}
+	out.Problems = c.Check(b)
+	out.Verdict = Verdict(out.Problems)
 	return out
 }
 

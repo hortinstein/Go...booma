@@ -131,6 +131,11 @@ func TestDropsAndExplain(t *testing.T) {
 	if bd.Grind != 3 || bd.ID != 0x00600007 || len(bd.Fields) == 0 {
 		t.Fatalf("breakdown %+v", bd)
 	}
+	// A Saber +200 with 120% Native: no game makes that.
+	getJSON(t, srv.URL+"/api/items/explain?hex=000100C8000001780000000007006100", &bd)
+	if bd.Verdict != gamedata.Illegal || len(bd.Problems) != 2 {
+		t.Fatalf("hacked Saber: %q %+v", bd.Verdict, bd.Problems)
+	}
 	res, err := http.Get(srv.URL + "/api/items/explain?hex=zz")
 	if err != nil {
 		t.Fatal(err)

@@ -4,6 +4,8 @@ import (
 	"encoding/hex"
 	"strings"
 	"time"
+
+	"bogoma/internal/gamedata"
 )
 
 // PlayerDetail is everything the dashboard knows about one session: the
@@ -29,6 +31,10 @@ type InvItem struct {
 	Name     string `json:"name,omitempty"`
 	Detail   string `json:"detail,omitempty"`
 	Image    string `json:"image,omitempty"`
+	Raw      string `json:"raw"` // all 20 bytes, for the item decoder
+	// Problems are what no unmodified game could have made (gamedata.Check).
+	Problems []gamedata.Problem `json:"problems,omitempty"`
+	Verdict  string             `json:"verdict,omitempty"`
 }
 
 // PlayerDetail returns the detail for a connected session.
@@ -42,9 +48,13 @@ func (w *World) PlayerDetail(session int) (PlayerDetail, bool) {
 	d := PlayerDetail{PlayerView: w.playerViewLocked(p), Since: p.ConnectedAt, Inventory: []InvItem{}, Events: []CombatEvent{},
 		PickedUp: append([]PickedItem{}, p.PickedUp...)}
 	if p.HasChar {
+		cat := w.items.Load()
 		for i, it := range p.Char.Items {
+			raw := it.Raw()
+			ps := cat.Check(raw)
 			d.Inventory = append(d.Inventory, InvItem{Slot: i, Category: it.Category(), Data: strings.ToUpper(hex.EncodeToString(it.Data1[:])),
-				ID: strings.ToUpper(hex.EncodeToString([]byte{byte(it.ID >> 24), byte(it.ID >> 16), byte(it.ID >> 8), byte(it.ID)})), Equipped: it.Equipped})
+				ID: strings.ToUpper(hex.EncodeToString([]byte{byte(it.ID >> 24), byte(it.ID >> 16), byte(it.ID >> 8), byte(it.ID)})), Equipped: it.Equipped,
+				Raw: strings.ToUpper(hex.EncodeToString(raw[:])), Problems: ps, Verdict: gamedata.Verdict(ps)})
 		}
 	}
 	name := p.Name()

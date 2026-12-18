@@ -152,6 +152,9 @@ type Room struct {
 
 	// items lying on the floors (items.go), by item ID
 	drops map[uint32]*FloorDrop
+	// item IDs the leader has announced with 6x5F (items.go): one seen
+	// twice is a duplicated item
+	dropIDs map[uint32]bool
 	// nextItemID numbers items the server drops (bots); see ServerDrop
 	nextItemID uint32
 

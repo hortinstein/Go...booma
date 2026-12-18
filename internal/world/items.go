@@ -1,6 +1,7 @@
 package world
 
 import (
+	"encoding/binary"
 	"fmt"
 	"time"
 
@@ -54,7 +55,15 @@ type DropRecord struct {
 	Z        float32            `json:"z"`
 	PickedBy string             `json:"picked_by,omitempty"`
 	PickedAt *time.Time         `json:"picked_at,omitempty"`
+	// Problems are what no unmodified game could have made (see
+	// gamedata.Check), plus an item ID the leader announced twice.
+	Problems []gamedata.Problem `json:"problems,omitempty"`
+	Verdict  string             `json:"verdict,omitempty"` // "", "suspicious" or "illegal"
 }
+
+// maxDropIDs bounds the item IDs remembered per game for spotting
+// duplicates; past it the memory starts over.
+const maxDropIDs = 5000
 
 // maxDropLog bounds the drop log.
 const maxDropLog = 300
@@ -70,15 +79,44 @@ func (w *World) RecentDrops() []DropRecord {
 	return out
 }
 
-// logDropLocked adds d to the drop log and links them.
-func (w *World) logDropLocked(r *Room, by *Player, via string, raw [20]byte, d *FloorDrop) {
+// logDropLocked adds d to the drop log, links them and checks the item. It
+// returns a log line when the item looks cheated (publish it after
+// unlocking).
+func (w *World) logDropLocked(r *Room, by *Player, via string, raw [20]byte, d *FloorDrop) string {
 	w.dropSeq++
 	rec := &DropRecord{Seq: w.dropSeq, Time: d.Time, Room: r.Label(), Floor: d.Floor, Source: d.Source, Via: via,
 		By: by.Name(), Raw: fmt.Sprintf("%X", raw[:]), Item: d.Item, Amount: d.Amount, X: d.X, Z: d.Z}
+	rec.Problems = w.items.Load().Check(raw)
+	if via == "6x5F" { // a new item: its ID must be new too
+		id := binary.LittleEndian.Uint32(raw[12:])
+		if r.dropIDs == nil || len(r.dropIDs) >= maxDropIDs {
+			r.dropIDs = map[uint32]bool{}
+		}
+		if r.dropIDs[id] {
+			rec.Problems = append(rec.Problems, gamedata.Problem{Level: gamedata.Suspicious, Field: "item id",
+				Text: fmt.Sprintf("Item ID %08X was already dropped in this game: a duplicated item?", id)})
+		}
+		r.dropIDs[id] = true
+	}
+	rec.Verdict = gamedata.Verdict(rec.Problems)
 	d.rec = rec
 	w.dropLog = append(w.dropLog, rec)
 	if len(w.dropLog) > maxDropLog {
 		w.dropLog = append(w.dropLog[:0:0], w.dropLog[len(w.dropLog)-maxDropLog:]...)
+	}
+	if rec.Verdict == "" {
+		return ""
+	}
+	name := d.Item.Name
+	if name == "" {
+		name = d.Item.Kind
+	}
+	return fmt.Sprintf("%s item announced by %s (%s, %s in %s): %s", rec.Verdict, by.Name(), via, name, r.Label(), gamedata.ProblemText(rec.Problems))
+}
+
+func (w *World) publishLog(line string) {
+	if line != "" && w.Broker != nil {
+		w.Broker.Publish(EvLog, line)
 	}
 }
 
@@ -130,9 +168,10 @@ func (w *World) itemDropped(p *Player, s protocol.Subcommand) {
 	}
 	d := &FloorDrop{Item: item, Amount: dr.Item.Amount, Source: src,
 		Floor: protocol.FloorName(dr.Floor), X: dr.X, Z: dr.Z, Time: time.Now()}
-	w.logDropLocked(r, p, fmt.Sprintf("6x%02X", s.Num), dr.Item.Raw(), d)
+	line := w.logDropLocked(r, p, fmt.Sprintf("6x%02X", s.Num), dr.Item.Raw(), d)
 	w.putDropLocked(r, dr.Item.ID, d)
 	w.mu.Unlock()
+	w.publishLog(line)
 }
 
 // playerDropped records 6x2A: the item is looked up in the player's
@@ -142,6 +181,8 @@ func (w *World) playerDropped(p *Player, s protocol.Subcommand) {
 	if !ok {
 		return
 	}
+	var line string
+	defer func() { w.publishLog(line) }() // runs after the unlock below
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	r := p.room
@@ -162,7 +203,7 @@ func (w *World) playerDropped(p *Player, s protocol.Subcommand) {
 	}
 	d := &FloorDrop{Item: item, Source: owner.Name(), Floor: protocol.FloorName(pd.Floor),
 		X: pd.X, Z: pd.Z, Time: time.Now()}
-	w.logDropLocked(r, p, "6x2A", raw, d)
+	line = w.logDropLocked(r, p, "6x2A", raw, d)
 	w.putDropLocked(r, pd.ItemID, d)
 }
 
