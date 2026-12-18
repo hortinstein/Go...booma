@@ -569,6 +569,42 @@ img.ico.sm{width:22px;height:22px}
 .g-next{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .g-go{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:var(--fg)}
 .g-go:hover{border-color:var(--acc)}.g-go b{color:var(--blue)}
+/* Health tab and profiler (health.js) */
+#ob-tip{position:fixed;z-index:80;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;max-width:420px;box-shadow:0 6px 20px #0008}
+.hp-slos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:10px 0}
+.hp-slo{background:var(--panel2);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.hp-big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hp-budget{height:8px;background:var(--bg);border-radius:4px;overflow:hidden}.hp-budget i{display:block;height:100%;border-radius:0 4px 4px 0}
+.hp-budget i.ok{background:var(--ok)}.hp-budget i.warn{background:var(--acc)}.hp-budget i.bad{background:var(--bad)}
+.hp-st{font-weight:600}.hp-st.ok{color:var(--ok)}.hp-st.warn{color:var(--acc)}.hp-st.bad{color:var(--bad)}
+.hp-h3{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 6px}
+#hp-chart svg{display:block;margin-top:6px}
+.hp-grid{stroke:var(--line);stroke-width:1}.hp-ax{fill:var(--dim);font-size:11px}
+.hp-target{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:5 4}
+.hp-dot{fill:var(--blue);stroke:var(--panel);stroke-width:2;cursor:pointer}.hp-dot:hover{r:6}
+.hp-fail{fill:var(--bad);font-size:13px;font-weight:700;cursor:pointer}
+.hn-spark polyline{fill:none;stroke:var(--blue);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ht-layout{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:12px;align-items:start}
+#ht-list{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.ht-item{padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer}.ht-item:hover{background:var(--panel2)}.ht-item.on{background:var(--panel2);box-shadow:inset 3px 0 var(--acc)}
+.ht-head{margin-bottom:8px}
+.ht-row{display:grid;grid-template-columns:minmax(140px,220px) 1fr 84px;gap:8px;align-items:center;padding:2px 0;font-size:13px}.ht-row:hover{background:var(--panel2)}
+.ht-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ht-track{position:relative;height:16px}
+.ht-bar{position:absolute;top:2px;height:12px;background:var(--blue);border-radius:3px;min-width:2px}
+.ht-bar.root{background:var(--acc)}.ht-bar.bad{background:var(--bad)}
+.ht-bar.open{background-image:repeating-linear-gradient(135deg,#ffffff30 0 4px,transparent 4px 8px)}
+.ht-ev{position:absolute;top:-3px;width:2px;height:18px;background:var(--fg);transform:translateX(-1px);cursor:pointer}.ht-ev.bad{background:var(--bad)}
+.ht-ev::after{content:"";position:absolute;left:-5px;right:-5px;top:0;bottom:0}
+.ht-dur{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+#ht-attrs{margin-top:10px;min-height:3em}
+#pf-list{width:auto;max-width:320px}
+.pf-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}.pf-head .btn{margin:0 0 0 auto}
+.pf-key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}.pf-key i:first-child{margin-left:0}
+.pf-svg text{font-size:11px;fill:#111;pointer-events:none}
+.pf-svg g{cursor:pointer}.pf-svg g:hover rect{stroke:var(--fg);stroke-width:1}
+.pf-own{fill:var(--acc);background:var(--acc)}.pf-rt{fill:#79a8d8;background:#79a8d8}.pf-std{fill:#9aa5b1;background:#9aa5b1}.pf-root{fill:var(--line)}
+@media (max-width:800px){.ht-layout{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -691,6 +727,16 @@ img.ico.sm{width:22px;height:22px}
         <div><label>Size limit (MB, 0 = none)</label><input id="c-maxmb" type="number" step="64" min="0"></div>
       </div>
       <p class="sub">Checked at startup and every hour. The oldest recordings go first; games still being recorded are never deleted.</p>
+      <h2 style="margin-top:18px">Observability (<a href="?tab=health">Health tab</a>)</h2>
+      <div class="row">
+        <div><label>Probe every (minutes, 0 = off)</label><input id="c-probe" type="number" step="1" min="0"></div>
+        <div><label>SLO: logins that succeed (%)</label><input id="c-slo" type="number" step="0.1" min="50" max="99.99"></div>
+        <div><label>SLO: reach the lobby within (ms)</label><input id="c-slo-ms" type="number" step="50" min="10"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>OpenTelemetry traces endpoint (OTLP/HTTP JSON; empty = dashboard only)</label><input id="c-otlp" placeholder="http://localhost:4318/v1/traces" style="width:100%"></div>
+      </div>
+      <p class="sub">The probe is a headless Dreamcast that logs in and reaches a lobby, then leaves. Traces work with Jaeger, Grafana Tempo, Honeycomb or an OpenTelemetry Collector.</p>
       <button class="btn" onclick="saveConfig()">Apply live</button>
     </div>
     <div class="card">
@@ -710,6 +756,47 @@ img.ico.sm{width:22px;height:22px}
   <div class="card">
     <h2>Runtime telemetry</h2>
     <div class="ov-tiles" id="rt"></div>
+  </div>
+  <div class="card" id="pf-card">
+    <h2>Profiling <span class="ov-go"><a href="/debug/pprof/" target="_blank" rel="noopener">/debug/pprof</a></span></h2>
+    <p class="sub">A profile samples where the server spends its time (CPU), what it holds in memory (heap), what it has allocated since it started (allocs) or what every goroutine is waiting on. The flame graph stacks call paths: a box's width is its share, the boxes under it are the functions it called. Click a box to zoom in; click the top bar to zoom out.</p>
+    <div class="gl-tools" id="pf-tools">
+      <button class="btn" onclick="pfCapture('cpu')">CPU · 10 s</button>
+      <button class="btn sec2" onclick="pfCapture('heap')">Heap in use</button>
+      <button class="btn sec2" onclick="pfCapture('allocs')">Allocations</button>
+      <button class="btn sec2" onclick="pfCapture('goroutine')">Goroutines</button>
+      <select id="pf-list" onchange="pfOpen(+this.value)" aria-label="Captured profiles"></select>
+      <span class="sub" id="pf-status"></span>
+    </div>
+    <div id="pf-view"><div class="empty">No profile yet. Capture one above; each is kept until the server restarts (the last 12).</div></div>
+  </div>
+</section>
+
+<!-- ============ Health: probe, SLOs, connection quality, traces, metrics ============ -->
+<section class="tab" id="tab-health">
+  <div class="card">
+    <h2>Synthetic login probe <span class="ov-go" id="hp-every"></span></h2>
+    <p class="sub">A headless Dreamcast logs in every few minutes: login gate, ship, block, lobby. It sees the server the way a player does. Its results are measured against two service level objectives (SLOs); the <b>error budget</b> is how many failures the target allows, and the <b>burn rate</b> is how fast it is being spent (1&times; spends it exactly over the window).</p>
+    <div class="gl-tools"><button class="btn" id="hp-run" onclick="hpRun()">Run probe now</button><span class="sub" id="hp-last"></span></div>
+    <div class="hp-slos" id="hp-slos"></div>
+    <div id="hp-chart"></div>
+    <div id="hp-fails"></div>
+  </div>
+  <div class="card">
+    <h2>Connection quality</h2>
+    <p class="sub">The server pings every client (1D) every 15 seconds and times the reply. <b>RTT</b> is the round trip; <b>jitter</b> is how much it wobbles from one ping to the next (RFC 3550), which players feel as rubber-banding even when the average is fine.</p>
+    <div id="hn-table"></div>
+  </div>
+  <div class="card">
+    <h2>Traces <span class="ov-go" id="ht-export"></span></h2>
+    <p class="sub">One trace per visit, in OpenTelemetry's format: the login gate connection is the root, the ship connection that follows is its child, and each stage (login, block, lobby, game) is a span under it. Kills, deaths, drops and errors are span events (the ticks).</p>
+    <div class="ht-layout"><div id="ht-list"></div><div id="ht-view"><div class="empty">Pick a trace.</div></div></div>
+  </div>
+  <div class="card">
+    <h2>Metrics <span class="ov-go"><a href="/metrics" target="_blank" rel="noopener">/metrics</a></span></h2>
+    <p class="sub">Everything below is also served at <span class="mono">/metrics</span> in the Prometheus text format, so Prometheus, Grafana Agent or any OpenMetrics scraper can collect it. Add <span class="mono">- targets: ['this-host:8080']</span> to a scrape config.</p>
+    <div class="gl-tools"><input type="search" id="hm-q" placeholder="filter metrics" oninput="hmRender()"><button class="btn sec2 small" onclick="hmLoad()">Refresh</button></div>
+    <div id="hm-table"></div>
   </div>
 </section>
 
@@ -866,7 +953,7 @@ const GROUPS = [
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Guild cards"]]},
   {id: "data", label: "Game data", tabs: [["items", "Items & workshop"], ["loot", "Drop tables"], ["mags", "Mags"], ["enemies", "Enemies"], ["drops", "Dropped items"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
-  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["bots", "Bots"], ["runtime", "Runtime"]]},
+  {id: "server", label: "Server", tabs: [["controls", "Settings"], ["bots", "Bots"], ["health", "Health"], ["runtime", "Runtime"]]},
 ];
 let TAB = "overview";
 const LAST = {}; // group -> last sub-tab opened
@@ -1068,6 +1155,9 @@ function fillConfig() {
   $("c-exp").value = CFG.gameplay.exp_rate; $("c-meseta").value = CFG.gameplay.meseta_rate; $("c-rare").checked = CFG.gameplay.rare_drop_boost;
   $("c-cheats").checked = CFG.gameplay.allow_cheats;
   $("c-keepdays").value = CFG.recording.keep_days; $("c-maxmb").value = CFG.recording.max_mb;
+  const ob = CFG.observability || {};
+  $("c-probe").value = ob.probe_minutes ?? 5; $("c-slo").value = ob.slo_success_percent ?? 99;
+  $("c-slo-ms").value = ob.slo_latency_ms ?? 1000; $("c-otlp").value = ob.otlp_endpoint || "";
   renderShips(); renderOffers();
   const n = CFG.network;
   $("netinfo").innerHTML = `login ports: ${n.login_ports.join(", ")}<br>ship ports: ${n.ship_port}…${n.ship_port + CFG.ships.length + 2}<br>dashboard: ${esc(n.dashboard_addr)}<br>DNS: ${n.dns_enabled ? esc(n.dns_addr) + (n.dns_catch_all ? " (answers every name)" : "") : "disabled"}<br>advertised IP: ${esc(n.advertised_ip || "auto")}`;
@@ -1102,6 +1192,8 @@ async function saveConfig() {
   CFG.gameplay = {...CFG.gameplay, exp_rate: +$("c-exp").value, meseta_rate: +$("c-meseta").value, rare_drop_boost: $("c-rare").checked,
     allow_cheats: $("c-cheats").checked};
   CFG.recording = {...CFG.recording, keep_days: +$("c-keepdays").value, max_mb: +$("c-maxmb").value};
+  CFG.observability = {...(CFG.observability||{}), probe_minutes: +$("c-probe").value, slo_success_percent: +$("c-slo").value,
+    slo_latency_ms: +$("c-slo-ms").value, otlp_endpoint: $("c-otlp").value.trim()};
   const r = await fetch("/api/config", {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(CFG)});
   const j = await r.json();
   $("m-config").className = "msg " + (r.ok ? "ok" : "err");
@@ -1149,6 +1241,7 @@ async function loadQuestList() {
 <script src="/static/glossary.js"></script>
 <script src="/static/search.js"></script>
 <script src="/static/mags.js"></script>
+<script src="/static/health.js"></script>
 <script src="/static/workshop.js"></script>
 </body>
 </html>

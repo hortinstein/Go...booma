@@ -11,6 +11,7 @@ import (
 	"bogoma/internal/avatar"
 	"bogoma/internal/bots"
 	"bogoma/internal/gamedata"
+	"bogoma/internal/obs"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -158,6 +160,27 @@ func main() {
 	dash.SetScreen(*screenDisplay)
 	dash.SetStats(w.Stats, *dataDir)
 	dash.SetBots(botRunner)
+
+	// Observability: traces go to the configured OTLP endpoint (if any) and
+	// a synthetic client logs in on a timer (internal/obs).
+	obs.Tracing.Endpoint = func() string { return store.Get().Observability.OTLPEndpoint }
+	prober := &obs.Prober{
+		Path: filepath.Join(*dataDir, "probes.jsonl"),
+		Interval: func() time.Duration {
+			return time.Duration(store.Get().Observability.ProbeMinutes) * time.Minute
+		},
+		LoginAddr: func() string { return probeAddr(store.Get()) },
+		Targets: func() (float64, int) {
+			o := store.Get().Observability
+			return o.SLOSuccessPercent, o.SLOLatencyMS
+		},
+	}
+	if err := prober.Load(); err != nil {
+		log.Printf("probe results: %v", err)
+	}
+	dash.SetProber(prober)
+	probeStop := make(chan struct{})
+	go prober.Loop(probeStop)
 	// A first extraction reads the whole disc image (seconds, or a minute on
 	// a slow disk), so it runs alongside the servers starting up.
 	go func() {
@@ -199,6 +222,7 @@ func main() {
 	s := <-sig
 	log.Printf("received %v, shutting down…", s)
 	close(stop)
+	close(probeStop)
 	httpSrv.Close()
 	if resolver != nil {
 		resolver.Close()
@@ -294,4 +318,18 @@ func pruneRecordings(r *recording.Recorder, store *config.Store) {
 		}
 		time.Sleep(time.Hour)
 	}
+}
+
+// probeAddr is the login gate address the synthetic probe dials: the first
+// login port on this machine.
+func probeAddr(c config.Config) string {
+	host := c.Network.BindAddress
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	port := 9000
+	if len(c.Network.LoginPorts) > 0 {
+		port = c.Network.LoginPorts[0]
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port))
 }

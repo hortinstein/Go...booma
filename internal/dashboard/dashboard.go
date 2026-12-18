@@ -34,6 +34,7 @@ import (
 
 	"bogoma/internal/config"
 	"bogoma/internal/gamedata"
+	"bogoma/internal/obs"
 	"bogoma/internal/protocol"
 	"bogoma/internal/quest"
 	"bogoma/internal/server"
@@ -68,6 +69,8 @@ type Dashboard struct {
 	screen screen // Watch tab: emulator video and narration (screen.go)
 
 	bots *server.Bots // Bots tab (bots.go); nil: not enabled
+
+	prober *obs.Prober // synthetic login probe (obs.go); nil: not running
 }
 
 // SetMapsDir sets the directory holding map images and maps.json.
@@ -147,6 +150,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 		writeJSON(w, http.StatusOK, append([]world.Event{}, d.logTail...))
 	})
 	d.routeBots()
+	d.routeObs()
 	d.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
 	cfg.Subscribe(func(c config.Config) { w.Broker.Publish(world.EvConfig, c) })
 	go d.keepLogs()

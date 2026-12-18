@@ -17,6 +17,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -89,16 +90,32 @@ type Recording struct {
 
 // Config is the whole configuration document.
 type Config struct {
-	ServerName        string       `json:"server_name"`
-	Network           Network      `json:"network"`
-	Welcome           Welcome      `json:"welcome"`
-	Ships             []Ship       `json:"ships"`
-	LobbiesPerBlock   int          `json:"lobbies_per_block"`
-	Quests            []QuestOffer `json:"quests"`
-	Gameplay          Gameplay     `json:"gameplay"`
-	Recording         Recording    `json:"recording"`
-	AllowUnregistered bool         `json:"allow_unregistered"`
-	PacketLogSize     int          `json:"packet_log_size"`
+	ServerName        string        `json:"server_name"`
+	Network           Network       `json:"network"`
+	Welcome           Welcome       `json:"welcome"`
+	Ships             []Ship        `json:"ships"`
+	LobbiesPerBlock   int           `json:"lobbies_per_block"`
+	Quests            []QuestOffer  `json:"quests"`
+	Gameplay          Gameplay      `json:"gameplay"`
+	Recording         Recording     `json:"recording"`
+	AllowUnregistered bool          `json:"allow_unregistered"`
+	PacketLogSize     int           `json:"packet_log_size"`
+	Observability     Observability `json:"observability"`
+}
+
+// Observability configures the synthetic probe, its service level
+// objectives and trace export (internal/obs).
+type Observability struct {
+	// ProbeMinutes is how often the synthetic client logs in; 0 turns the
+	// probe off.
+	ProbeMinutes int `json:"probe_minutes"`
+	// SLOSuccessPercent is the share of probes that should succeed.
+	SLOSuccessPercent float64 `json:"slo_success_percent"`
+	// SLOLatencyMS is how fast a probe should reach the lobby.
+	SLOLatencyMS int `json:"slo_latency_ms"`
+	// OTLPEndpoint receives traces as OTLP/HTTP JSON, e.g.
+	// http://localhost:4318/v1/traces; empty keeps them on the dashboard only.
+	OTLPEndpoint string `json:"otlp_endpoint"`
 }
 
 // Default returns a configuration that works out of the box.
@@ -134,6 +151,7 @@ func Default() Config {
 		Recording:         Recording{KeepDays: 30, MaxMB: 1024},
 		AllowUnregistered: true,
 		PacketLogSize:     500,
+		Observability:     Observability{ProbeMinutes: 5, SLOSuccessPercent: 99, SLOLatencyMS: 1000},
 	}
 }
 
@@ -181,6 +199,19 @@ func (c *Config) Validate() error {
 	}
 	if c.Network.ShipPort == 0 {
 		c.Network.ShipPort = 5110
+	}
+	o := &c.Observability
+	if o.ProbeMinutes < 0 {
+		o.ProbeMinutes = 0
+	}
+	if o.SLOSuccessPercent <= 0 || o.SLOSuccessPercent >= 100 {
+		o.SLOSuccessPercent = 99
+	}
+	if o.SLOLatencyMS <= 0 {
+		o.SLOLatencyMS = 1000
+	}
+	if o.OTLPEndpoint != "" && !strings.HasPrefix(o.OTLPEndpoint, "http://") && !strings.HasPrefix(o.OTLPEndpoint, "https://") {
+		return fmt.Errorf("observability.otlp_endpoint must be an http:// or https:// URL")
 	}
 	return nil
 }

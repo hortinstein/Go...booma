@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bogoma/internal/gamedata"
+	"bogoma/internal/obs"
 	"bogoma/internal/protocol"
 )
 
@@ -87,6 +88,7 @@ func (w *World) enemyHit(p *Player, h protocol.EnemyHit) {
 		r.enemyDead[h.EnemyIndex] = true
 		p.Combat.Kills++
 		w.tallyKillLocked(r, int(h.EnemyIndex))
+		obs.Kills.Inc()
 	}
 	if dmg > 0 {
 		p.Combat.DamageDealt += dmg
@@ -94,6 +96,9 @@ func (w *World) enemyHit(p *Player, h protocol.EnemyHit) {
 	}
 	room, floor := r.Label(), protocol.FloorName(p.Floor)
 	name := w.enemyNameLocked(r, int(h.EnemyIndex))
+	if killed {
+		w.eventLocked(p, "kill", obs.A("enemy.index", int(h.EnemyIndex)), obs.A("enemy.name", name), obs.A("floor", protocol.FloorName(p.Floor)))
+	}
 	if w.Stats != nil && !p.Bot && (dmg > 0 || killed) {
 		w.Stats.EnemyHit(p.GuildCard, r.ID, int(h.EnemyIndex), name, floor, dmg, killed)
 	}
@@ -143,6 +148,8 @@ func (w *World) playerDied(p *Player, cid int) {
 		victim = p.room.Slots[cid]
 	}
 	victim.Combat.Deaths++
+	obs.Deaths.Inc()
+	w.eventLocked(victim, "death", obs.A("floor", protocol.FloorName(victim.Floor)))
 	victim.CurrentHP, victim.HPKnown = 0, true
 	if w.Stats != nil && !victim.Bot {
 		w.Stats.Died(victim.GuildCard, protocol.FloorName(victim.Floor))
@@ -466,6 +473,7 @@ type PlayerView struct {
 	Bot       bool                 `json:"bot"`
 	NPC       bool                 `json:"npc,omitempty"`  // a server-side bot
 	Look      *protocol.Appearance `json:"look,omitempty"` // character-creation look
+	Net       *NetStats            `json:"net,omitempty"`  // ping round trips (net.go); nil before the first ping
 }
 
 // PlayerView renders one player (takes the read lock).
@@ -479,7 +487,7 @@ func (w *World) playerViewLocked(p *Player) PlayerView {
 	v := PlayerView{SessionID: p.SessionID, Addr: p.Addr, Connected: time.Since(p.ConnectedAt).Round(time.Second).String(),
 		Stage: p.Stage, GuildCard: p.GuildCard, Name: p.Name(), Ship: p.Ship, Block: p.Block, Room: p.room.Label(),
 		RoomID: p.room.id(), ClientID: p.ClientID, Floor: protocol.FloorName(p.Floor), Position: [3]float32{p.X, p.Y, p.Z}, Combat: p.Combat,
-		Bot: p.Bot, NPC: p.NPC}
+		Bot: p.Bot, NPC: p.NPC, Net: p.Net.view()}
 	if p.HPKnown {
 		hp := p.CurrentHP
 		v.HP = &hp

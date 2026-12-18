@@ -11,6 +11,7 @@
 package world
 
 import (
+	"bogoma/internal/obs"
 	"errors"
 	"fmt"
 	"sort"
@@ -71,6 +72,14 @@ type Player struct {
 	PickedUp []PickedItem `json:"-"`
 
 	posKnown bool // X/Z hold a position on Floor (for distance moved)
+
+	// Net is the connection's measured round trip time (net.go).
+	Net NetStats `json:"-"`
+
+	span      *obs.Span // the connection's trace span (net.go)
+	phase     *obs.Span // the current stage's span
+	phaseName string
+	phaseRoom uint32
 
 	room   *Room
 	sender Sender
@@ -312,6 +321,7 @@ func (w *World) AssignGuildCard(p *Player, id GuildCardIdentity) (uint32, error)
 	w.mu.Lock()
 	p.Serial = id.Serial
 	p.GuildCard = gc
+	p.span.Set("player.guild_card", gc)
 	w.mu.Unlock()
 	return gc, err
 }
@@ -327,6 +337,7 @@ func UnsetGuildCard(gc uint32) bool {
 func (w *World) SetStage(p *Player, stage string, ship, block int) {
 	w.mu.Lock()
 	p.Stage = stage
+	w.phaseLocked(p, stage, 0)
 	if ship >= 0 {
 		p.Ship = ship
 	}
@@ -344,6 +355,9 @@ func (w *World) SetCharacter(p *Player, c protocol.Character) {
 	p.HasChar = true
 	p.Bot = p.NPC || (len(c.Name) >= 3 && c.Name[:3] == "Bot")
 	gc := p.GuildCard
+	p.span.Set("player.name", c.Name)
+	p.span.Set("player.class", c.ClassName())
+	p.span.Set("player.level", int(c.Level))
 	w.mu.Unlock()
 	if w.Stats != nil && !p.Bot {
 		w.Stats.Character(gc, c)
@@ -359,6 +373,9 @@ func (w *World) RemovePlayer(p *Player) LeaveResult {
 	}
 	w.mu.Lock()
 	delete(w.players, p.SessionID)
+	p.phase.End()
+	p.span.End()
+	obs.SessionSeconds.Observe(time.Since(p.ConnectedAt).Seconds())
 	if p.HasChar && p.Combat != (Combat{}) {
 		if w.retired == nil {
 			w.retired = map[string]Combat{}
@@ -488,6 +505,11 @@ func (w *World) joinLocked(p *Player, r *Room, stage string) (JoinResult, error)
 	p.ClientID = slot
 	p.Stage = stage
 	p.Ship, p.Block = r.Ship, r.Block
+	if r.Kind == KindGame {
+		w.phaseLocked(p, stage, r.ID, obs.A("room.name", r.Name), obs.A("room.id", int(r.ID)), obs.A("room.difficulty", difficultyName(r.Difficulty)), obs.A("room.slot", slot))
+	} else {
+		w.phaseLocked(p, stage, r.ID, obs.A("room.name", r.Label()), obs.A("room.slot", slot))
+	}
 	members := r.Members()
 	if len(members) == 1 {
 		r.Leader = slot
@@ -518,6 +540,7 @@ func (w *World) joinLocked(p *Player, r *Room, stage string) (JoinResult, error)
 
 // CreateGame creates a game room in (ship, block) and joins p as leader.
 func (w *World) CreateGame(p *Player, name, password string, difficulty byte, seed uint32) (JoinResult, error) {
+	obs.Games.Inc()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, r := range w.rooms {
@@ -606,6 +629,7 @@ func (w *World) SetQuest(p *Player, questID string) {
 	w.mu.Lock()
 	if p.room != nil {
 		p.room.QuestID = questID
+		w.eventLocked(p, "quest", obs.A("quest.id", questID))
 		w.Recorder.Event(p.room.ID, "quest", recPlayer(p, p.ClientID), questID)
 	}
 	w.mu.Unlock()
@@ -617,6 +641,7 @@ func (w *World) SetQuest(p *Player, questID string) {
 
 // RecordChat logs a chat line.
 func (w *World) RecordChat(p *Player, msg string) ChatEntry {
+	obs.Chat.Inc()
 	w.mu.Lock()
 	e := ChatEntry{Time: time.Now(), Room: p.room.Label(), RoomID: p.room.ID, From: p.Name(), GC: p.GuildCard, Message: msg}
 	w.chat = append(w.chat, e)
@@ -715,3 +740,6 @@ func recPlayer(p *Player, slot int) *recording.Player {
 	}
 	return rp
 }
+
+// Started is when the world (the server) started.
+func (w *World) Started() time.Time { return w.started }
