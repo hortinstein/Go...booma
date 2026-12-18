@@ -586,6 +586,15 @@ img.ico.sm{width:22px;height:22px}
 .sq-key{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:-1px}.sq-key.en{background:var(--acc);margin-left:0}.sq-key.npc{background:#9aa5b1}
 .sq-lines{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}.sq-lines div{padding:4px 0;border-bottom:1px solid var(--line)}
 .ta-text{max-height:520px;overflow:auto}.ta-story{font-family:Georgia,serif;font-size:15px;line-height:1.6;max-width:640px;margin:8px auto;text-align:center}
+.rk-score{font-size:18px;font-weight:700}.rk-why{display:inline-block;background:var(--panel2);border-radius:12px;padding:2px 9px;margin:2px 2px 2px 0;font-size:12px;white-space:nowrap}
+tr.sel{background:#3a300f}
+.hm-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.hm-tools select,.hm-tools input[type=search]{width:auto;max-width:280px}.hm-tools label{display:flex;gap:4px;align-items:center;font-size:13px}.hm-svg{max-height:640px}
+.hm-route{fill:none;stroke:#e6edf3;stroke-opacity:.45;stroke-linejoin:round}.hm-ev{fill:#e76624;fill-opacity:.85;stroke:var(--bg)}
+.hm-legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;margin-top:6px;color:var(--dim)}.hm-ramp{width:120px;height:10px;border-radius:3px;display:inline-block}
+.hm-dot{width:11px;height:11px;border-radius:50%;background:#e76624;display:inline-block}.hm-line{width:22px;height:2px;background:#e6edf3;opacity:.6;display:inline-block}
+.hm-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.hm-stats div{background:var(--panel2);border-radius:6px;padding:8px}.hm-stats b{display:block;font-size:20px}.hm-stats span{font-size:12px;color:var(--dim)}
+.qy-form{display:flex;gap:8px;margin-bottom:8px}.qy-form input{flex:1;font-size:15px;padding:8px 10px}.qy-out{max-height:560px;overflow:auto;margin-top:8px}
+.qy-helpbox{margin-top:12px}.qy-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 16px;font-size:12px;margin:6px 0 10px}
 .ta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .ta-fig{margin:0;background:var(--panel2);border-radius:6px;padding:8px}.ta-fig img{width:100%;image-rendering:pixelated;background:repeating-conic-gradient(#2a2f38 0 25%,#1d2129 0 50%) 0 0/16px 16px;border-radius:4px}
 .ta-fig figcaption{font-size:12px;margin-top:4px}
@@ -708,9 +717,7 @@ img.ico.sm{width:22px;height:22px}
     <div class="card"><h2>Damage leaderboard</h2><div id="leader"></div></div>
     <div class="card"><h2>Combat event stream</h2><div class="feed" id="combat"></div></div>
   </div>
-  <div class="card" style="margin-top:14px"><h2>Checks <span class="sub">kills the enemy's HP says are unlikely</span></h2>
-    <p class="sub">PSO lets each client report its own damage, so the server compares reports with the enemy's HP from your disc's battle parameters. A flag is a reason to look, not proof: each says what else could explain it. Needs disc data.</p>
-    <div id="ck-list"></div></div>
+  <p class="sub" style="margin-top:10px">Reports the server finds unlikely (damage, movement, items) and each session's risk score are on <a class="roomlink" href="?tab=checks">Analysis → Checks &amp; risk</a>.</p>
 </section>
 
 <!-- ============ TAB 4: controls ============ -->
@@ -926,6 +933,35 @@ img.ico.sm{width:22px;height:22px}
     </div>
   </div>
 </section>
+<section class="tab" id="tab-checks">
+  <div class="card"><h2>Risk by session <span class="sub">every flag on a connection, added up</span></h2>
+    <p class="sub">PSO trusts each client with its own combat, movement and drops, so the server compares what it is told with what the game allows: enemy HP from your disc, how fast real players move, and the item tables. Each flag takes a share of what is left to 100 (a very unlikely report 50%, a suspicious one 25%, one worth a look 8%), so many small flags add up but never reach certainty. A high score is a reason to watch the replay, not proof. Click a row to see its flags.</p>
+    <div id="rk-list"></div></div>
+  <div class="card" style="margin-top:14px"><h2>Flags <span class="sub">newest first</span></h2>
+    <div class="gl-tools" id="ck-filter"></div>
+    <div id="ck-list"></div></div>
+</section>
+<section class="tab" id="tab-heatmaps">
+  <div class="card"><h2>Heatmaps <span class="sub">where players walk, fight and die, across every recorded game</span></h2>
+    <div class="gl-tools hm-tools">
+      <select id="hm-key" onchange="AN.key=this.value;hmDraw()" aria-label="Floor plan"></select>
+      <select id="hm-layer" onchange="AN.layer=this.value;hmDraw()" aria-label="Event layer">
+        <option value="death">deaths</option><option value="hit">hits taken</option><option value="kill">kills</option><option value="drop">drops</option><option value="">walking only</option></select>
+      <select id="hm-days" onchange="AN.days=this.value;hmLoad()" aria-label="Time range"><option value="">all recorded games</option><option value="1">last day</option><option value="7">last 7 days</option><option value="30">last 30 days</option></select>
+      <input type="search" id="hm-player" placeholder="one player" onchange="AN.player=this.value.trim();hmLoad()">
+      <label><input type="checkbox" id="hm-routes" onchange="AN.routes=this.checked;hmDraw()"> routes</label>
+      <label><input type="checkbox" id="hm-bots" onchange="AN.bots=this.checked;hmLoad()"> include bots</label>
+    </div>
+    <div class="sq-cols"><div id="hm-view"><div class="empty">Loading…</div></div><div id="hm-side"></div></div></div>
+</section>
+<section class="tab" id="tab-query">
+  <div class="card"><h2>Query <span class="sub">ask the recorded games: events, games, players and raw packets</span></h2>
+    <form class="qy-form" onsubmit="event.preventDefault();qyRun()"><input id="qy-q" class="mono" spellcheck="false" aria-label="Query" placeholder="kind:death | count by floor"><button class="btn">Run</button></form>
+    <div class="gl-tools" id="qy-examples"></div>
+    <div class="sub" id="qy-meta"></div>
+    <div id="qy-out" class="qy-out"></div>
+    <details class="qy-helpbox"><summary>How to write a query</summary><div id="qy-help"></div></details></div>
+</section>
 <section class="tab" id="tab-story">
   <div class="card"><h2>Story quests <span class="sub">the offline quests on your disc, with every spawn point on its floor plan</span></h2>
     <div class="ht-layout"><div id="sq-list"></div><div id="sq-view"><div class="empty">Loading…</div></div></div></div>
@@ -991,6 +1027,7 @@ const GROUPS = [
   {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"], ["history", "Recorded games"]]},
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Guild cards"]]},
   {id: "data", label: "Game data", tabs: [["items", "Items & workshop"], ["loot", "Drop tables"], ["mags", "Mags"], ["enemies", "Enemies"], ["drops", "Dropped items"], ["story", "Story quests"], ["art", "Text & art"]]},
+  {id: "analysis", label: "Analysis", tabs: [["checks", "Checks & risk"], ["heatmaps", "Heatmaps"], ["query", "Query"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
   {id: "server", label: "Server", tabs: [["controls", "Settings"], ["bots", "Bots"], ["health", "Health"], ["runtime", "Runtime"]]},
 ];
@@ -1283,6 +1320,7 @@ async function loadQuestList() {
 <script src="/static/mags.js"></script>
 <script src="/static/health.js"></script>
 <script src="/static/disc.js"></script>
+<script src="/static/analysis.js"></script>
 <script src="/static/workshop.js"></script>
 </body>
 </html>

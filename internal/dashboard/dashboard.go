@@ -53,6 +53,7 @@ type Dashboard struct {
 	World    *world.World
 	Quests   *quest.Catalog
 	sessions sessionCache // summaries of recordings, see sessions.go
+	hist     historyCache // rebuilt recordings for analysis, see analytics.go
 	mux      *http.ServeMux
 	page     *template.Template
 
@@ -132,6 +133,10 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/drops", d.dropLog)
 	d.mux.HandleFunc("GET /api/enemies", d.enemyList)
 	d.mux.HandleFunc("GET /api/checks", d.checks)
+	d.mux.HandleFunc("GET /api/risk", d.risk)
+	d.mux.HandleFunc("GET /api/analysis/heatmaps", d.heatmaps)
+	d.mux.HandleFunc("GET /api/analysis/query", d.query)
+	d.mux.HandleFunc("GET /api/analysis/schema", d.querySchema)
 	d.mux.HandleFunc("GET /api/disc/text", d.discFile(func(dir string) (any, error) { return gamedata.LoadGameText(dir) }))
 	d.mux.HandleFunc("GET /api/disc/quests", d.discFile(func(dir string) (any, error) { return gamedata.LoadDiscQuests(dir) }))
 	d.mux.HandleFunc("GET /api/disc/ui", d.discFile(func(dir string) (any, error) { return gamedata.LoadUI(dir) }))

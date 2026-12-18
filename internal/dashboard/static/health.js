@@ -311,21 +311,3 @@ function pfParent(tree, node) {
   walk(tree, null);
   return found === tree ? null : found;
 }
-
-// ---------------------------------------------------------------------------
-// Checks (Combat tab): reports world/checks.go flagged.
-
-async function ckLoad() {
-  const flags = await fetch("/api/checks").then(r => r.json()).catch(() => null);
-  if (!flags) return;
-  const sev = n => [`<span class="hp-st ok">●</span> worth a look`, `<span class="hp-st warn">▲</span> suspicious`, `<span class="hp-st bad">✕</span> very unlikely`][Math.max(0, Math.min(2, n - 1))];
-  $("ck-list").innerHTML = flags.length ? table(flags.slice().reverse().slice(0, 100), [
-    {h: "When", f: x => tm(x.time)}, {h: "Player", f: x => esc(x.player)}, {h: "How sure", f: x => sev(x.severity)},
-    {h: "What was reported", f: x => esc(x.detail) + (x.innocent ? `<div class="sub">Could also be: ${esc(x.innocent)}</div>` : "")},
-    {h: "Where", f: x => x.room_id ? `<a class="roomlink" title="this game's map and timeline" onclick="openMatch(${x.room_id})">${esc(x.room)}</a>` : esc(x.room || "")}]) : `<div class="empty">Nothing flagged.</div>`;
-}
-
-document.addEventListener("tabchange", e => {
-  clearInterval(HL.ckTimer); HL.ckTimer = null;
-  if (e.detail === "combat") { ckLoad(); HL.ckTimer = setInterval(ckLoad, 5000); }
-});

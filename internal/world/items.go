@@ -113,6 +113,14 @@ func (w *World) logDropLocked(r *Room, by *Player, via string, raw [20]byte, d *
 	if name == "" {
 		name = d.Item.Kind
 	}
+	if !by.NPC {
+		sev := 2
+		if rec.Verdict == "illegal" {
+			sev = 3
+		}
+		w.flagLocked(by, Flag{Check: "item", Severity: sev, Detail: fmt.Sprintf("announced %s (%s): %s", name, via, gamedata.ProblemText(rec.Problems)),
+			Innocent: "The item checks know the disc's tables only: a quest or event reward, or a server-made item, can be outside them."})
+	}
 	return fmt.Sprintf("%s item announced by %s (%s, %s in %s): %s", rec.Verdict, by.Name(), via, name, r.Label(), gamedata.ProblemText(rec.Problems))
 }
 

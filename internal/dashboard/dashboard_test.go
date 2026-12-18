@@ -71,7 +71,7 @@ func TestIndexAndMeta(t *testing.T) {
 	}
 	b, _ := io.ReadAll(r.Body)
 	r.Body.Close()
-	for _, want := range []string{"Overview", "Players & rooms", "Guild cards", "Combat", "Settings", "Recorded games", "Drop tables", "tab-loot", "Learn", "How BoGoma works", "tab-guide", "/static/guide.js", "Dropped items", "tab-drops", "/static/drops.js", "PSO history", "tab-chronicle", "/static/chronicle.js", "Glossary", "tab-glossary", "/static/glossary.js", "tab-mags", "/static/mags.js", "tab-health", "/static/health.js", "tab-story", "tab-art", "/static/disc.js", "pf-card", "c-otlp", "/static/search.js", "disc-banner", "net-zfit", config.Default().ServerName} {
+	for _, want := range []string{"Overview", "Players & rooms", "Guild cards", "Combat", "Settings", "Recorded games", "Drop tables", "tab-loot", "Learn", "How BoGoma works", "tab-guide", "/static/guide.js", "Dropped items", "tab-drops", "/static/drops.js", "PSO history", "tab-chronicle", "/static/chronicle.js", "Glossary", "tab-glossary", "/static/glossary.js", "tab-mags", "/static/mags.js", "tab-health", "/static/health.js", "tab-story", "tab-art", "/static/disc.js", "tab-checks", "tab-heatmaps", "tab-query", "/static/analysis.js", "pf-card", "c-otlp", "/static/search.js", "disc-banner", "net-zfit", config.Default().ServerName} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("index missing %q", want)
 		}
