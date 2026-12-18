@@ -490,7 +490,7 @@ function gStartPlay() {
   const tick = () => { gSelectStep(G_STEPS[i].id); $("g-playnote").textContent = `step ${i + 1} of ${G_STEPS.length}`; i = (i + 1) % G_STEPS.length; };
   i = 0; tick();
   G.playTimer = setInterval(tick, 4500);
-  $("g-play").textContent = "⏸ Stop";
+  $("g-play").textContent = "■ Stop";
 }
 function gStopPlay() {
   clearInterval(G.playTimer); G.playTimer = 0;

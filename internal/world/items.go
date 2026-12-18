@@ -44,6 +44,7 @@ type DropRecord struct {
 	Seq      int                `json:"seq"`
 	Time     time.Time          `json:"time"`
 	Room     string             `json:"room"`
+	RoomID   uint32             `json:"room_id"`
 	Floor    string             `json:"floor"`
 	Source   string             `json:"source"`
 	Via      string             `json:"via"` // the subcommand that announced it: 6x5F, 6x5D or 6x2A
@@ -84,7 +85,7 @@ func (w *World) RecentDrops() []DropRecord {
 // unlocking).
 func (w *World) logDropLocked(r *Room, by *Player, via string, raw [20]byte, d *FloorDrop) string {
 	w.dropSeq++
-	rec := &DropRecord{Seq: w.dropSeq, Time: d.Time, Room: r.Label(), Floor: d.Floor, Source: d.Source, Via: via,
+	rec := &DropRecord{Seq: w.dropSeq, Time: d.Time, Room: r.Label(), RoomID: r.ID, Floor: d.Floor, Source: d.Source, Via: via,
 		By: by.Name(), Raw: fmt.Sprintf("%X", raw[:]), Item: d.Item, Amount: d.Amount, X: d.X, Z: d.Z}
 	rec.Problems = w.items.Load().Check(raw)
 	if via == "6x5F" { // a new item: its ID must be new too

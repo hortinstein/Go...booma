@@ -111,6 +111,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/packets", d.getPackets)
 	d.mux.HandleFunc("GET /api/packets/stream", d.packetStream)
 	d.mux.HandleFunc("GET /api/rooms/{id}", d.roomDetail)
+	d.mux.HandleFunc("GET /api/rooms/{id}/timeline", d.roomTimeline)
 	d.mux.HandleFunc("GET /api/players/{session}", d.playerDetail)
 	d.mux.HandleFunc("GET /api/avatar/{session}", d.avatarImage)
 	d.mux.HandleFunc("GET /api/avatar/preview", d.avatarPreview)
@@ -119,6 +120,7 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /maps/{file}", d.mapImage)
 	d.mux.HandleFunc("POST /api/packets", d.setPackets)
 	d.mux.HandleFunc("GET /api/meta", d.meta)
+	d.mux.HandleFunc("GET /api/disc", d.discStatus)
 	d.mux.HandleFunc("GET /api/items", d.itemCatalog)
 	d.mux.HandleFunc("GET /api/items/explain", d.explainItem)
 	d.mux.HandleFunc("POST /api/items/build", d.buildItem)
@@ -499,6 +501,17 @@ func (d *Dashboard) setPackets(w http.ResponseWriter, r *http.Request) {
 }
 
 // meta gives the UI static lookup tables.
+// discStatus says which parts of the disc's data are loaded, so the page can
+// explain what extracting them would add.
+func (d *Dashboard) discStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"items":   d.catalog.Load() != nil,
+		"enemies": d.bestiary.Load() != nil,
+		"loot":    d.loot.Load() != nil,
+		"avatars": d.avatars.Load() != nil,
+	})
+}
+
 func (d *Dashboard) meta(w http.ResponseWriter, r *http.Request) {
 	type kv struct {
 		ID   uint16 `json:"id"`
@@ -538,6 +551,17 @@ func colorTable() map[string]string {
 // samples and events are incremental (newer than since); everything else is
 // sent in full. For a quest, "quest" adds its per-floor enemy counts from
 // the .dat (which can't be placed on the map: see world/roommap.go).
+// roomTimeline is a game's combat, drops, pickups and chat in time order;
+// it keeps working after the room has closed.
+func (d *Dashboard) roomTimeline(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 32)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("bad room id"))
+		return
+	}
+	writeJSON(w, http.StatusOK, d.World.RoomTimeline(uint32(id)))
+}
+
 func (d *Dashboard) roomDetail(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 32)
 	if err != nil {

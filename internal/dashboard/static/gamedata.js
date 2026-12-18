@@ -6,7 +6,7 @@
 // data/players (internal/stats). Pictures are served from /gamedata/.
 
 const GD = {items: null, enemies: null, statsTimer: 0, svTimer: 0, sv: 0};
-const KIND_ICON = {Weapon: "⚔", Armor: "🛡", Shield: "◈", Unit: "⚙", Mag: "✦", Tool: "✚", Meseta: "◆"};
+const KIND_ICON = {Weapon: "⚔", Armor: "▣", Shield: "◈", Unit: "◉", Mag: "✦", Tool: "✚", Meseta: "◆"};
 
 function itemImg(file, cls) { return file ? `<img class="${cls}" src="/gamedata/items/${encodeURIComponent(file)}" alt="" loading="lazy">` : ""; }
 // itemIcon draws an inventory item: its model, or the box it drops as.

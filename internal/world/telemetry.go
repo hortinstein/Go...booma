@@ -234,6 +234,9 @@ func (w *World) enemyKindLocked(r *Room, index int) (int, bool) {
 func (w *World) combatEvent(p *Player, e CombatEvent) {
 	e.Time = time.Now()
 	w.mu.Lock()
+	if p.room != nil && e.RoomID == 0 {
+		e.RoomID = p.room.ID
+	}
 	w.recordMapEventLocked(p, e)
 	w.combat = append(w.combat, e)
 	if len(w.combat) > maxCombat {
