@@ -4,7 +4,7 @@
 // log of 6x5F/6x5D/6x2A) and /api/items/explain (the byte breakdown, see
 // internal/gamedata/itembytes.go).
 
-const DR = {flagged: false, on: false, timer: null, drops: [], sel: null, hex: "", bd: null, built: false, hover: -1};
+const DR = {who: "", flagged: false, on: false, timer: null, drops: [], sel: null, hex: "", bd: null, built: false, hover: -1};
 
 // Colours per part of the item (the dashboard's palette).
 const DR_PARTS = {
@@ -69,6 +69,7 @@ function drBuild() {
       <h2>Recent drops <span class="sub" id="dr-count"></span></h2>
       <div class="sub" id="dr-nodisc" style="margin-bottom:6px"></div>
       <label class="dr-flt"><input type="checkbox" id="dr-flagged"> only items no unmodified game could make <span class="sub" id="dr-nflag"></span></label>
+      <div id="dr-who" hidden></div>
       <div id="dr-list" class="dr-list"></div>
     </div>
     <div class="card" id="dr-detail">
@@ -205,19 +206,28 @@ function drRenderList() {
   $("dr-count").textContent = DR.drops.length ? `${DR.drops.length} remembered · newest first · polled every 3 s` : "";
   const nFlag = DR.drops.filter(d => d.verdict).length;
   $("dr-nflag").textContent = `(${nFlag} of ${DR.drops.length})`;
-  const rows = DR.flagged ? DR.drops.filter(d => d.verdict) : DR.drops;
+  const who = DR.who.toLowerCase(), mine = d => !who || [d.by, d.picked_by].some(n => (n || "").toLowerCase() === who);
+  const rows = DR.drops.filter(d => (!DR.flagged || d.verdict) && mine(d));
+  $("dr-who").hidden = !DR.who;
+  $("dr-who").innerHTML = DR.who ? `Only drops by or picked up by <b>${esc(DR.who)}</b> <button class="btn sec2 small" onclick="dropsBy('')">show everyone's</button>` : "";
   if (!rows.length) {
-    $("dr-list").innerHTML = `<div class="empty">${DR.drops.length ? "Nothing flagged: every item here could have come from an unmodified game." : "No drops since the server started. Kill something in a game; the leader's 6x5F shows up here."}</div>`;
+    $("dr-list").innerHTML = `<div class="empty">${DR.who ? `Nothing dropped or picked up by ${esc(DR.who)} among the remembered drops.` : DR.drops.length ? "Nothing flagged: every item here could have come from an unmodified game." : "No drops since the server started. Kill something in a game; the leader's 6x5F shows up here."}</div>`;
     return;
   }
   $("dr-list").innerHTML = `<table><thead><tr><th>item</th><th>from</th><th>where</th><th>via</th><th>picked up</th></tr></thead><tbody>${rows.map(d =>
     `<tr class="clickable${DR.sel === d.seq ? " dr-sel" : ""}${d.verdict ? " dr-flag-" + d.verdict : ""}" data-seq="${d.seq}" title="${esc(drSpaced(d.raw))}">
       <td>${drIcon(d.item)} ${drItemName(d.item, d.amount)} ${drVerdict(d.verdict)}</td>
       <td>${esc(d.source)}</td>
-      <td>${esc(d.floor)}<div class="sub">${esc(d.room)} · ${drAgo(d.time)}</div></td>
+      <td>${esc(d.floor)}<div class="sub"><a class="roomlink" title="this game's map and timeline" onclick="event.stopPropagation();openMatch(${d.room_id})">${esc(d.room)}</a> · ${drAgo(d.time)}</div></td>
       <td><code>${d.via}</code><div class="sub">${esc(d.by)}</div></td>
       <td>${d.picked_by ? `<span class="dr-picked">${esc(d.picked_by)}</span>` : `<span class="sub">on the floor</span>`}</td></tr>`).join("")}</tbody></table>`;
   $("dr-list").querySelectorAll("tr[data-seq]").forEach(tr => tr.onclick = () => drPick(+tr.dataset.seq));
+}
+
+// dropsBy shows the drop list for one player (from search), or everyone's.
+function dropsBy(name) {
+  DR.who = name || "";
+  if (TAB !== "drops") showTab("drops"); else drRenderList();
 }
 
 // drVerdict is the badge for an item no unmodified game could make.

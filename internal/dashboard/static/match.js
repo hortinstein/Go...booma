@@ -19,7 +19,8 @@ const MV_COLORS = ["#ffa657", "#79c0ff", "#d2a8ff", "#56d364", "#ff7b72", "#e3b3
 
 function openMatch(id) {
   closeMatch();
-  Object.assign(MV, {id, room: null, quest: null, since: 0, floors: new Map(), floor: null, ended: false, follow: true});
+  Object.assign(MV, {id, room: null, quest: null, since: 0, floors: new Map(), floor: null, ended: false, follow: true, tl: []});
+  $("mv-tl").innerHTML = "";
   $("match").hidden = false;
   $("mv-body").innerHTML = `<div class="empty">Loading room ${id}…</div>`;
   MV.cal = null;
@@ -187,7 +188,8 @@ async function mvPoll() {
   if (id !== MV.id) return;
   if (r.status === 404) {
     MV.ended = true; clearInterval(MV.timer); MV.timer = 0;
-    if (!MV.room) { $("mv-body").innerHTML = `<div class="empty">That room no longer exists.</div>`; return; }
+    mvTimeline(); // the timeline outlives the room
+    if (!MV.room) { $("mv-body").innerHTML = `<div class="empty">That room has ended; its timeline is below.</div>`; return; }
     mvRender();
     return;
   }
@@ -207,6 +209,31 @@ async function mvPoll() {
     MV.floor = best ? best[0] : (MV.floors.keys().next().value ?? null);
   }
   if (!MV.cal) mvRender();
+  mvTimeline();
+}
+
+// The game's timeline: filters by kind, newest first. Every hit is left out
+// unless asked for (there are hundreds).
+const MV_TL_KINDS = [["all", "everything"], ["combat", "kills & deaths"], ["items", "drops & pickups"], ["chat", "chat"]];
+async function mvTimeline() {
+  const id = MV.id;
+  let rows;
+  try { rows = await (await fetch(`/api/rooms/${id}/timeline`)).json(); } catch { return; }
+  if (id !== MV.id) return;
+  MV.tl = rows;
+  mvRenderTimeline();
+}
+function mvRenderTimeline() {
+  const f = MV.tlKind || "all", rows = MV.tl || [];
+  const want = e => e.kind === "damage" ? MV.tlHits : f === "all" ? true
+    : f === "combat" ? ["kill", "death", "hit", "revive"].includes(e.kind)
+    : f === "items" ? ["drop", "pickup"].includes(e.kind) : e.kind === f;
+  $("mv-tl-tools").innerHTML = MV_TL_KINDS.map(([k, l]) => `<button class="btn sec2 small${k === f ? " on" : ""}" onclick="MV.tlKind='${k}';mvRenderTimeline()">${l}</button>`).join("") +
+    `<label class="ch-chk" style="margin:0 0 0 8px"><input type="checkbox" ${MV.tlHits ? "checked" : ""} onchange="MV.tlHits=this.checked;mvRenderTimeline()"> every hit</label>`;
+  const shown = rows.filter(want).reverse();
+  $("mv-tl").innerHTML = shown.length ? shown.map(e => `<div class="mv-tl-row"><span class="t">${tm(e.time)}</span><span class="mv-tl-k ${esc(e.kind)}">${esc(e.kind)}</span>
+      <b>${esc(e.who)}</b><span>${esc(e.text)}${e.floor ? ` <span class="sub">${esc(e.floor)}</span>` : ""}${e.verdict ? " " + drVerdict(e.verdict) : ""}${e.raw ? ` <a class="roomlink" onclick="closeMatch();openItemBytes('${e.raw}')">bytes</a>` : ""}</span></div>`).join("")
+    : `<div class="empty">Nothing ${f === "all" ? "" : "of that kind "}yet.</div>`;
 }
 
 function mvColor(session) {
@@ -243,7 +270,7 @@ function mvRender(force) {
     <div class="mv-grid">
       <div class="mv-map card">
         <div class="mv-tabs">${floors.map(f => `<button class="btn sec2 small${f.floor === MV.floor ? " on" : ""}" onclick="MV.follow=false;MV.floor=${f.floor};mvRender()">${esc(f.name)} <span class="sub">${new Set(f.points.map(p => p.s)).size}p</span></button>`).join("") || `<span class="sub">No positions yet: players report them as they move.</span>`}
-          ${MV.floor !== null && !MV.cal ? `<button class="btn sec2 small" onclick="mvStartCal()" title="line up a map image from data/maps with the world coordinates">🗺 ${mvFit(MV.floor) ? "Recalibrate" : "Add"} map</button>` : ""}
+          ${MV.floor !== null && !MV.cal ? `<button class="btn sec2 small" onclick="mvStartCal()" title="line up a map image from data/maps with the world coordinates">${mvFit(MV.floor) ? "Recalibrate" : "Add"} map</button>` : ""}
           <label style="margin-left:auto"><input type="checkbox" id="mv-trails" ${MV.trails === false ? "" : "checked"} onchange="MV.trails=this.checked;mvRender()"> trails</label>
           <label><input type="checkbox" id="mv-dmg" ${MV.dmg ? "checked" : ""} onchange="MV.dmg=this.checked;mvRender()"> every hit</label></div>
         ${MV.cal ? mvCalBar() : ""}

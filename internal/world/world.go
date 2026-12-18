@@ -189,6 +189,7 @@ func (r *Room) count() int { return len(r.Members()) }
 type ChatEntry struct {
 	Time    time.Time `json:"time"`
 	Room    string    `json:"room"`
+	RoomID  uint32    `json:"room_id,omitempty"`
 	From    string    `json:"from"`
 	GC      uint32    `json:"guild_card"`
 	Message string    `json:"message"`
@@ -219,6 +220,7 @@ type CombatEvent struct {
 	Kind   string    `json:"kind"` // damage, kill, hit, death, revive, pickup
 	Player string    `json:"player"`
 	Room   string    `json:"room"`
+	RoomID uint32    `json:"room_id,omitempty"`
 	Amount int       `json:"amount"`
 	Enemy  int       `json:"enemy"`
 	// EnemyName is the enemy's kind from the disc's enemy lists ("" unknown).
@@ -616,7 +618,7 @@ func (w *World) SetQuest(p *Player, questID string) {
 // RecordChat logs a chat line.
 func (w *World) RecordChat(p *Player, msg string) ChatEntry {
 	w.mu.Lock()
-	e := ChatEntry{Time: time.Now(), Room: p.room.Label(), From: p.Name(), GC: p.GuildCard, Message: msg}
+	e := ChatEntry{Time: time.Now(), Room: p.room.Label(), RoomID: p.room.ID, From: p.Name(), GC: p.GuildCard, Message: msg}
 	w.chat = append(w.chat, e)
 	if len(w.chat) > maxChat {
 		w.chat = w.chat[len(w.chat)-maxChat:]

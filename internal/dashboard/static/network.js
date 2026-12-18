@@ -23,6 +23,8 @@ const NET = (() => {
   let svg, gEdges, gPulses, gNodes, raf = 0, selected = null, sideDirty = true, lastSide = 0;
   let pulses = [];
   let view = {x: -600, y: -600, w: 1200, h: 1200};
+  // user is the zoomed or panned view, or null to keep fitting everything.
+  let user = null, dragged = false;
 
   const el = (tag, attrs, parent) => {
     const e = document.createElementNS(NS, tag);
@@ -40,7 +42,32 @@ const NET = (() => {
       const g = e.target.closest("[data-id^='r']");
       if (g) openMatch(+g.dataset.id.slice(1));
     });
+    // Zoom with the wheel (about the pointer) or the buttons; drag to pan.
+    svg.addEventListener("wheel", e => {
+      e.preventDefault();
+      zoomBy(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX, e.clientY);
+    }, {passive: false});
+    svg.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      const r = svg.getBoundingClientRect(), v0 = {...cur()}, x0 = e.clientX, y0 = e.clientY;
+      const k = Math.max(v0.w / r.width, v0.h / r.height); // svg units per pixel (meet)
+      dragged = false;
+      const move = m => {
+        const dx = m.clientX - x0, dy = m.clientY - y0;
+        if (!dragged && Math.hypot(dx, dy) < 4) return;
+        if (!dragged) { dragged = true; svg.setPointerCapture(e.pointerId); svg.classList.add("panning"); }
+        setUser({x: v0.x - dx * k, y: v0.y - dy * k, w: v0.w, h: v0.h});
+      };
+      const up = () => { svg.removeEventListener("pointermove", move); svg.classList.remove("panning"); };
+      svg.addEventListener("pointermove", move);
+      svg.addEventListener("pointerup", up, {once: true});
+      svg.addEventListener("pointercancel", up, {once: true});
+    });
+    $("net-zin").onclick = () => zoomBy(1 / 1.4);
+    $("net-zout").onclick = () => zoomBy(1.4);
+    $("net-zfit").onclick = () => { user = null; layout(); };
     svg.addEventListener("click", e => {
+      if (dragged) { dragged = false; return; } // the end of a pan, not a pick
       const g = e.target.closest("[data-id]");
       select(g ? g.dataset.id : null);
     });
@@ -68,7 +95,7 @@ const NET = (() => {
         case "room": n.shape = el("rect", {x: -46, y: -19, width: 92, height: 38, rx: 8, class: "shape"}, n.g); break;
         default: n.shape = el("circle", {r: 15, class: "shape"}, n.g);
       }
-      n.icon = el("text", {class: "icon", "text-anchor": "middle", dy: "0.35em"}, n.g);
+      n.icon = el("g", {class: "icon"}, n.g); n.iconName = "";
       n.t1 = el("text", {class: "lbl", "text-anchor": "middle"}, n.g);
       n.t2 = el("text", {class: "lbl2", "text-anchor": "middle"}, n.g);
       n.edge = parent ? el("line", {class: "edge"}, gEdges) : null;
@@ -85,7 +112,13 @@ const NET = (() => {
   function setText(n, label, sub, icon) {
     if (n.label !== label) { n.label = label; n.t1.textContent = label; }
     if (n.sub !== sub) { n.sub = sub; n.t2.textContent = sub; }
-    if (icon !== undefined && n.icon.textContent !== icon) n.icon.textContent = icon;
+    if (icon !== undefined && n.iconName !== icon) {
+      // An outline icon from the guide's set, centred on the node.
+      const size = {srv: 34, gate: 22, ship: 26, room: 20}[n.kind] || 18;
+      n.iconName = icon;
+      n.icon.setAttribute("transform", `translate(${-size / 2},${-size / 2}) scale(${size / 24})`);
+      n.icon.innerHTML = G_ICONS[icon] || "";
+    }
     const below = {srv: 60, gate: 40, ship: 49, room: 36, client: 32}[n.kind];
     n.t1.setAttribute("y", below); n.t2.setAttribute("y", below + 16);
   }
@@ -111,22 +144,22 @@ const NET = (() => {
     nodes.forEach(n => { if (n.kind !== "srv") n.snap = false; });
     const srv = node("srv", "srv", null);
     srv.snap = true;
-    setText(srv, CFG.server_name || "BoGoma", `${(SNAP?.players || []).length} sessions`, "⚔");
+    setText(srv, CFG.server_name || "BoGoma", `${(SNAP?.players || []).length} sessions`, "server");
     const gate = node("gate", "gate", "srv");
     gate.snap = true;
-    setText(gate, "Login gate", "ports " + (CFG.network.login_ports || []).join(","), "⛩");
+    setText(gate, "Login gate", "ports " + (CFG.network.login_ports || []).join(","), "gate");
     CFG.ships.forEach((s, i) => {
       const n = node(shipId(i), "ship", "srv");
       const count = (SNAP?.players || []).filter(p => p.ship === i && p.stage !== "login").length;
       n.snap = true; n.data = {ship: i, count, ...s};
-      setText(n, s.name, `:${CFG.network.ship_port + i} · ${count} player${count === 1 ? "" : "s"}`, "🚀");
+      setText(n, s.name, `:${CFG.network.ship_port + i} · ${count} player${count === 1 ? "" : "s"}`, "ship");
     });
     for (const r of SNAP?.rooms || []) {
       const n = node(roomId(r.id), "room", shipId(r.ship));
       n.snap = true; n.data = r;
       n.g.classList.toggle("game", r.kind === "game");
       const [a, b] = roomLabel(r);
-      setText(n, a, `${b} · ${(r.members || []).length}/${r.kind === "lobby" ? 12 : 4}`, r.kind === "lobby" ? "🏛" : "⚔");
+      setText(n, a, `${b} · ${(r.members || []).length}/${r.kind === "lobby" ? 12 : 4}`, r.kind === "lobby" ? "rooms" : "game");
     }
     for (const p of SNAP?.players || []) {
       if (gone.has(p.session_id)) continue; // snapshot older than the disconnect
@@ -173,7 +206,7 @@ const NET = (() => {
       const n = node(roomId(r.room_id), "room", shipId(r.ship));
       const lobby = (r.room || "").startsWith("Block");
       n.g.classList.toggle("game", !lobby);
-      setText(n, r.room || "room", "", lobby ? "🏛" : "⚔");
+      setText(n, r.room || "room", "", lobby ? "rooms" : "game");
       n.seen = now;
     }
     if (r.room_id && nodes.has(roomId(r.room_id))) nodes.get(roomId(r.room_id)).seen = now;
@@ -268,7 +301,28 @@ const NET = (() => {
     nodes.forEach(n => { if (!n.dead) { x0 = Math.min(x0, n.tx); y0 = Math.min(y0, n.ty); x1 = Math.max(x1, n.tx); y1 = Math.max(y1, n.ty); } });
     const pad = mode === "tree" ? 80 : 110, padX = mode === "tree" ? 150 : pad; // wide labels at the sides
     view = {x: x0 - padX, y: y0 - pad, w: x1 - x0 + 2 * padX, h: y1 - y0 + 2 * pad + 20};
-    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+    applyView();
+  }
+
+  const cur = () => user || view;
+  function applyView() {
+    const v = cur();
+    svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`);
+    const z = view.w / v.w;
+    $("net-zlvl").textContent = user ? `${Math.round(z * 100)}%` : "fit";
+  }
+  function setUser(v) { user = v; applyView(); }
+
+  // zoomBy scales the view by f (<1 zooms in) about a screen point, or the
+  // centre. Limits: 8x in, 4x out from the fitted view.
+  function zoomBy(f, cx, cy) {
+    const v = cur(), r = svg.getBoundingClientRect();
+    const w = Math.min(Math.max(v.w * f, view.w / 8), view.w * 4), k = w / v.w;
+    // The svg letterboxes (xMidYMid meet): map the pixel to svg units.
+    const s = Math.max(v.w / r.width, v.h / r.height);
+    const px = cx === undefined ? v.x + v.w / 2 : v.x + v.w / 2 + (cx - r.left - r.width / 2) * s;
+    const py = cy === undefined ? v.y + v.h / 2 : v.y + v.h / 2 + (cy - r.top - r.height / 2) * s;
+    setUser({x: px - (px - v.x) * k, y: py - (py - v.y) * k, w, h: v.h * k});
   }
 
   function setMode(m) {

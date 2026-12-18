@@ -173,7 +173,7 @@ PK.listeners.push((fresh, backlog) => {
 
 function plTogglePause() {
   PL.paused = !PL.paused;
-  $("pk-pause").textContent = PL.paused ? "▶ Resume" : "⏸ Pause";
+  $("pk-pause").textContent = PL.paused ? "▶ Resume" : "❚❚ Pause";
   if (!PL.paused) plRebuild();
 }
 

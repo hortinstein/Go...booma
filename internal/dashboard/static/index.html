@@ -13,7 +13,15 @@ header{display:flex;align-items:center;gap:16px;padding:10px 18px;background:var
 header h1{font-size:18px;margin:0;color:var(--acc);letter-spacing:.5px}
 header .stat{color:var(--dim);font-size:12px}
 header .stat b{color:var(--fg)}
-#conn{margin-left:auto;font-size:12px}
+#conn{font-size:12px}
+.sq-wrap{margin-left:auto;position:relative}
+#sq{width:260px;padding:5px 10px;font-size:13px}
+#sq-res{position:absolute;right:0;top:calc(100% + 6px);width:380px;max-height:70vh;overflow:auto;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 30px #0008;padding:4px 0}
+.sq-g{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);padding:8px 12px 3px}
+.sq-hit{padding:6px 12px;cursor:pointer;display:flex;flex-direction:column}.sq-hit span{font-size:12px;color:var(--dim)}
+.sq-hit.on,.sq-hit:hover{background:var(--panel2)}.sq-hit.on b{color:var(--acc)}
+#sq-res .empty{padding:12px}
+#dr-who{margin:0 0 8px;font-size:13px;display:flex;gap:8px;align-items:center}#dr-who .btn{margin:0}
 nav{display:flex;gap:2px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
 nav button{background:none;border:0;color:var(--dim);padding:10px 14px;font:inherit;cursor:pointer;white-space:nowrap;flex:none;border-bottom:2px solid transparent}
 nav button.active{color:var(--fg);border-bottom-color:var(--acc)}
@@ -220,6 +228,10 @@ input[type=checkbox]{width:auto}
 .net-layout{display:grid;grid-template-columns:1fr 470px;gap:14px;align-items:start}
 .net-wrap{position:relative;padding:0;overflow:hidden}
 #net-svg{width:100%;height:calc(100vh - 200px);min-height:520px;display:block;background:radial-gradient(circle at 50% 50%,#141c27 0,#0d1117 70%)}
+.net-zoom{position:absolute;right:12px;top:40px;display:flex;align-items:center;gap:4px;background:color-mix(in srgb,var(--panel) 85%,transparent);border:1px solid var(--line);border-radius:8px;padding:5px}
+.net-zoom .btn{margin:0;min-width:34px}
+#net-zlvl{font-size:11px;text-align:center;color:var(--dim);min-width:34px}
+#net-svg{cursor:grab;touch-action:none}#net-svg.panning{cursor:grabbing}
 .net-tools{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:14px;align-items:center;font-size:12px;pointer-events:none}
 .net-tools label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--fg);pointer-events:auto}
 #net-stats{margin-left:auto;color:var(--dim)}
@@ -239,7 +251,7 @@ input[type=checkbox]{width:auto}
 .nn-client.bot .shape{stroke:#e6edf3;stroke-dasharray:3 2;stroke-width:1.5}
 .nn.selected .shape{stroke:#f0b429;stroke-width:4;stroke-dasharray:none}
 .nn .halo{fill:none;stroke:#f0b429;stroke-width:2}
-.nn .icon{font-size:18px;pointer-events:none}.nn-srv .icon{font-size:30px}.nn-client .icon{display:none}
+.nn .icon{fill:none;stroke:#0d1117;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.nn-room .icon{stroke:#c9d1d9;stroke-width:2}.nn-client .icon{display:none}
 .nn .lbl{fill:#e6edf3;font-size:15px;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
 .nn .lbl2{fill:#8b949e;font-size:12.5px;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
 .nn-srv .lbl{font-size:18px;fill:var(--acc)}
@@ -328,6 +340,25 @@ img.ico.sm{width:22px;height:22px}
 .m-drop.taken path{fill:none;stroke:#e3b341;stroke-opacity:.6}
 .m-drop text{fill:#e3b341;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
 .plabel.recv{fill:#56d364}.plabel.send{fill:#79c0ff}.plabel.relay{fill:#ffa657}
+/* Glossary (glossary.js) */
+.gl-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.gl-tools .btn{margin:0}.gl-tools .btn.on{border-color:var(--acc);color:var(--acc)}
+#gl-q{flex:0 1 260px}
+.gl-list{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 28px}
+.gl-row{padding:9px 0;border-bottom:1px solid var(--line);break-inside:avoid}
+.gl-row dt{font-weight:600;margin-bottom:3px}.gl-row dt .pill{margin-left:6px;font-weight:400}
+.gl-row dd{margin:0;color:var(--dim);line-height:1.5}.gl-see{white-space:nowrap;color:var(--blue);text-decoration:none}.gl-see:hover{text-decoration:underline}
+/* Disc data banner */
+#disc-banner{max-width:1500px;margin:12px auto 0;padding:10px 14px;border:1px solid var(--acc);border-radius:8px;background:color-mix(in srgb,var(--acc) 8%,var(--panel));display:flex;gap:14px;align-items:flex-start}
+#disc-banner ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:3px 18px;color:var(--dim)}#disc-banner li::before{content:"+ ";color:var(--acc)}
+#disc-banner .btn{margin:0 0 0 auto;flex:none}
+/* ---- Match view timeline (match.js) ---- */
+#mv-tl-card{margin-top:14px}
+.mv-tl-tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.mv-tl-tools .on{border-color:var(--acc);color:var(--acc)}
+#mv-tl{max-height:420px;overflow:auto;font-size:13px}
+.mv-tl-row{display:grid;grid-template-columns:70px 78px 140px 1fr;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line);align-items:baseline}
+.mv-tl-k{font-size:11px;font-weight:600;border-radius:9px;padding:0 7px;text-align:center;color:#0d1117;background:var(--dim)}
+.mv-tl-k.kill{background:var(--ok)}.mv-tl-k.death{background:var(--bad)}.mv-tl-k.hit{background:#d2a8ff}.mv-tl-k.damage{background:#ffa657}
+.mv-tl-k.drop{background:#58a6ff}.mv-tl-k.pickup{background:#79c0ff}.mv-tl-k.chat{background:var(--fg)}.mv-tl-k.revive{background:var(--ok)}
 /* ---- Dropped items (drops.js) ---- */
 .dr-obs-intro{margin:0 0 10px;max-width:1000px;line-height:1.5}
 .dr-obs td{vertical-align:middle}.dr-fg{color:var(--fg)}
@@ -518,10 +549,12 @@ img.ico.sm{width:22px;height:22px}
   <span class="stat">sys <b id="h-sys">-</b> MB</span>
   <span class="stat">pkts/s <b id="h-pps">0</b></span>
   <span class="stat">uptime <b id="h-up">-</b></span>
+  <div class="sq-wrap"><input id="sq" type="search" autocomplete="off" spellcheck="false" placeholder="Find a player or guild card  ( / )" aria-label="Find a player by name or guild card number"><div id="sq-res" hidden></div></div>
   <span id="conn" class="pill">connecting…</span>
 </header>
 <nav id="groups"></nav>
 <nav id="subnav" class="subnav" hidden></nav>
+<div id="disc-banner" hidden></div>
 <main>
 
 <!-- ============ Overview: the landing page ============ -->
@@ -545,6 +578,8 @@ img.ico.sm{width:22px;height:22px}
 <section class="tab" id="tab-guide"></section>
 <!-- ============ PSO history: community, cheats and fixes (chronicle.js) ============ -->
 <section class="tab" id="tab-chronicle"></section>
+<!-- ============ glossary (glossary.js) ============ -->
+<section class="tab" id="tab-glossary"></section>
 
 <!-- ============ TAB 1: sessions ============ -->
 <section class="tab" id="tab-sessions">
@@ -648,7 +683,7 @@ img.ico.sm{width:22px;height:22px}
 <!-- ============ TAB 6: live packets ============ -->
 <section class="tab" id="tab-packets">
   <div class="card toolbar">
-    <button class="btn sec2 small" id="pk-pause" onclick="plTogglePause()">⏸ Pause</button>
+    <button class="btn sec2 small" id="pk-pause" onclick="plTogglePause()">❚❚ Pause</button>
     <button class="btn sec2 small" onclick="plClear()">Clear</button>
     <select id="pk-dir"><option value="">all directions</option><option value="recv">RECV (client → server)</option><option value="send">SEND (server → client)</option><option value="relay">relayed only</option></select>
     <select id="pk-sess"><option value="">all sessions</option></select>
@@ -671,6 +706,12 @@ img.ico.sm{width:22px;height:22px}
     <div class="card net-wrap">
       <svg id="net-svg" viewBox="-600 -600 1200 1200"></svg>
       <div id="net-hover" hidden></div>
+      <div class="net-zoom" role="group" aria-label="Zoom">
+        <button class="btn sec2 small" id="net-zout" title="Zoom out (or scroll)" aria-label="Zoom out">&minus;</button>
+        <span id="net-zlvl" title="Scroll to zoom, drag to pan">fit</span>
+        <button class="btn sec2 small" id="net-zin" title="Zoom in (or scroll)" aria-label="Zoom in">+</button>
+        <button class="btn sec2 small" id="net-zfit" title="Fit everything in view again">fit</button>
+      </div>
       <div class="net-tools">
         <label>layout <select id="net-mode"><option value="tree">tree</option><option value="radial">radial</option></select></label>
         <label><input type="checkbox" id="net-anim" checked> animate packets</label>
@@ -763,6 +804,8 @@ img.ico.sm{width:22px;height:22px}
   <div class="mv-box">
     <div class="mv-head"><h1 id="mv-title">Match</h1><button class="btn sec2 small" style="margin-left:auto" onclick="closeMatch()">✕ Close</button></div>
     <div id="mv-body"></div>
+    <div class="card" id="mv-tl-card"><h2>Timeline <span class="sub">combat, drops, pickups and chat in this game, newest first · still here after the game ends</span></h2>
+      <div class="mv-tl-tools" id="mv-tl-tools"></div><div id="mv-tl"></div></div>
   </div>
 </div>
 
@@ -781,11 +824,10 @@ const sec = s => s ? `<span class="sec" style="background:${SEC[s]||'#888'}">${e
 // <section id="tab-NAME">; showTab(NAME) opens it and fires "tabchange".
 const GROUPS = [
   {id: "overview", label: "Overview", tabs: [["overview", "Overview"]]},
-  {id: "guide", label: "Learn", tabs: [["guide", "How BoGoma works"], ["chronicle", "PSO history"]]},
-  {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"]]},
+  {id: "guide", label: "Learn", tabs: [["guide", "How BoGoma works"], ["glossary", "Glossary"], ["chronicle", "PSO history"]]},
+  {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"], ["history", "Recorded games"]]},
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
   {id: "bots", label: "Bots", tabs: [["bots", "Bots"]]},
-  {id: "history", label: "History", tabs: [["history", "Recorded games"]]},
   {id: "data", label: "Game data", tabs: [["items", "Items & drop tables"], ["drops", "Dropped items"], ["enemies", "Enemies"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
   {id: "server", label: "Server", tabs: [["controls", "Settings"], ["runtime", "Runtime"]]},
@@ -931,6 +973,21 @@ function addNarration(n) {
 }
 fetch("/api/narration").then(r => r.json()).then(ns => ns.forEach(addNarration));
 document.addEventListener("tabchange", e => watchOn(e.detail === "watch"));
+// Disc data: without it a third of the page is empty. One banner says what
+// extracting it would add, until dismissed.
+const DISC_PARTS = [["items", "item names, pictures and stats; weapons' grind limits; checks against the item table"],
+  ["enemies", "enemy names in combat, the match view and replays"], ["loot", "drop tables, and drops compared with them"],
+  ["avatars", "character renders"]];
+fetch("/api/disc").then(r => r.json()).then(d => {
+  const missing = DISC_PARTS.filter(([k]) => !d[k]);
+  if (!missing.length || localStorage.getItem("discBanner") === "hidden") return;
+  const b = $("disc-banner");
+  b.innerHTML = `<div><b>No data from your PSO disc yet.</b> BoGoma reads it from your own disc image, never from the internet. Start the server with
+    <code>-disc path/to/your/pso.cdi</code> (or put the image in <code>roms/</code>) and it adds:
+    <ul>${missing.map(([, what]) => `<li>${what}</li>`).join("")}</ul></div>
+    <button class="btn sec2 small" onclick="localStorage.setItem('discBanner','hidden');$('disc-banner').hidden=true">Hide</button>`;
+  b.hidden = false;
+}).catch(() => {});
 
 // ---------- SSE ----------
 function connect() {
@@ -1036,6 +1093,8 @@ async function loadQuestList() {
 <script src="/static/guide.js"></script>
 <script src="/static/drops.js"></script>
 <script src="/static/chronicle.js"></script>
+<script src="/static/glossary.js"></script>
+<script src="/static/search.js"></script>
 <script src="/static/workshop.js"></script>
 </body>
 </html>

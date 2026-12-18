@@ -153,3 +153,33 @@ func TestDropTallies(t *testing.T) {
 		t.Errorf("Rag Rappy %+v", rap)
 	}
 }
+
+// A game's timeline merges its combat, drops and chat, and leaves other
+// rooms' out.
+func TestRoomTimeline(t *testing.T) {
+	w := New(16)
+	a := newChar(t, w, "Alice")
+	res, err := w.CreateGame(a, "g", "", 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newChar(t, w, "Bob")
+	if _, err := w.CreateGame(b, "other", "", 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	w.ObserveSubcommands(a, protocol.BuildEnemyHit(0, 50, true), nil)
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromEnemy, 0, 0, 0, protocol.FloorItem{Data1: [12]byte{0x03}, ID: 0x00010001}), nil)
+	w.RecordChat(a, "nice")
+	w.RecordChat(b, "elsewhere")
+	tl := w.RoomTimeline(res.Room.ID)
+	var kinds []string
+	for _, e := range tl {
+		kinds = append(kinds, e.Kind)
+		if e.Who != "Alice" {
+			t.Errorf("entry from another room: %+v", e)
+		}
+	}
+	if strings.Join(kinds, ",") != "damage,kill,drop,chat" {
+		t.Errorf("kinds %v", kinds)
+	}
+}
