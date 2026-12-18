@@ -283,7 +283,7 @@ function gBuild() {
       ["history", "Recorded games", "replay any past game"],
       ["players", "All characters", "lifetime stats per character"],
       ["controls", "Settings", "banner, ships, rates, quests — applied live"],
-    ].map(([t, l, d]) => `<a class="g-go" onclick="showTab('${t}')"><b>${l} →</b><span class="sub">${d}</span></a>`).join("")}</div>
+    ].map(([t, l, d]) => `<a class="g-go" href="?tab=${t}"><b>${l} →</b><span class="sub">${d}</span></a>`).join("")}</div>
      <p class="sub" style="margin-top:12px">For the byte-level details, read <code>docs/PROTOCOL_WALKTHROUGH.md</code> in the repository.</p>`)}
   </div>`;
 
@@ -386,7 +386,7 @@ function gRenderNodeInfo() {
   $("g-node").innerHTML = `<h3>${gIcon(n.icon, 18)} ${n.title}</h3><p>${n.what}</p>
     <div class="g-live"><span class="g-dot"></span><b>Now:</b> ${esc(live)}</div>${list ? `<ul class="g-ul">${list}</ul>` : ""}
     <div class="sub" style="margin-top:8px">Code: <code>${n.code}</code></div>
-    <a class="ov-go g-open" onclick="showTab('${n.tab}')">Open the full view →</a>`;
+    <a class="ov-go g-open" href="?tab=${n.tab}">Open the full view →</a>`;
 }
 // Packets move along the diagram's edges as dots.
 function gPulse(path, kind) {
@@ -462,7 +462,7 @@ function gRenderStepInfo() {
     <div class="g-live"><span class="g-dot"></span><b>Now:</b> ${s.stage ? `${here.length} player${here.length === 1 ? "" : "s"} at this stage${here.length ? ": " + here.slice(0, 6).map(p => esc(p.name || "#" + p.session_id)).join(", ") : ""}`
       : id === "dns" ? (G.dns.length ? `last lookup ${esc(G.dns[G.dns.length - 1].Name)}` : (CFG && !CFG.network.dns_enabled ? "the DNS server is disabled in the settings" : "no DNS lookups since this page opened")) : ls ? `last handshake ${gAgo(ls.time)}` : "no new connections since this page opened"}</div>
     ${live.length ? `<h4 class="g-h4">Seen on this server <span class="sub">(pings and movement left out)</span></h4>${live.map(gPktRow).join("")}` : id === "dns" ? "" : `<div class="empty">No packets from this step since the page opened. Connect a Dreamcast or run <code>go run ./cmd/mockclient -scenario combat -n 3</code>.</div>`}
-    <a class="ov-go g-open" onclick="showTab('${s.tab}')">Open the full view →</a>`;
+    <a class="ov-go g-open" href="?tab=${s.tab}">Open the full view →</a>`;
   box.querySelectorAll(".g-prow").forEach(el => el.onclick = () => gPick(+el.dataset.seq));
 }
 function gRenderStepCounts() {

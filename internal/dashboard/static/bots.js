@@ -430,7 +430,7 @@ function btPickLib() {
   $("bp-lib").innerHTML = lib.length ? `<div class="sub" style="margin:4px 0">Your items (made on the Items page)</div><div class="gd-grid bt-pgrid">${lib.map(l => `
       <div class="gd-cell clickable" onclick="btPickSet('@${esc(l.id)}')" title="@${esc(l.id)}">${l.item.image ? itemImg(l.item.image, "") : `<div class="noimg">${itemIcon(l.item)}</div>`}
         <b>${esc(l.label)}</b><span class="sub">${esc(l.item.name)} ${esc(l.item.detail || "")}</span></div>`).join("")}</div><div class="sub" style="margin:8px 0 4px">Catalogue</div>`
-    : `<div class="sub" style="margin:4px 0">Make items with your own grind, special and attributes on the <a class="roomlink" onclick="btPickClose(); showTab('items')">Items page</a>; they show up here.</div>`;
+    : `<div class="sub" style="margin:4px 0">Make items with your own grind, special and attributes on the <a class="roomlink" href="?tab=items" onclick="btPickClose()">Items page</a>; they show up here.</div>`;
 }
 
 function btPickList() {

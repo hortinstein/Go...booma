@@ -83,7 +83,7 @@ function drBuild() {
     </div>
   </div>
   <div class="card" id="dr-obs-card">
-    <h2>Drops vs the drop tables <span class="sub">every enemy kill and drop since the server started, against your disc's ITEMPT/ITEMRT</span></h2>
+    <h2>Drops vs the drop tables <span class="sub">every enemy kill and drop since the server started, against your disc's ITEMPT/ITEMRT</span> <a class="ov-go" href="?tab=loot">the tables →</a></h2>
     <p class="dr-obs-intro">The leader's console rolls each enemy's drop from the table for the game's difficulty and <b>the leader's Section ID</b>. The server can't see the roll, but it sees every kill and every drop, so it can ask: if the table decided these drops, how likely is what we saw? A tiny chance (under <span id="dr-obs-th">0.1%</span>) means something else decided them, most likely a modified game. Small counts prove nothing either way.</p>
     <div id="dr-obs"></div>
   </div>
