@@ -26,7 +26,8 @@ type CustomItem struct {
 	Label string             `json:"label"` // what bots call it in chat ({item})
 	Note  string             `json:"note,omitempty"`
 	Spec  gamedata.BuildSpec `json:"spec"`
-	Hex   string             `json:"hex"` // data1 as built when saved; what is dropped
+	Hex   string             `json:"hex"`            // data1 as built when saved; what is dropped
+	Hex2  string             `json:"hex2,omitempty"` // data2 (mags)
 }
 
 // MaxLabelLen bounds a custom item's label (it goes into chat lines).
@@ -109,7 +110,7 @@ func (l *Library) Put(it CustomItem) (CustomItem, error) {
 	if err != nil {
 		return it, err
 	}
-	it.Hex = built.Hex
+	it.Hex, it.Hex2 = built.Hex, built.Hex2
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, o := range l.items {
@@ -152,6 +153,13 @@ func (it CustomItem) item() (Item, error) {
 	}
 	var out Item
 	copy(out.Data1[:], b)
+	if it.Hex2 != "" {
+		b2, err := hex.DecodeString(it.Hex2)
+		if err != nil || len(b2) != 4 {
+			return Item{}, fmt.Errorf("@%s: its saved bytes are damaged; save it again in the item workshop", it.ID)
+		}
+		copy(out.Data2[:], b2)
+	}
 	out.Name = it.Label
 	return out, nil
 }

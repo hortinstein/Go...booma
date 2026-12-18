@@ -10,10 +10,11 @@ import (
 	"bogoma/internal/gamedata"
 )
 
-// Item is an item a bot can drop: the 12 data1 bytes that identify it, and
-// the amount for meseta.
+// Item is an item a bot can drop: the 12 data1 bytes that identify it,
+// data2 for mags, and the amount for meseta.
 type Item struct {
 	Data1  [12]byte
+	Data2  [4]byte // mags: synchro, IQ, photon-blast slots, colour
 	Meseta int
 	Name   string // as the bot says it ("Saber +3", "500 Meseta")
 }
@@ -24,12 +25,14 @@ type Item struct {
 //	Saber +5         extracted, else a short built-in list); +N grinds a
 //	Monomate x5      weapon, xN stacks a tool (1-10)
 //	500 meseta       a pile of meseta
-//	000105           raw data1 bytes in hex (up to 12 bytes, zero padded)
+//	000105           raw data1 bytes in hex (up to 12 bytes, zero padded);
+//	                 16 bytes are data1 and data2, 20 the whole item (the
+//	                 item ID in bytes 12-15 is ignored: the server numbers it)
 //	#000100 +5       a catalog item by code (names repeat; the dashboard's
 //	                 item picker writes these)
 //
-// Mags are refused: their bytes encode stats that are easy to get wrong
-// (give the raw hex if you know them).
+// Mags by name are refused: their bytes encode stats that are easy to get
+// wrong (make one in the dashboard's Mags tab, or give the raw hex).
 func ParseItem(spec string, cat *gamedata.Catalog) (Item, error) {
 	s := strings.TrimSpace(spec)
 	if s == "" {
@@ -48,6 +51,16 @@ func ParseItem(spec string, cat *gamedata.Catalog) (Item, error) {
 	if h := strings.ReplaceAll(s, " ", ""); hexRe.MatchString(h) && len(h)%2 == 0 {
 		b, _ := hex.DecodeString(h)
 		var it Item
+		switch len(b) {
+		case 16:
+			copy(it.Data2[:], b[12:])
+		case 20:
+			copy(it.Data2[:], b[16:])
+		default:
+			if len(b) > 12 {
+				return Item{}, fmt.Errorf("%s: give up to 12 bytes (data1), 16 (data1 and data2) or 20 (the whole item)", s)
+			}
+		}
 		copy(it.Data1[:], b)
 		if it.Data1[0] > 0x04 {
 			return Item{}, fmt.Errorf("%s: the first byte must be 00-04 (weapon, armor, mag, tool, meseta)", s)
@@ -92,7 +105,7 @@ func ParseItem(spec string, cat *gamedata.Catalog) (Item, error) {
 		}
 		it.Data1[3] = byte(grind)
 	case 0x02:
-		return Item{}, fmt.Errorf("%s is a mag: give its raw bytes in hex instead", name)
+		return Item{}, fmt.Errorf("%s is a mag: make it in the Mags tab or give its raw bytes in hex", name)
 	case 0x03:
 		if grind > 0 {
 			return Item{}, fmt.Errorf("%s is a tool: it can't be ground", name)
@@ -121,7 +134,7 @@ func ParseItem(spec string, cat *gamedata.Catalog) (Item, error) {
 
 var (
 	mesetaRe = regexp.MustCompile(`^(?:(\d+)\s*meseta|meseta\s*(\d+))$`)
-	hexRe    = regexp.MustCompile(`^[0-9a-fA-F]{6,24}$`)
+	hexRe    = regexp.MustCompile(`^[0-9a-fA-F]{6,40}$`)
 	grindRe  = regexp.MustCompile(`\s*\+(\d+)$`)
 	countRe  = regexp.MustCompile(`(?i)\s*x(\d+)$`)
 )

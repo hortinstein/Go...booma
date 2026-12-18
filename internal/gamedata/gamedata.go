@@ -36,7 +36,7 @@ import (
 
 // Version changes whenever the extracted output changes, so Ensure redoes
 // an older extraction.
-const Version = 4 // 4: weapon and armor stats in items.json
+const Version = 5 // 4: weapon and armor stats in items.json; 5: drop-table report
 
 // Stamp records an extraction in data/disc.json.
 type Stamp struct {
@@ -148,6 +148,9 @@ func Extract(discPath, dataDir string, opt Options) (Result, error) {
 		res.Failed = append(res.Failed, "drop tables: "+err.Error())
 	} else {
 		res.LootTables = n
+		if err := WriteLootReport(dataDir); err != nil {
+			res.Failed = append(res.Failed, "drop-table report: "+err.Error())
+		}
 	}
 	if res.Maps == 0 && res.Models == 0 {
 		return res, fmt.Errorf("nothing extracted: %s", strings.Join(res.Failed, "; "))

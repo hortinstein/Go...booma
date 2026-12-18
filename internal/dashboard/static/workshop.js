@@ -18,7 +18,7 @@ const wsKind = code => code === "0302" ? "Disk" : code.startsWith("00") ? "Weapo
 async function wsOpen(code, keep) {
   await loadItems();
   const it = wsItem(code);
-  if (!it || !wsPickable(it)) { wsRender(`${it ? esc(it.name) + ": m" : "M"}ags can't be made here: their bytes hold levels and stats the game recomputes.`); return; }
+  if (!it || !wsPickable(it)) { wsRender(`${it ? esc(it.name) + ": m" : "M"}ags are made in the <a class="roomlink" onclick="showTab('mags')">Mags tab</a>, with their stats, photon blasts and colour.`); return; }
   if (code === "030200") code = "0302";
   WS.code = code;
   if (!keep) { WS.spec = {code, level: code === "0302" ? 1 : 0, count: wsKind(code) === "Tool" ? 1 : 0, attrs: [{type: 0, amount: 0}, {type: 0, amount: 0}, {type: 0, amount: 0}]}; WS.id = ""; WS.label = ""; WS.note = ""; WS.savedHex = ""; }
@@ -30,6 +30,7 @@ async function wsOpen(code, keep) {
 function wsEdit(id) {
   const it = WS.lib.find(x => x.id === id);
   if (!it) return;
+  if (it.spec.code.startsWith("02")) { mgEdit(it); return; } // mags have their own maker
   WS.spec = JSON.parse(JSON.stringify(it.spec));
   WS.spec.attrs = WS.spec.attrs || [];
   while (WS.spec.attrs.length < 3) WS.spec.attrs.push({type: 0, amount: 0});
