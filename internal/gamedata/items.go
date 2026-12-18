@@ -26,6 +26,10 @@ type Item struct {
 	Name  string     `json:"name"`
 	Image string     `json:"image"`           // file in data/items, "" for none
 	Stats *ItemStats `json:"stats,omitempty"` // weapons, armor and shields (since game data version 4)
+	// FeedTable is a mag's row in Catalog.MagFeed (since version 6).
+	FeedTable *int `json:"feed_table,omitempty"`
+	// Desc is the in-game description (since version 6).
+	Desc string `json:"desc,omitempty"`
 }
 
 // ItemStats are the base numbers from the item table (ITEMPMT), as laid out
@@ -52,6 +56,8 @@ type Catalog struct {
 	Specials   []string `json:"specials"`   // weapon special names by number (0: none)
 	Techniques []string `json:"techniques"` // for technique disks
 	Boxes      []string `json:"boxes"`      // dropped-item box images: weapon, armor, tool, meseta
+	// MagFeed[table][item] is what feeding a mag one item does (mag.go).
+	MagFeed [][]MagFeed `json:"mag_feed,omitempty"`
 
 	byCode map[string]*Item
 }
@@ -65,6 +71,7 @@ const (
 	pmtUnits   = 3
 	pmtTools   = 4 // one list per tool type
 	pmtMags    = 5
+	pmtMagFeed = 11 // offsets of 8 tables of 11 results (see mag.go)
 
 	weaponSize, armorSize, unitSize, toolSize, magSize = 24, 24, 12, 16, 20
 
@@ -89,7 +96,7 @@ func parseItems(pmt []byte, text Text) (*Catalog, error) {
 	slot := func(i int) int { return u32(root + 4*i) }
 	cat := &Catalog{}
 	add := func(code, kind string, nameID int) {
-		cat.Items = append(cat.Items, Item{Code: code, Kind: kind, Name: text.get(textItems, nameID)})
+		cat.Items = append(cat.Items, Item{Code: code, Kind: kind, Name: text.get(textItems, nameID), Desc: text.get(textItemDescs, nameID)})
 	}
 	u16 := func(o int) int { return int(binary.LittleEndian.Uint16(pmt[o:])) }
 	stats := func(st ItemStats) { cat.Items[len(cat.Items)-1].Stats = &st }
@@ -131,9 +138,13 @@ func parseItems(pmt []byte, text Text) (*Catalog, error) {
 	}
 	if n, off := list(slot(pmtMags), 0); valid(n, off, magSize) {
 		for i := 0; i < n; i++ {
-			add(fmt.Sprintf("02%02X", i), "Mag", u32(off+i*magSize))
+			e := off + i*magSize
+			add(fmt.Sprintf("02%02X", i), "Mag", u32(e))
+			ft := u16(e + 4)
+			cat.Items[len(cat.Items)-1].FeedTable = &ft
 		}
 	}
+	cat.MagFeed = parseMagFeed(pmt, u32(root+4*pmtMagFeed))
 	for t := 0; t < 16; t++ {
 		n, off := list(slot(pmtTools), t)
 		if !valid(n, off, toolSize) {

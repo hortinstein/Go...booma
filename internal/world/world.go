@@ -266,7 +266,10 @@ type World struct {
 	// Recorder saves every packet to data/sessions; nil saves nothing.
 	Recorder *recording.Recorder
 	enemies  atomic.Pointer[gamedata.Bestiary] // enemy names by index; nil without disc data
-	items    atomic.Pointer[gamedata.Catalog]  // item names; nil without disc data
+
+	enemyStats atomic.Pointer[gamedata.EnemyStatsFile] // enemy HP for checks.go; nil without disc data
+	flags      []Flag                                  // checks.go
+	items      atomic.Pointer[gamedata.Catalog]        // item names; nil without disc data
 }
 
 // SetBestiary supplies the enemy lists extracted from the disc, which name

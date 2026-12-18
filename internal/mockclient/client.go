@@ -511,7 +511,7 @@ func complete(files map[string][]byte, sizes map[string]int) bool {
 // way a modified leader client could: a Saber ground to +99 with 120%
 // Native, a Monomate re-announced under an ID already used, and a drop
 // from every one of the enemies SimulateCombat killed (more than the drop
-// tables give).
+// tables give), then reports a kill after a single point of damage.
 func (c *Client) SimulateCheatedDrops(enemies int) {
 	for e := 0; e < enemies; e++ {
 		it := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00, 0, 0, 1}, ID: uint32(0x00010000+c.ClientID<<8) | uint32(0x40+e)}
@@ -523,6 +523,9 @@ func (c *Client) SimulateCheatedDrops(enemies int) {
 	c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 9, 70, 20, hacked))
 	c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 9, 71, 21, mate))
 	c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 9, 72, 22, mate))
+	// A one-hit kill: the next enemy dies after 1 damage, which the damage
+	// check flags when the disc's enemy stats are loaded.
+	c.Send(protocol.CmdGameCommand, 0, protocol.BuildEnemyHit(uint16(c.EnemyBase+enemies), 1, true))
 }
 
 // SimulateCombat sends a realistic sequence: warp to Forest 1, hit enemies

@@ -19,6 +19,10 @@ const (
 	textEnemiesUltimate = 276
 	textItems           = 277 // item names, indexed by the item tables' name id
 	textClasses         = 280
+	textTechDescs       = 281 // short technique descriptions
+	textItemDescs       = 282 // item descriptions, indexed like textItems
+	textTechLong        = 283
+	textStory           = 284 // the opening story, one line per entry
 )
 
 // parseText decodes a .PR2 file: u32 decompressed size, u32 cipher seed,

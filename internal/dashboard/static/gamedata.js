@@ -47,7 +47,7 @@ async function renderItems(refresh) {
   $("it-boxes").innerHTML = d.boxes?.length ? `<div class="sub" style="margin-bottom:8px">Dropped items show as boxes: ${["weapon", "armor, shield, unit or mag", "tool", "meseta"].map((n, k) => d.boxes[k] ? `${itemImg(d.boxes[k], "ico")} ${n}` : "").join(" · ")}</div>` : "";
   $("it-grid").innerHTML = list.slice(0, 600).map(i => {
     const h = d.holders[i.code] || 0;
-    return `<div class="gd-cell clickable${h ? " held" : ""}${GD.src === i.code ? " sel" : ""}" title="item code ${i.code} · click to make one in the workshop and see where it drops" onclick="wsOpen('${i.code}'); lootSources('${i.code}')">${i.image ? itemImg(i.image, "") : `<div class="noimg">${itemIcon(i)}</div>`}
+    return `<div class="gd-cell clickable${h ? " held" : ""}${GD.src === i.code ? " sel" : ""}" title="${i.desc ? esc(i.desc.replace(/\s*\n\s*/g, " ")) + "\n\n" : ""}item code ${i.code} · click to make one in the workshop and see where it drops" onclick="wsOpen('${i.code}'); lootSources('${i.code}')">${i.image ? itemImg(i.image, "") : `<div class="noimg">${itemIcon(i)}</div>`}
       <b>${esc(i.name)}</b><span class="sub">${esc(i.kind)} · <span class="mono">${i.code}</span>${h ? ` · held by ${h}` : ""}</span></div>`;
   }).join("") || `<div class="empty">nothing matches</div>`;
 }
@@ -160,15 +160,34 @@ async function lootSources(code) {
 // ---------- Enemies tab ----------
 // Rare forms aren't in the set data: the game rolls them in place of the common one.
 const RARE = new Set(["Hildeblue", "Al Rappy", "Nar Lily", "Pouilly Slime"]);
-async function renderEnemies() {
-  const d = await (await fetch("/api/enemies")).json();
+async function renderEnemies(cached) {
+  const d = cached && GD.enemies ? GD.enemies : await (await fetch("/api/enemies")).json();
+  GD.enemies = d;
   if (!d.available) { $("en-grid").innerHTML = `<div class="empty">No enemy data yet: start the server with <code>-disc path/to/your/pso.cdi</code>.</div>`; $("en-note").textContent = ""; return; }
   const kills = d.enemies.reduce((a, e) => a + e.kills, 0);
   $("en-note").textContent = `${d.enemies.length} enemies from your disc's maps · ${kills} defeated by players on this server · models shown in their bind pose (no animation)`;
+  const diff = +$("en-diff").value, hasStats = d.enemies.some(e => e.stats);
+  $("en-ctl").hidden = !hasStats;
+  const st = e => e.stats && e.stats[diff];
+  const nm = e => diff === 3 && e.ultimate_name ? e.ultimate_name : e.name;
+  const asTable = hasStats && $("en-view").value === "table";
+  $("en-grid").className = asTable ? "" : "gd-grid big";
+  if (asTable) {
+    const cols = [["hp", "HP"], ["atp", "ATP"], ["dfp", "DFP"], ["mst", "MST"], ["ata", "ATA"], ["evp", "EVP"], ["lck", "LCK"], ["exp", "EXP"], ["efr", "Fire"], ["eic", "Ice"], ["eth", "Thunder"], ["elt", "Light"], ["edk", "Dark"]];
+    const key = GD.enSort || "hp";
+    const rows = d.enemies.filter(st).sort((a, b) => st(b)[key] - st(a)[key]);
+    const max = Object.fromEntries(cols.map(([k]) => [k, Math.max(1, ...rows.map(e => st(e)[k]))]));
+    $("en-grid").innerHTML = `<div class="en-table"><table><tr><th>Enemy</th>${cols.map(([k, h]) => `<th class="num clickable${k === key ? " on" : ""}" onclick="GD.enSort='${k}';renderEnemies(true)" title="sort by ${h}">${h}</th>`).join("")}</tr>
+      ${rows.map(e => `<tr><td>${e.image ? `<img src="/gamedata/enemies/${encodeURIComponent(e.image)}" alt="" class="en-thumb">` : ""}<b>${esc(nm(e))}</b><div class="sub">${esc(e.areas.join(", "))}</div></td>
+      ${cols.map(([k]) => `<td class="num">${fmtN(st(e)[k])}${k === "hp" || k === "exp" ? `<div class="bar"><i style="width:${100 * st(e)[k] / max[k]}%"></i></div>` : ""}</td>`).join("")}</tr>`).join("")}</table></div>
+      <p class="sub">From your disc's online battle parameters (BATTLEPARAMENTRY_ON.DAT). Resistances (Fire … Dark) reduce technique damage; the server uses HP to check kills players report (Combat tab).</p>`;
+    return;
+  }
   $("en-grid").innerHTML = d.enemies.map(e => `<div class="gd-cell${e.kills ? " held" : ""}">
       ${e.image ? `<img src="/gamedata/enemies/${encodeURIComponent(e.image)}" alt="" loading="lazy">` : `<div class="noimg" style="width:170px;height:170px">?</div>`}
       <b>${esc(e.name)}</b>${e.ultimate_name && e.ultimate_name !== e.name ? `<span class="sub">Ultimate: ${esc(e.ultimate_name)}</span><br>` : ""}
       <span class="sub">${esc(e.areas.join(", ")) || (RARE.has(e.name) ? "rare form, appears in place of its common one" : "")}</span><br>
+      ${st(e) ? `<div class="en-st"><span>HP <b>${fmtN(st(e).hp)}</b></span><span>ATP <b>${fmtN(st(e).atp)}</b></span><span>DFP <b>${fmtN(st(e).dfp)}</b></span><span>EXP <b>${fmtN(st(e).exp)}</b></span></div>` : ""}
       <span class="sub">${e.kills} defeated · ${e.encountered} fought</span></div>`).join("");
 }
 

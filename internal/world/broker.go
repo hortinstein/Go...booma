@@ -20,6 +20,7 @@ const (
 	EvChat      = "chat"      // chat line
 	EvGuildCard = "guildcard" // guild card sent
 	EvCombat    = "combat"    // damage / kill / death
+	EvCheck     = "check"     // a report the server's checks flagged (checks.go)
 	EvRoom      = "room"      // lobby/game membership changed
 	EvPacket    = "packet"    // packet log entry (only when packet log streaming is on)
 	EvConfig    = "config"    // configuration changed

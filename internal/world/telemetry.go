@@ -78,6 +78,7 @@ func (w *World) enemyHit(p *Player, h protocol.EnemyHit) {
 		return
 	}
 	prev := r.enemyDamage[h.EnemyIndex]
+	alreadyDead := r.enemyDead[h.EnemyIndex]
 	dmg := int(h.TotalDamage) - prev
 	if dmg < 0 {
 		dmg = int(h.TotalDamage)
@@ -89,6 +90,9 @@ func (w *World) enemyHit(p *Player, h protocol.EnemyHit) {
 		p.Combat.Kills++
 		w.tallyKillLocked(r, int(h.EnemyIndex))
 		obs.Kills.Inc()
+	}
+	if !alreadyDead && !p.NPC {
+		w.checkDamageLocked(p, r, h.EnemyIndex, prev, int(h.TotalDamage), killed)
 	}
 	if dmg > 0 {
 		p.Combat.DamageDealt += dmg
