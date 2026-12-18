@@ -47,12 +47,17 @@ type BuildSpec struct {
 	Level int `json:"level,omitempty"` // 1-30, as shown
 
 	Wrapped bool `json:"wrapped,omitempty"` // a present: unwrapped by using it
+
+	// Mags: stats, photon blasts and colour
+	Mag *MagSpec `json:"mag,omitempty"`
 }
 
 // Built is a made item.
 type Built struct {
 	Data1    [12]byte  `json:"-"`
 	Hex      string    `json:"hex"` // data1, upper-case hex
+	Data2    [4]byte   `json:"-"`
+	Hex2     string    `json:"hex2,omitempty"` // data2 (mags only)
 	Item     Described `json:"item"`
 	Warnings []string  `json:"warnings,omitempty"` // allowed, but worth knowing
 }
@@ -80,9 +85,16 @@ func (c *Catalog) Build(s BuildSpec) (Built, error) {
 	copy(d[:], raw)
 	switch d[0] {
 	case 0x02:
-		return Built{}, errors.New("mags can't be built: their bytes hold levels and stats the game recomputes")
+		if s.Grind != 0 || s.Special != 0 || s.Attrs != [3]Attr{} || s.Unidentified || s.Slots != 0 || s.DEF != 0 || s.EVP != 0 ||
+			s.Modifier != 0 || s.Count != 0 || s.Tech != 0 || s.Level != 0 || s.Wrapped {
+			return Built{}, errors.New("a mag takes only its stats, photon blasts and colour")
+		}
+		return c.buildMag(code[:4], d, s.Mag)
 	case 0x04:
 		return Built{}, errors.New("meseta isn't built: bots drop it as \"500 meseta\"")
+	}
+	if s.Mag != nil {
+		return Built{}, errNoMag
 	}
 	var it *Item
 	if c != nil {

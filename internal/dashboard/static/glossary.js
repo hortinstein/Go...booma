@@ -14,7 +14,8 @@ const GLOSSARY = [
   ["Grind", "Game", "A weapon's +N. Each grinder used from the inventory adds +1 (Monogrinder), +2 (Digrinder) or +3 (Trigrinder), up to that weapon's own maximum from the item table.", ["drops", "Dropped items"]],
   ["Tekker", "Game", "The shop on Pioneer 2 that identifies weapons found with unknown special attacks.", null],
   ["Meseta", "Game", "Money. On the floor it is an item with an amount in place of item data.", null],
-  ["Mag", "Game", "The pet that floats behind a character, fed items to grow stats. Stored in the same 20 bytes as any item.", null],
+  ["Mag", "Game", "The pet that floats behind a character, fed items to grow stats. Stored in the same 20 bytes as any item, and the only kind (with meseta) that uses data2.", ["mags", "Mags"]],
+  ["Photon blast", "Game", "A mag's special attack, fired when its gauge fills. A mag holds up to three, in centre, right and left slots, packed into one byte.", ["mags", "Mags"]],
   ["Pioneer 2", "Game", "The town: shops, the Hunter's Guild and the teleporter to Ragol. Its NPCs take the first enemy-slot numbers.", null],
   // The network
   ["Ship / block", "Network", "Servers a player picks after logging in. Each ship has its own lobbies and rooms. BoGoma runs ships on their own ports.", ["network", "Network map"]],

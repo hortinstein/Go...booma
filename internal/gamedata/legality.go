@@ -39,11 +39,8 @@ type Problem struct {
 
 // Game-wide limits not covered by Build's.
 const (
-	maxMagLevel   = 200
-	maxMagSynchro = 120
-	maxMagIQ      = 200
-	maxMeseta     = 999999
-	attrStep      = 5 // drops roll attributes in steps of 5%
+	maxMeseta = 999999
+	attrStep  = 5 // drops roll attributes in steps of 5%
 )
 
 // Technique disks some techniques can't go past.
@@ -158,6 +155,15 @@ func (c *Catalog) Check(b [ItemSize]byte) []Problem {
 		}
 		if b[17] > maxMagIQ {
 			add(Illegal, "IQ", "IQ %d: it stops at %d.", b[17], maxMagIQ)
+		}
+		if _, ok := MagPBs(b[3], b[18]); !ok {
+			add(Illegal, "photon blasts", "Photon blasts %02X with flags %02X name a blast that doesn't exist, or one blast twice.", b[3], b[18])
+		}
+		if b[18]&^7 != 0 {
+			add(Suspicious, "flags", "Flags %02X: only the three slot bits (1, 2, 4) are known.", b[18])
+		}
+		if int(b[19]) >= len(MagColors) {
+			add(Suspicious, "colour", "Colour %d: the game has %d (0-%d).", b[19], len(MagColors), len(MagColors)-1)
 		}
 	case 0x03:
 		if b[1] == 0x02 { // technique disk

@@ -616,7 +616,7 @@ func (b *Bots) deliver(def bots.Def, from, p *world.Player, it bots.Item) error 
 	} else if !at.Known {
 		return fmt.Errorf("%s's position isn't known yet", p.Name())
 	}
-	fi := protocol.FloorItem{Data1: it.Data1, Amount: it.Meseta}
+	fi := protocol.FloorItem{Data1: it.Data1, Data2: it.Data2, Amount: it.Meseta}
 	tagged := ""
 	if bots.SetTag(&fi.Data1, def.Tag) {
 		tagged = fmt.Sprintf(", tagged %02X in byte 11", def.Tag)

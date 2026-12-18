@@ -77,7 +77,9 @@ function enemyName(d, kind, diff) {
 async function renderLoot() {
   const [d] = await Promise.all([loadLoot(), loadItems()]);
   document.querySelector("#lt-card .gd-tools").hidden = !d.available; // nothing to filter without tables
-  if (!d.available) { $("lt-body").innerHTML = `<div class="empty">No drop tables yet: start the server with <code>-disc path/to/your/pso.cdi</code> (drop tables were added in extraction version 3; older data re-extracts on the next start).</div>`; $("lt-note").textContent = ""; return; }
+  if (!d.available) { $("lt-body").innerHTML = `<div class="empty">The drop tables come from your own PSO disc, so they need one: start the server with <code>-disc path/to/your/pso.cdi</code>.
+      BoGoma then reads all 40 tables (four difficulties × ten Section IDs) and shows each enemy's drops here, every Section ID's rares side by side,
+      and a page and spreadsheet of the lot. Data extracted by an older BoGoma is read again on the next start.</div>`; $("lt-note").textContent = ""; return; }
   const L = d.loot;
   const ds = $("lt-diff"), ss = $("lt-sec");
   if (!ds.options.length) {
@@ -88,6 +90,23 @@ async function renderLoot() {
   const t = L.tables.find(t => t.difficulty === diff && t.section_id === sid);
   if (!t) { $("lt-body").innerHTML = `<div class="empty">no table for this difficulty and Section ID</div>`; return; }
   const cls = L.item_classes;
+  $("lt-sec").disabled = $("lt-view").value === "all";
+  if ($("lt-view").value === "all") {
+    // One row per enemy, one column per Section ID: the rare each table
+    // gives it, and the chance per kill. The best odds in a row are shaded.
+    const tabs = L.section_ids.map((_, k) => L.tables.find(t => t.difficulty === diff && t.section_id === k));
+    const kinds = [...new Set(tabs.flatMap(t => t ? t.enemies.map(e => e.kind) : []))];
+    const rows = kinds.map(kind => {
+      const cells = tabs.map(t => t && t.enemies.find(e => e.kind === kind));
+      const odds = cells.map(e => e && e.rare ? e.rare.rate * e.drop_percent / 100 : 0);
+      return {kind, cells, odds, best: Math.max(...odds)};
+    }).filter(r => !rareOnly || r.best > 0);
+    $("lt-note").textContent = `${rows.length} enemies · ${L.difficulties[diff]} · each Section ID's rare, and its chance per kill · best odds shaded`;
+    $("lt-body").innerHTML = `<div style="overflow-x:auto"><table class="lt-all"><tr><th>Enemy</th>${L.section_ids.map(n => `<th>${sec(n)}</th>`).join("")}</tr>${rows.map(r => `
+      <tr><td><b>${esc(enemyName(d, r.kind, diff))}</b></td>${r.cells.map((e, k) => !e || !e.rare ? `<td class="sub">none</td>`
+        : `<td class="${r.odds[k] === r.best && r.odds.filter(o => o === r.best).length < r.odds.length ? "lt-best" : ""}">${lootItemCell(e.rare.code)}<div class="sub">${oneIn(r.odds[k])} per kill</div></td>`).join("")}</tr>`).join("")}</table></div>`;
+    return;
+  }
   if ($("lt-view").value === "enemies") {
     const list = t.enemies.filter(e => !rareOnly || e.rare);
     $("lt-note").textContent = `${list.length} enemies · ${L.difficulties[diff]} · ${L.section_ids[sid]} · "per kill" = drop % × rare rate`;

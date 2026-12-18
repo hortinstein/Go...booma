@@ -87,12 +87,45 @@ func (d *Dashboard) buildItem(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw [gamedata.ItemSize]byte
 	copy(raw[:], b.Data1[:])
+	copy(raw[16:], b.Data2[:])
 	writeJSON(w, http.StatusOK, map[string]any{"built": b, "breakdown": cat.Explain(raw), "taggable": bots.Taggable(b.Data1)})
 }
 
 // dropLog lists the items that recently appeared on floors, newest first.
 func (d *Dashboard) dropLog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"available": d.catalog.Load() != nil, "drops": d.World.RecentDrops()})
+}
+
+// lootReport serves the drop-table report extraction writes (every
+// difficulty and Section ID as a page, or as CSV). Data extracted before
+// the report existed gets one written on first ask.
+func (d *Dashboard) lootReport(w http.ResponseWriter, r *http.Request) {
+	if d.loot.Load() == nil || d.dataDir == "" {
+		http.Error(w, "No drop tables: start the server with -disc path/to/your/pso.cdi to extract them from your disc.", http.StatusNotFound)
+		return
+	}
+	name := filepath.Base(r.URL.Path)
+	path := filepath.Join(d.dataDir, "items", name)
+	if _, err := os.Stat(path); err != nil {
+		if err := gamedata.WriteLootReport(d.dataDir); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if name == gamedata.LootReportCSV {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	} else {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(b)
 }
 
 // EnemyEntry is one bestiary row.

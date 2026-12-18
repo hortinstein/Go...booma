@@ -131,6 +131,8 @@ func New(cfg *config.Store, w *world.World, q *quest.Catalog) *Dashboard {
 	d.mux.HandleFunc("GET /api/stats", d.statsList)
 	d.mux.HandleFunc("GET /api/stats/{gc}", d.statsDetail)
 	d.mux.HandleFunc("GET /gamedata/{dir}/{file}", d.gameImage)
+	d.mux.HandleFunc("GET /gamedata/items/"+gamedata.LootReportHTML, d.lootReport)
+	d.mux.HandleFunc("GET /gamedata/items/"+gamedata.LootReportCSV, d.lootReport)
 	d.mux.HandleFunc("GET /api/sessions", d.sessionList)
 	d.mux.HandleFunc("GET /api/sessions/view", d.sessionView)
 	d.mux.HandleFunc("GET /api/sessions/raw", d.sessionRaw)

@@ -214,3 +214,26 @@ func TestLibrary(t *testing.T) {
 		t.Errorf("delete: %v", err)
 	}
 }
+
+func TestMagBytes(t *testing.T) {
+	// 16 bytes: data1 and data2; 20: the whole item, ID ignored.
+	for _, h := range []string{"02019682F401102794110000 78C80703", "02019682F401102794110000 00010000 78C80703"} {
+		it, err := ParseItem(h, nil)
+		if err != nil || it.Data1[2] != 0x96 || it.Data2 != [4]byte{0x78, 0xC8, 7, 3} {
+			t.Errorf("%s: %+v %v", h, it, err)
+		}
+	}
+	if _, err := ParseItem("02019682F401102794110000AABB", nil); err == nil {
+		t.Error("14 bytes accepted")
+	}
+	lib, _ := OpenLibrary("")
+	saved, err := lib.Put(CustomItem{Label: "Golden Varuna", Spec: gamedata.BuildSpec{Code: "0201",
+		Mag: &gamedata.MagSpec{POW: 50, Synchro: 80, IQ: 30, PB: [3]int{2, -1, -1}, Color: 2}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := saved.item()
+	if err != nil || it.Data1[0] != 2 || it.Data2 != [4]byte{80, 30, 1, 2} {
+		t.Errorf("library mag: %+v %v", it, err)
+	}
+}

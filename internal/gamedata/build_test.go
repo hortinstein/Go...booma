@@ -68,7 +68,14 @@ func TestBuild(t *testing.T) {
 		{Code: "030000", Count: 3, Wrapped: true},
 		{Code: "0302", Tech: 3, Level: 1},
 		{Code: "0302", Tech: 0, Level: 31},
-		{Code: "0201"},
+		{Code: "0201", Grind: 1},
+		{Code: "0299"},
+		{Code: "0201", Mag: &MagSpec{DEF: 100, POW: 101, PB: [3]int{-1, -1, -1}}},
+		{Code: "0201", Mag: &MagSpec{PB: [3]int{1, 1, -1}}},
+		{Code: "0201", Mag: &MagSpec{Synchro: 121, PB: [3]int{-1, -1, -1}}},
+		{Code: "0201", Mag: &MagSpec{Color: 18, PB: [3]int{-1, -1, -1}}},
+		{Code: "0201", Mag: &MagSpec{PB: [3]int{-1, -1, 5}}},
+		{Code: "000100", Mag: &MagSpec{}},
 		{Code: "04"},
 		{Code: "009900"},
 		{Code: "zz"},
@@ -87,5 +94,46 @@ func TestBuild(t *testing.T) {
 	copy(raw[:], b.Data1[:])
 	if ex := c.Explain(raw); ex.Grind != 5 || ex.Item.Name != "Draw Saber" {
 		t.Errorf("explain: %+v", ex.Item)
+	}
+}
+
+func TestBuildMag(t *testing.T) {
+	c := buildCatalog()
+	m := &MagSpec{DEF: 5, POW: 100, DEX: 45, MIND: 0, Synchro: 120, IQ: 200, PB: [3]int{2, 0, 4}, Color: 3}
+	b, err := c.Build(BuildSpec{Code: "0201", Mag: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// level 150 = 0x96; centre Golla (2), right Farlla (0) << 3, left Leilla:
+	// the unused blasts are 1, 3, 4, 5, so Leilla is the third (2 << 6).
+	if b.Hex != "02019682F401102794110000" || b.Hex2 != "78C80703" {
+		t.Errorf("got %s %s", b.Hex, b.Hex2)
+	}
+	if b.Item.Name != "Varuna" {
+		t.Errorf("name %q", b.Item.Name)
+	}
+	var raw [ItemSize]byte
+	copy(raw[:], b.Data1[:])
+	copy(raw[16:], b.Data2[:])
+	if pb, ok := MagPBs(raw[3], raw[18]); !ok || pb != m.PB {
+		t.Errorf("photon blasts read back %v %v", pb, ok)
+	}
+	if p := c.Check(raw); len(p) != 0 {
+		t.Errorf("a built mag is flagged: %v", p)
+	}
+	// Every slot combination round-trips.
+	for c0 := -1; c0 < 6; c0++ {
+		for c1 := -1; c1 < 6; c1++ {
+			for c2 := -1; c2 < 6; c2++ {
+				pb := [3]int{c0, c1, c2}
+				w, f, err := encodeMagPBs(pb)
+				if err != nil {
+					continue
+				}
+				if got, ok := MagPBs(w, f); !ok || got != pb {
+					t.Errorf("%v → %02X %02X → %v %v", pb, w, f, got, ok)
+				}
+			}
+		}
 	}
 }

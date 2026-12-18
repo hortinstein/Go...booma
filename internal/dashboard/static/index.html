@@ -340,6 +340,36 @@ img.ico.sm{width:22px;height:22px}
 .m-drop.taken path{fill:none;stroke:#e3b341;stroke-opacity:.6}
 .m-drop text{fill:#e3b341;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
 .plabel.recv{fill:#56d364}.plabel.send{fill:#79c0ff}.plabel.relay{fill:#ffa657}
+/* Drop tables: every Section ID */
+.lt-dl{margin-left:auto;font-size:12px;color:var(--dim)}.lt-dl a{color:var(--blue);text-decoration:none}
+.lt-all td{vertical-align:top;min-width:96px;font-size:12px}.lt-all td:first-child{min-width:130px;font-size:13px}
+.lt-all .ico{width:20px;height:20px}.lt-all .sub{font-size:11px}.lt-all th{font-size:11px}
+.lt-all td.lt-best{background:color-mix(in srgb,var(--ok) 12%,transparent)}
+/* Mags (mags.js) */
+.mg-grid .gd-cell{cursor:pointer}.mg-grid img{width:96px;height:96px;object-fit:contain}
+.mg-cols{display:grid;grid-template-columns:minmax(380px,1fr) minmax(420px,1.2fr);gap:14px;margin-bottom:14px}
+@media (max-width:1100px){.mg-cols{grid-template-columns:1fr}}
+.mg-make{display:grid;grid-template-columns:200px 1fr;gap:16px}
+.mg-look{text-align:center}.mg-look .sub{font-size:11px}
+.mg-tint{position:relative;width:190px;height:190px;margin:0 auto 6px;border-radius:12px;background:radial-gradient(circle,#1f2a38 0,#0d1117 75%)}
+.mg-noimg{width:190px;height:190px;margin:0 auto 6px;border:1px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:48px;color:var(--dim)}
+.mg-big{width:190px;height:190px;object-fit:contain;display:block}
+.mg-wash{position:absolute;inset:0;background:var(--mc);mix-blend-mode:color;opacity:.75;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;pointer-events:none}
+.mg-form label{margin-top:8px}.mg-form label .sub{margin-left:6px}.mg-stat{display:grid;grid-template-columns:46px 1fr 70px;gap:8px;align-items:center;margin:3px 0}
+.mg-stat span{font-weight:600;font-size:12px}.mg-stat input[type=range]{padding:0;accent-color:var(--acc)}
+.mg-pbs span{display:block;font-size:11px}
+.mg-colors{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.mg-sw{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}.mg-sw.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.mg-bytes{flex-wrap:wrap}.mg-acts{margin:8px 0}
+.mg-bitgrid{display:grid;grid-template-columns:1fr 1fr;gap:28px}@media (max-width:1100px){.mg-bitgrid{grid-template-columns:1fr}}
+.mg-bh{font-weight:600;margin:6px 0}.mg-bh .mono{color:var(--acc)}
+.mg-bitrow{display:flex;gap:4px;margin:6px 0 10px}
+.mg-bit{width:44px;text-align:center;border:1px solid var(--line);border-top:4px solid var(--c);border-radius:6px;padding:4px 0;background:var(--panel2)}
+.mg-bit b{display:block;font:600 18px ui-monospace,monospace;color:var(--dim)}.mg-bit.one b{color:var(--fg)}.mg-bit span{font-size:10px;color:var(--dim)}
+.mg-bl{list-style:none;padding:0;margin:0}.mg-bl li{margin:4px 0}.mg-bl i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.mg-lay{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 12px}.mg-gap{width:12px}
+.mg-lb{font:600 13px ui-monospace,monospace;padding:6px 7px;border-radius:5px;border-top:4px solid var(--c);background:var(--panel2)}
+.mg-ltab td:first-child{white-space:nowrap;color:var(--dim)}
 /* Glossary (glossary.js) */
 .gl-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.gl-tools .btn{margin:0}.gl-tools .btn.on{border-color:var(--acc);color:var(--acc)}
 #gl-q{flex:0 1 260px}
@@ -580,6 +610,8 @@ img.ico.sm{width:22px;height:22px}
 <section class="tab" id="tab-chronicle"></section>
 <!-- ============ glossary (glossary.js) ============ -->
 <section class="tab" id="tab-glossary"></section>
+<!-- ============ mags (mags.js) ============ -->
+<section class="tab" id="tab-mags"></section>
 
 <!-- ============ TAB 1: sessions ============ -->
 <section class="tab" id="tab-sessions">
@@ -733,8 +765,9 @@ img.ico.sm{width:22px;height:22px}
   <div class="card" id="lt-card">
     <h2>Drop tables <span class="sub">read from your disc's ITEMPT/ITEMRT · what each enemy and box drops, per difficulty and Section ID</span></h2>
     <div class="gd-tools"><select id="lt-diff"></select><select id="lt-sec"></select>
-      <select id="lt-view"><option value="enemies">enemies</option><option value="boxes">boxes</option></select>
-      <label><input type="checkbox" id="lt-rare"> only rare drops</label><span class="sub" id="lt-note"></span></div>
+      <select id="lt-view"><option value="enemies">enemies</option><option value="all">rares, every Section ID</option><option value="boxes">boxes</option></select>
+      <label><input type="checkbox" id="lt-rare"> only rare drops</label><span class="sub" id="lt-note"></span>
+      <span class="lt-dl">all 40 tables: <a href="/gamedata/items/drop-tables.html" target="_blank" rel="noopener">page</a> · <a href="/gamedata/items/drop-tables.csv">CSV</a></span></div>
     <div id="lt-body"></div>
   </div>
   <div class="card">
@@ -828,7 +861,7 @@ const GROUPS = [
   {id: "live", label: "Live", tabs: [["sessions", "Players & rooms"], ["combat", "Combat"], ["watch", "Watch"], ["history", "Recorded games"]]},
   {id: "people", label: "Players", tabs: [["players", "All characters"], ["characters", "Online now & guild cards"]]},
   {id: "bots", label: "Bots", tabs: [["bots", "Bots"]]},
-  {id: "data", label: "Game data", tabs: [["items", "Items & drop tables"], ["drops", "Dropped items"], ["enemies", "Enemies"]]},
+  {id: "data", label: "Game data", tabs: [["items", "Items & drop tables"], ["mags", "Mags"], ["drops", "Dropped items"], ["enemies", "Enemies"]]},
   {id: "protocol", label: "Protocol", tabs: [["network", "Network map"], ["packets", "Packets"]]},
   {id: "server", label: "Server", tabs: [["controls", "Settings"], ["runtime", "Runtime"]]},
 ];
@@ -1095,6 +1128,7 @@ async function loadQuestList() {
 <script src="/static/chronicle.js"></script>
 <script src="/static/glossary.js"></script>
 <script src="/static/search.js"></script>
+<script src="/static/mags.js"></script>
 <script src="/static/workshop.js"></script>
 </body>
 </html>

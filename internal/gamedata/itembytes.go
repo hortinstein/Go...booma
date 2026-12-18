@@ -195,15 +195,30 @@ func (c *Catalog) Explain(b [ItemSize]byte) Breakdown {
 	case 0x02: // mag
 		f(1, 1, "identity", "kind", fmt.Sprintf("%02X → %s", b[1], name), "which mag (evolves with level)")
 		f(2, 1, "roll", "level", fmt.Sprintf("%d", b[2]), "sum of the four stat levels")
-		f(3, 1, "roll", "photon blasts", fmt.Sprintf("%02X", b[3]), "which photon blasts it has learned")
+		pb, _ := MagPBs(b[3], b[18])
+		pbName := func(k int) string {
+			if pb[k] < 0 {
+				return "empty"
+			}
+			if pb[k] >= len(PhotonBlasts) {
+				return fmt.Sprintf("#%d (no such blast)", pb[k])
+			}
+			return PhotonBlasts[pb[k]]
+		}
+		f(3, 1, "roll", "photon blasts", fmt.Sprintf("%02X: centre %s, right %s, left %s", b[3], pbName(0), pbName(1), pbName(2)),
+			"bits 0-2 centre, 3-5 right, 6-7 left (counted among the blasts not in the other slots); the flags byte says which slots are used")
 		for k, st := range []string{"DEF", "POW", "DEX", "MIND"} {
 			v := u16(4 + 2*k)
 			f(4+2*k, 2, "roll", st, fmt.Sprintf("%d (level %d, %d%%)", v, v/100, v%100), "stored ×100: level and progress to the next")
 		}
 		f(16, 1, "data2", "synchro", fmt.Sprintf("%d%%", b[16]), "how well it follows you")
 		f(17, 1, "data2", "IQ", fmt.Sprintf("%d", b[17]), "")
-		f(18, 1, "data2", "flags", fmt.Sprintf("%02X", b[18]), "photon blast slots used (1 centre, 2 right, 4 left), 0x40 wrapped")
-		f(19, 1, "data2", "color", fmt.Sprintf("%d", b[19]), "")
+		f(18, 1, "data2", "flags", fmt.Sprintf("%02X", b[18]), "photon blast slots used: 1 centre, 2 right, 4 left")
+		color := fmt.Sprintf("%d", b[19])
+		if int(b[19]) < len(MagColors) {
+			color += " " + MagColors[b[19]]
+		}
+		f(19, 1, "data2", "colour", color, "")
 		out.Notes = append(out.Notes, "Mags are the only items that use data2: feeding one changes these bytes, not the item's identity.")
 	case 0x03: // tool
 		if b[1] == 0x02 {
