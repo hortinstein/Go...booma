@@ -117,8 +117,8 @@ function pvRender() {
   $("pv-title").innerHTML = `${esc(d.name || "Session " + s)} ${sec(d.section_id)}${PV.gone ? ` <span class="pill" style="color:var(--bad)">disconnected</span>` : ""}`;
   const stats = d.stats ? Object.entries(d.stats).map(([k, v]) => `<span class="pill">${esc(k)} ${v}</span>`).join(" ") : "";
   const inv = (d.inventory || []).map(i => `<tr><td class="num">${i.slot}</td><td>${itemIcon(i)}</td>
-      <td>${i.name ? `<b>${esc(i.name)}</b> ${esc(i.detail || "")}` : ""}${i.equipped ? ' <span class="pill">equipped</span>' : ""}<div class="sub">${esc(i.category)}</div></td>
-      <td class="mono">${i.data.replace(/(..)/g, "$1 ")}</td><td class="mono">${i.id}</td></tr>`).join("");
+      <td>${i.name ? `<b>${esc(i.name)}</b> ${esc(i.detail || "")}` : ""}${i.equipped ? ' <span class="pill">equipped</span>' : ""} ${drVerdict(i.verdict)}<div class="sub">${esc(i.category)}</div>${(i.problems || []).map(p => `<div class="sub">${esc(p.text)}</div>`).join("")}</td>
+      <td class="mono"><span class="inv-raw" title="every byte explained" onclick="closePlayer();openItemBytes('${i.raw}')">${i.data.replace(/(..)/g, "$1 ")}</span></td><td class="mono">${i.id}</td></tr>`).join("");
   const ev = (d.events || []).slice(-30).reverse().map(e => `<tr><td>${tm(e.time)}</td><td>${esc(e.kind)}</td><td>${esc(e.floor)}</td><td class="num">${e.amount || ""}</td><td>${esc(e.details)}</td></tr>`).join("");
   // Keep an expanded packet expanded (and the list still) while it's open.
   const traffic = PV.open && $("pv-traffic") ? null : pvTraffic(s, 150);

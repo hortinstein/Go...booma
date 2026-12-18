@@ -329,6 +329,16 @@ img.ico.sm{width:22px;height:22px}
 .m-drop text{fill:#e3b341;font-weight:600;paint-order:stroke;stroke:#0d1117;stroke-width:3px;vector-effect:non-scaling-stroke}
 .plabel.recv{fill:#56d364}.plabel.send{fill:#79c0ff}.plabel.relay{fill:#ffa657}
 /* ---- Dropped items (drops.js) ---- */
+.lgv{display:inline-block;font-size:11px;font-weight:600;border-radius:9px;padding:0 7px;vertical-align:1px;color:#0d1117}
+.lgv-illegal{background:var(--bad)}.lgv-suspicious{background:var(--acc)}
+.dr-list tr.dr-flag-illegal td:first-child{box-shadow:inset 3px 0 var(--bad)}.dr-list tr.dr-flag-suspicious td:first-child{box-shadow:inset 3px 0 var(--acc)}
+.dr-flt{display:flex;gap:6px;align-items:center;margin:0 0 8px;font-size:13px;color:var(--fg)}.dr-flt input{width:auto}
+.dr-probs{margin:0 0 10px;padding:9px 12px;border-radius:6px;border:1px solid}.dr-probs ul{margin:6px 0;padding-left:4px;list-style:none}.dr-probs li{margin:3px 0}
+.lg-box-illegal{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--panel))}
+.lg-box-suspicious{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--panel))}
+.dr-b.bad{border:2px solid var(--bad)}.dr-fields tr.dr-badrow td{background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.inv-raw{cursor:pointer;border-bottom:1px dotted var(--dim)}.inv-raw:hover{color:var(--blue)}
+
 .dr-intro{display:grid;grid-template-columns:minmax(300px,400px) 1fr;gap:18px;align-items:start}
 @media(max-width:900px){.dr-intro,.dr-cols{grid-template-columns:1fr!important}}
 .dr-explain p{margin:0 0 8px;color:var(--fg)}

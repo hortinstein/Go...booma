@@ -502,6 +502,18 @@ func complete(files map[string][]byte, sizes map[string]int) bool {
 	return true
 }
 
+// SimulateCheatedDrops announces drops no unmodified game could make, the
+// way a modified leader client could: a Saber ground to +99 with 120%
+// Native, then a Monomate re-announced under an ID already used.
+func (c *Client) SimulateCheatedDrops() {
+	base := uint32(0x00010000+c.ClientID<<8) | 0x80
+	hacked := protocol.FloorItem{Data1: [12]byte{0x00, 0x01, 0x00, 99, 0, 0, 1, 120}, ID: base}
+	mate := protocol.FloorItem{Data1: [12]byte{0x03, 0x00, 0x00, 0, 0, 1}, ID: base + 1}
+	c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 9, 70, 20, hacked))
+	c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 9, 71, 21, mate))
+	c.Send(protocol.CmdGameCommand, 0, protocol.BuildDropItem(1, protocol.DropFromBox, 9, 72, 22, mate))
+}
+
 // SimulateCombat sends a realistic sequence: warp to Forest 1, hit enemies
 // (cumulative damage), kill them, pick up a drop, get hit, and optionally die.
 func (c *Client) SimulateCombat(enemies int, die bool) {

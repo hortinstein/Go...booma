@@ -1,6 +1,7 @@
 package world
 
 import (
+	"strings"
 	"testing"
 
 	"bogoma/internal/protocol"
@@ -85,5 +86,33 @@ func TestPlayerSyncMakesFirstHitCount(t *testing.T) {
 	v := w.PlayerView(a)
 	if v.Combat.DamageTaken != 9 {
 		t.Fatalf("damage taken %d, want 9 (40 -> 31)", v.Combat.DamageTaken)
+	}
+}
+
+// A drop no game could make is flagged, and so is an item ID the leader
+// announces twice in one game (a duplicated item).
+func TestCheatedDrops(t *testing.T) {
+	w := New(16)
+	a := newChar(t, w, "Alice")
+	if _, err := w.CreateGame(a, "g", "", 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	ok := protocol.FloorItem{Data1: [12]byte{0x00, 0x01, 0x00, 3}, ID: 0x00010001}
+	ground := protocol.FloorItem{Data1: [12]byte{0x00, 0x01, 0x00, 200}, ID: 0x00010002} // Saber +200
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromEnemy, 1, 0, 0, ok), nil)
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromEnemy, 2, 0, 0, ground), nil)
+	w.ObserveSubcommands(a, protocol.BuildDropItem(1, protocol.DropFromBox, 3, 0, 0, ok), nil) // same ID again
+	log := w.RecentDrops()
+	if len(log) != 3 {
+		t.Fatalf("drop log %+v", log)
+	}
+	if v := log[2].Verdict; v != "" {
+		t.Errorf("clean drop: %q %+v", v, log[2].Problems)
+	}
+	if v := log[1].Verdict; v != "illegal" || !strings.Contains(log[1].Problems[0].Text, "+200") {
+		t.Errorf("Saber +200: %q %+v", v, log[1].Problems)
+	}
+	if v := log[0].Verdict; v != "suspicious" || !strings.Contains(log[0].Problems[0].Text, "already dropped") {
+		t.Errorf("duplicate ID: %q %+v", v, log[0].Problems)
 	}
 }
