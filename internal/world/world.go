@@ -73,6 +73,12 @@ type Player struct {
 
 	posKnown bool // X/Z hold a position on Floor (for distance moved)
 
+	// mv is the movement check's reference point (checks.go).
+	mv moveRef
+	// flagged is when each check last flagged this player, to keep one
+	// burst of reports from filling the list.
+	flagged map[string]time.Time
+
 	// Net is the connection's measured round trip time (net.go).
 	Net NetStats `json:"-"`
 

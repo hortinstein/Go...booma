@@ -195,6 +195,11 @@ func (w *World) setPosition(p *Player, pos protocol.Position) {
 				w.Stats.Floor(p.GuildCard, protocol.FloorName(p.Floor))
 			}
 		}
+		if inGame && p.posKnown && !p.NPC {
+			w.checkMoveLocked(p, pos)
+		} else if inGame && !p.NPC {
+			p.mv = moveRef{}
+		}
 		// Distance moved: steps between position reports on one floor.
 		// Bigger jumps are warps and floor changes, not movement.
 		if inGame && p.posKnown && w.Stats != nil && !p.Bot {
