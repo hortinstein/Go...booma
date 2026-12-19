@@ -139,7 +139,30 @@ func TestAFS(t *testing.T) {
 	}
 }
 
+// TestTwiddleSize: twiddled data with a width that is not a power of two used
+// to index past the image (found by FuzzDecode).
+func TestTwiddleSize(t *testing.T) {
+	pal := make([]color.NRGBA, 256)
+	for _, c := range []struct {
+		data byte
+		w    int
+	}{{Twiddled, 3}, {TwiddledMM, 6}, {VQ, 6}, {SmallVQ, 12}, {Palette8, 3}, {Palette4, 5}} {
+		d := header(RGB565, c.data, c.w, c.w, make([]byte, 4096), false)
+		if _, err := DecodePalette(d, pal); err == nil {
+			t.Errorf("format %#x width %d accepted", c.data, c.w)
+		}
+	}
+	// A 1x1 4-bit palettized texture needs one byte, not zero.
+	if _, err := DecodePalette(header(RGB565, Palette4, 1, 1, nil, false), pal); err == nil {
+		t.Error("empty 1x1 4-bit texture accepted")
+	}
+	if _, err := DecodePalette(header(RGB565, Palette4, 1, 1, []byte{1}, false), pal); err != nil {
+		t.Errorf("1x1 4-bit texture: %v", err)
+	}
+}
+
 func FuzzDecode(f *testing.F) {
+	f.Add(header(RGB565, Twiddled, 3, 3, make([]byte, 18), false))
 	f.Add(header(RGB565, Twiddled, 4, 4, make([]byte, 32), false))
 	f.Add(header(ARGB1555, SmallVQMM, 16, 16, make([]byte, 200), true))
 	f.Add(header(ARGB4444, Rectangle, 3, 2, make([]byte, 12), false))
